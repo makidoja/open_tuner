@@ -109,7 +109,7 @@ namespace opentuner
             txtMessage.Font = consoleFontBold;
 
             AddChat(richChat, "", "", "Connecting...");
-            client.OnError += delegate (object sender, string error)
+            client.OnError += delegate (object errorSender, string error)
             {
                 Log.Warning("[BATC-CHAT] Socket.IO error: " + error);
             };
