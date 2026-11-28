@@ -7,6 +7,10 @@ on:
       - connect-state-test
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   build:
     runs-on: windows-latest
@@ -79,6 +83,23 @@ jobs:
           Copy-Item $dll.FullName 'bin/Release/libmpv-2.dll' -Force
           Set-Content -Path 'bin/Release/libmpv-version.txt' -Value "$($asset.name)`r`nhttps://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/$($release.tag_name)"
 
+      - name: Add PicoTuneWH M0CKE firmware
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # UF2s from the latest successful firmware build (branch picotunewh-enhanced),
+          # installed to {app}\Firmware for users of PicoTuner Ethernet (WinterHill mode).
+          $run = gh run list --repo $env:GITHUB_REPOSITORY --workflow 'PicoTuneWH enhanced firmware' --branch picotunewh-enhanced --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+          if (-not $run) { throw 'No successful PicoTuneWH firmware build found.' }
+          gh run download $run --repo $env:GITHUB_REPOSITORY --name picotunewh-m0cke-firmware --dir 'bin/Release/Firmware'
+          if ($LASTEXITCODE -ne 0) { throw 'Firmware download failed.' }
+          foreach ($f in @('ptwh0v3e-m0cke-w5500.uf2','ptwh0v3e-m0cke-w5100s.uf2','ptwh0v3e-m0cke-DHCP-w5500.uf2','ptwh0v3e-m0cke-DHCP-w5100s.uf2')) {
+            if (-not (Test-Path (Join-Path 'bin/Release/Firmware' $f))) { throw "$f missing from firmware bundle." }
+          }
+          Copy-Item 'firmware/README-PicoTuneWH.txt' 'bin/Release/Firmware/README.txt' -Force
+          Write-Host "Packaged PicoTuneWH firmware from run $run"
+
       - name: Verify packaged runtime
         shell: pwsh
         run: |
@@ -133,6 +154,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: OpenTuner-Windows-Installer-v1.5.3
+          name: OpenTuner-Windows-Installer-v1.6.0
           path: installer-output/*.exe
           if-no-files-found: error
