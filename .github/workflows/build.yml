@@ -15,8 +15,20 @@ jobs:
         include:
           - board: W5500_EVB_PICO
             suffix: w5500
+            enhanced: 1
+            variant: m3
           - board: W5100S_EVB_PICO
             suffix: w5100s
+            enhanced: 1
+            variant: m3
+          - board: W5500_EVB_PICO
+            suffix: w5500
+            enhanced: 0
+            variant: m3b
+          - board: W5100S_EVB_PICO
+            suffix: w5100s
+            enhanced: 0
+            variant: m3b
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,7 +46,7 @@ jobs:
           git -C libraries/pico-sdk submodule update --init lib/tinyusb
 
       - name: Prepare source tree
-        run: python3 ci/prepare.py wpc ${{ matrix.board }}
+        run: python3 ci/prepare.py wpc ${{ matrix.board }} ${{ matrix.enhanced }}
 
       - name: Build
         run: |
@@ -44,11 +56,11 @@ jobs:
       - name: Collect UF2
         run: |
           mkdir -p out
-          cp build/examples/picotunewh/picotunewh.uf2 out/ptwh0v3e-m2-${{ matrix.suffix }}.uf2
+          cp build/examples/picotunewh/picotunewh.uf2 out/ptwh0v3e-${{ matrix.variant }}-${{ matrix.suffix }}.uf2
           ls -l out
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: ptwh0v3e-m2-${{ matrix.suffix }}
+          name: ptwh0v3e-${{ matrix.variant }}-${{ matrix.suffix }}
           path: out/*.uf2

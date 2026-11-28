@@ -15,17 +15,14 @@ Existing WinterHill clients ignore codes they do not know.
 | Code | Content | Notes |
 |---|---|---|
 | `$4` / `$5` | Power I / Q | LongMynd numbering |
-| `$7` / `$8` | 16 constellation I / Q values, hex bytes | only while locked |
-| `$21` | LDPC error count | DVB-S2 lock only |
-| `$22` | BCH error count | DVB-S2 lock only |
-| `$23` | BCH uncorrected (0/1) | DVB-S2 lock only |
+| `$7` / `$8` | 8 constellation I / Q values, hex bytes | while locked; refreshed every other cycle |
 | `$40` | STV0910 DSTATUS register | carrier / timing / full lock bits |
 | `$41` | Carrier lock detector (LDI), signed | |
 | `$42` | Timing lock level, signed 16-bit | |
 | `$43` | AGC1 gain (AGCIQIN) | RF level |
 | `$44` | AGC2 gain | |
 
-Version string: `ptwh0v3e-m2`.
+Version string: `ptwh0v3e-m3` (`-m3b` = basic build: DHCP fix only, no extra status fields).
 
 Also fixes DHCP with MikroTik (and other strict RFC 2131 servers): the DHCP
 REQUEST now carries Option 54 (Server Identifier) taken from the OFFER.
@@ -33,7 +30,7 @@ REQUEST now carries Option 54 (Server Identifier) taken from the OFFER.
 ## Building
 
 GitHub Actions builds both UF2s on every push (see the Actions tab, artifacts
-`ptwh0v3e-m2-w5500` and `ptwh0v3e-m2-w5100s`). The build uses WIZnet-PICO-C
+`ptwh0v3e-m3-w5500` and `ptwh0v3e-m3-w5100s`). The build uses WIZnet-PICO-C
 1.0.0 (Pico SDK 1.5.1); `ci/prepare.py` adds `wizchip_initialize_ewj()`, a
 small change to the WIZnet port library that the published source relies on.
 

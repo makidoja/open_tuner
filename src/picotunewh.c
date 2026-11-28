@@ -70,7 +70,14 @@
 */
 		
 #define VERSIONX	"0v3" 		// main version ID
-#define VERSIONX2	"e-m2"		// sub version ID (M0CKE build 2: enhanced status + DHCP option 54)
+#ifndef PTWH_ENHANCED
+#define PTWH_ENHANCED	1			// 0 = DHCP fix only, no extra status fields
+#endif
+#if PTWH_ENHANCED
+#define VERSIONX2	"e-m3"		// sub version ID (M0CKE build 3: enhanced status + DHCP option 54)
+#else
+#define VERSIONX2	"e-m3b"		// sub version ID (M0CKE build 3, basic: DHCP option 54 only)
+#endif
 
 #define CR		13
 #define LF		10
@@ -5060,6 +5067,7 @@ static	uint32			counter ;
 // populated textinfos[] entry is sent automatically as "$n,value".
 // Existing WinterHill clients ignore codes they do not know.
 
+#if PTWH_ENHANCED
 				{
 					bool		p2 			= (rcv[rx].nimreceiver == STV_TUNER1_DEMOD2) ;
 					bool		locked		= (rcv[rx].scanstate == STATE_DEMOD_S2 || rcv[rx].scanstate == STATE_DEMOD_S) ;
@@ -5069,8 +5077,6 @@ static	uint32			counter ;
 					uint8_t		lo			= 0 ;
 					uint8_t		pi			= 0 ;
 					uint8_t		pq			= 0 ;
-					uint32_t	count		= 0 ;
-					bool		uncorrected	= false ;
 					uint8_t		ci [16] ;
 					uint8_t		cq [16] ;
 					int			e ;
@@ -5106,43 +5112,32 @@ static	uint32			counter ;
 						sprintf (rcv[rx].textinfos[STATUS_POWER_Q], "%u", pq) ;
 					}
 
-					rcv[rx].textinfos[STATUS_CONSTELLATION_I][0]		= 0 ;
-					rcv[rx].textinfos[STATUS_CONSTELLATION_Q][0]		= 0 ;
-					rcv[rx].textinfos[STATUS_ERRORS_LDPC_COUNT][0]		= 0 ;
-					rcv[rx].textinfos[STATUS_ERRORS_BCH_COUNT][0]		= 0 ;
-					rcv[rx].textinfos[STATUS_ERRORS_BCH_UNCORRECTED][0]	= 0 ;
-					if (locked)
+					if (!locked)											// keep the last points between refreshes
 					{
-						// 16 constellation points as hex bytes: $7 = I values, $8 = Q values
-						for (z = 0, e = ERROR_NONE ; z < 16 && e == ERROR_NONE ; z++)
+						rcv[rx].textinfos[STATUS_CONSTELLATION_I][0]	= 0 ;
+						rcv[rx].textinfos[STATUS_CONSTELLATION_Q][0]	= 0 ;
+					}
+					// Keep the extra I2C traffic low: constellation for one receiver
+					// per cycle (alternating), 8 points. (The LDPC/BCH counters are
+					// chip-wide, not per receiver, so they are not sent.)
+					if (locked && ((counter + rx) & 1) == 0)
+					{
+						// constellation points as hex bytes: $7 = I values, $8 = Q values
+						for (z = 0, e = ERROR_NONE ; z < 8 && e == ERROR_NONE ; z++)
 						{
 							e = stv0910_read_constellation (rcv[rx].nimreceiver, &ci[z], &cq[z]) ;
 						}
 						if (e == ERROR_NONE)
 						{
-							for (z = 0 ; z < 16 ; z++)
+							for (z = 0 ; z < 8 ; z++)
 							{
 								sprintf (rcv[rx].textinfos[STATUS_CONSTELLATION_I] + z * 2, "%02X", ci[z]) ;
 								sprintf (rcv[rx].textinfos[STATUS_CONSTELLATION_Q] + z * 2, "%02X", cq[z]) ;
 							}
 						}
 					}
-					if (rcv[rx].scanstate == STATE_DEMOD_S2)
-					{
-						if (stv0910_read_errors_ldpc_count (rcv[rx].nimreceiver, &count) == ERROR_NONE)
-						{
-							sprintf (rcv[rx].textinfos[STATUS_ERRORS_LDPC_COUNT], "%u", (unsigned) count) ;
-						}
-						if (stv0910_read_errors_bch_count (rcv[rx].nimreceiver, &count) == ERROR_NONE)
-						{
-							sprintf (rcv[rx].textinfos[STATUS_ERRORS_BCH_COUNT], "%u", (unsigned) count) ;
-						}
-						if (stv0910_read_errors_bch_uncorrected (rcv[rx].nimreceiver, &uncorrected) == ERROR_NONE)
-						{
-							sprintf (rcv[rx].textinfos[STATUS_ERRORS_BCH_UNCORRECTED], "%d", uncorrected ? 1 : 0) ;
-						}
-					}
 				}
+#endif
 
 // put info into VLC header bar
 

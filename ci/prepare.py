@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare a WIZnet-PICO-C 1.0.0 tree to build PicoTuneWH.
 
-usage: prepare.py <wiznet-pico-c dir> <BOARD_NAME>
+usage: prepare.py <wiznet-pico-c dir> <BOARD_NAME> [PTWH_ENHANCED 0|1]
 
 - copies src/ into examples/picotunewh and builds only that example
 - selects the board (W5500_EVB_PICO or W5100S_EVB_PICO)
@@ -18,6 +18,9 @@ here = os.path.dirname(os.path.abspath(__file__))
 dest = os.path.join(root, 'examples', 'picotunewh')
 shutil.rmtree(dest, ignore_errors=True)
 shutil.copytree(os.path.join(here, '..', 'src'), dest)
+enhanced = sys.argv[3] if len(sys.argv) > 3 else '1'
+with open(os.path.join(dest, 'CMakeLists.txt'), 'a') as f:
+    f.write('\ntarget_compile_definitions(${TARGET_NAME} PRIVATE PTWH_ENHANCED=%s)\n' % enhanced)
 with open(os.path.join(root, 'examples', 'CMakeLists.txt'), 'w') as f:
     f.write('add_subdirectory(picotunewh)\n')
 
