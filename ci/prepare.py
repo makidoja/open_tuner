@@ -5,6 +5,7 @@ usage: prepare.py <wiznet-pico-c dir> <BOARD_NAME> [PTWH_ENHANCED 0|1]
 
 - copies src/ into examples/picotunewh and builds only that example
 - selects the board (W5500_EVB_PICO or W5100S_EVB_PICO)
+- SPI 31.5 MHz + SPI DMA in the WIZnet port, as in G4EWJ's build
 - adds wizchip_initialize_ewj(): G4EWJ's variant of wizchip_initialize()
   that does not block waiting for an Ethernet link (the firmware handles
   link-up itself). It was a local change to the WIZnet port library and is
@@ -41,8 +42,18 @@ func = '\n\n/* PicoTuneWH: initialise without waiting for the PHY link */\n' + b
 s = s + func
 open(c, 'w').write(s)
 
+# G4EWJ's library settings, recovered from the released 0v3e UF2s:
+# SPI to the WIZnet chip at 31.5 MHz (stock: 5 MHz) with SPI DMA enabled
+# (globals.h defines USE_SPI_DMA; the stock library header has it off).
+# At 5 MHz without DMA a second transport stream overruns the Pico.
+assert 'spi_init(SPI_PORT, 5000 * 1000);' in open(c).read()
+s = open(c).read().replace('spi_init(SPI_PORT, 5000 * 1000);', 'spi_init(SPI_PORT, 31500000);', 1)
+open(c, 'w').write(s)
+
 h = os.path.join(root, 'port', 'ioLibrary_Driver', 'inc', 'w5x00_spi.h')
 s = open(h).read()
 s = s.replace('void wizchip_initialize(void);', 'void wizchip_initialize(void);\nvoid wizchip_initialize_ewj(void);', 1)
+assert '//#define USE_SPI_DMA' in s
+s = s.replace('//#define USE_SPI_DMA', '#define USE_SPI_DMA', 1)
 open(h, 'w').write(s)
 print('prepared', root, 'for', board)

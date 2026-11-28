@@ -22,7 +22,7 @@ Existing WinterHill clients ignore codes they do not know.
 | `$43` | AGC1 gain (AGCIQIN) | RF level |
 | `$44` | AGC2 gain | |
 
-Version string: `ptwh0v3e-m3` (`-m3b` = basic build: DHCP fix only, no extra status fields).
+Version string: `ptwh0v3e-m4` (`-m4b` = basic build: DHCP fix only, no extra status fields).
 
 Also fixes DHCP with MikroTik (and other strict RFC 2131 servers): the DHCP
 REQUEST now carries Option 54 (Server Identifier) taken from the OFFER.
@@ -30,7 +30,7 @@ REQUEST now carries Option 54 (Server Identifier) taken from the OFFER.
 ## Building
 
 GitHub Actions builds both UF2s on every push (see the Actions tab, artifacts
-`ptwh0v3e-m3-w5500` and `ptwh0v3e-m3-w5100s`). The build uses WIZnet-PICO-C
+`ptwh0v3e-m4-w5500` and `ptwh0v3e-m4-w5100s`). The build uses WIZnet-PICO-C
 1.0.0 (Pico SDK 1.5.1); `ci/prepare.py` adds `wizchip_initialize_ewj()`, a
 small change to the WIZnet port library that the published source relies on.
 

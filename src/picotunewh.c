@@ -74,9 +74,9 @@
 #define PTWH_ENHANCED	1			// 0 = DHCP fix only, no extra status fields
 #endif
 #if PTWH_ENHANCED
-#define VERSIONX2	"e-m3"		// sub version ID (M0CKE build 3: enhanced status + DHCP option 54)
+#define VERSIONX2	"e-m4"		// sub version ID (M0CKE build 4: enhanced status + DHCP option 54)
 #else
-#define VERSIONX2	"e-m3b"		// sub version ID (M0CKE build 3, basic: DHCP option 54 only)
+#define VERSIONX2	"e-m4b"		// sub version ID (M0CKE build 4, basic: DHCP option 54 only)
 #endif
 
 #define CR		13
