@@ -70,7 +70,7 @@
 */
 		
 #define VERSIONX	"0v3" 		// main version ID
-#define VERSIONX2	"e-m1"		// sub version ID (M0CKE enhanced status build 1)
+#define VERSIONX2	"e-m2"		// sub version ID (M0CKE build 2: enhanced status + DHCP option 54)
 
 #define CR		13
 #define LF		10
@@ -560,6 +560,8 @@ struct dhcp_discover	dhcprequest =
 						} ;
 
 struct dhcp_discover	dhcpack ;
+
+uint8	dhcp_server_id [4] ;									// DHCP option 54 from the OFFER (M0CKE)
 
 typedef struct wiz_NetInfo_ewj_t
 {
@@ -3539,13 +3541,20 @@ int dhcp_waiting_offer_state_2 (int command)
 		)
 		{
 			memcpy (netinfo.rx, received_address, 4) ;			// the address making the offer
+			memcpy (dhcp_server_id, received_address, 4) ;		// default server ID if option 54 is absent
 			memset (temps, 0, sizeof(temps)) ;
 						
 			p = dhcpoffer.options ;
 			while (*p != 255 && (int) p < (int) &dhcpoffer.end_packet)
 			{
+				if (*p == 0)										// pad option has no length byte
+				{
+					p++ ;
+					continue ;
+				}
 				switch (p[0])
 				{
+					case DHCP_MESSAGE_SERVER:	if (p[1] == 4) memcpy (dhcp_server_id, p+2, 4) ;	break ;	// option 54
 					default: break ;
 				} ;
 				p += p[1] + 2 ;
@@ -3615,6 +3624,11 @@ int dhcp_sending_request_state_7 (int command)
 	*p++ = DHCP_MESSAGE_REQUESTEDIP ;
 	*p++ = 4 ;								// length
 	memcpy (p, dhcpoffer.your_ip, 4) ;		// offered ip address
+	p += 4 ;		
+
+	*p++ = DHCP_MESSAGE_SERVER ;			// option 54 - server identifier (RFC 2131: required
+	*p++ = 4 ;								// in a REQUEST answering an OFFER; MikroTik and others
+	memcpy (p, dhcp_server_id, 4) ;			// ignore the REQUEST without it)
 	p += 4 ;		
 
 	*p++ = DHCP_MESSAGE_HOSTNAME ;

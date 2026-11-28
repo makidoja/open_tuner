@@ -44,11 +44,11 @@ jobs:
       - name: Collect UF2
         run: |
           mkdir -p out
-          cp build/examples/picotunewh/picotunewh.uf2 out/ptwh0v3e-m1-${{ matrix.suffix }}.uf2
+          cp build/examples/picotunewh/picotunewh.uf2 out/ptwh0v3e-m2-${{ matrix.suffix }}.uf2
           ls -l out
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: ptwh0v3e-m1-${{ matrix.suffix }}
+          name: ptwh0v3e-m2-${{ matrix.suffix }}
           path: out/*.uf2
