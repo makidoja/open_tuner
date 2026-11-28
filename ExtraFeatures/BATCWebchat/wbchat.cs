@@ -109,7 +109,30 @@ namespace opentuner
             txtMessage.Font = consoleFontBold;
 
             AddChat(richChat, "", "", "Connecting...");
-            client.ConnectAsync();
+            client.OnError += delegate (object sender, string error)
+            {
+                Log.Warning("[BATC-CHAT] Socket.IO error: " + error);
+            };
+            Log.Information("[BATC-CHAT] Connecting to https://eshail.batc.org.uk/wb/chat");
+            try
+            {
+                // Fire and forget, but record why it failed instead of sitting
+                // on "Connecting..." with nothing in the log.
+                client.ConnectAsync().ContinueWith(t =>
+                {
+                    if (t.IsFaulted)
+                    {
+                        Exception ex = t.Exception != null ? t.Exception.GetBaseException() : null;
+                        Log.Error(ex, "[BATC-CHAT] Connection failed");
+                        ShowChatStatus("Chat connection failed: " + (ex != null ? ex.Message : "unknown error"));
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "[BATC-CHAT] Could not start the chat connection");
+                AddChat(richChat, "", "", "Chat connection failed: " + ex.Message);
+            }
 
             if (_source.GetVideoSourceCount() > 0)
                 btnSigReportTuner1.Enabled = true;
@@ -124,8 +147,22 @@ namespace opentuner
             // here waiting up to 20 seconds. Auto-login runs in OnConnected.
         }
 
+        private void ShowChatStatus(string text)
+        {
+            if (IsDisposed || Disposing || !IsHandleCreated) return;
+            try
+            {
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    if (!IsDisposed) AddChat(richChat, "", "", text);
+                });
+            }
+            catch (InvalidOperationException) { }
+        }
+
         private void Client_OnDisconnected(object sender, string e)
         {
+            Log.Information("[BATC-CHAT] Disconnected: " + e);
             if (IsDisposed || Disposing || !IsHandleCreated) return;
             try
             {

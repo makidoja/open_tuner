@@ -89,6 +89,13 @@ jobs:
           Write-Host "FFmpeg runtime contains $($dlls.Count) DLLs"
           if (-not (Test-Path 'bin/Release/libmpv-2.dll')) { throw 'libmpv-2.dll missing from Release output.' }
           if ((Get-Item 'bin/Release/libmpv-2.dll').Length -lt 20MB) { throw 'libmpv-2.dll is unexpectedly small.' }
+          # Managed libraries the players and BATC chat need at run time. A version
+          # mismatch in the project once stopped these being copied (v1.5.2).
+          foreach ($dll in @('Vortice.Mathematics.dll','System.Numerics.Vectors.dll','Microsoft.Bcl.HashCode.dll',
+                             'FlyleafLib.dll','System.Text.Json.dll','System.Memory.dll','SocketIOClient.dll')) {
+            if (-not (Test-Path (Join-Path 'bin/Release' $dll))) { throw "$dll missing from Release output." }
+          }
+          Write-Host 'Managed runtime libraries present'
 
       - name: Install Inno Setup
         shell: pwsh

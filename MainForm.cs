@@ -345,6 +345,29 @@ namespace opentuner
         /// <param name="MediaSource"></param>
         private bool SourceConnect(OTSource MediaSource)
         {
+            try
+            {
+                return SourceConnectCore(MediaSource);
+            }
+            catch (Exception)
+            {
+                // Release the hardware (e.g. the MiniTiouner's FTDI ports) so the
+                // next CONNECT can open it again instead of finding it in use.
+                try
+                {
+                    Log.Warning("Connect failed part-way; closing " + MediaSource.GetName() + " so it can be retried");
+                    MediaSource.Close();
+                }
+                catch (Exception closeEx)
+                {
+                    Log.Warning(closeEx, "Closing source after failed connect");
+                }
+                throw;
+            }
+        }
+
+        private bool SourceConnectCore(OTSource MediaSource)
+        {
             Log.Information("Connecting to " + MediaSource.GetName());
 
             videoSource = MediaSource;
@@ -719,6 +742,49 @@ namespace opentuner
             external_video_form.Show();
         }
 
+        // If the chosen player (FFmpeg or MPV) cannot be created, e.g. a library
+        // is missing, fall back to VLC for that receiver instead of failing the
+        // whole source connection. The saved preference is left unchanged.
+        private OTMediaPlayer ConfigureVideoPlayerWithFallback(int nr, int preference, bool seperate_window)
+        {
+            Control panel = video_panels != null && nr < video_panels.Length ? video_panels[nr] : null;
+            int controlsBefore = panel != null ? panel.Controls.Count : 0;
+            try
+            {
+                return ConfigureVideoPlayer(nr, preference, seperate_window);
+            }
+            catch (Exception ex)
+            {
+                if (preference == 0) throw;
+                string name = preference == 1 ? "FFmpeg" : preference == 2 ? "MPV" : "player " + preference;
+                Log.Error(ex, "RX" + (nr + 1) + ": " + name + " player could not be started; falling back to VLC");
+                // Remove the half-built player's controls before building the VLC one.
+                if (panel != null)
+                {
+                    while (panel.Controls.Count > controlsBefore)
+                    {
+                        Control added = panel.Controls[panel.Controls.Count - 1];
+                        panel.Controls.Remove(added);
+                        try { added.Dispose(); } catch (Exception) { }
+                    }
+                }
+                if (!playerFallbackWarned)
+                {
+                    playerFallbackWarned = true;
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        MessageBox.Show(this,
+                            "The " + name + " player could not be started (" + ex.Message + ").\n\n" +
+                            "VLC is being used instead. Please reinstall OpenTuner or choose another player in MEDIA SETTINGS.",
+                            "OpenTuner - media player", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    });
+                }
+                return ConfigureVideoPlayer(nr, 0, seperate_window);
+            }
+        }
+
+        private bool playerFallbackWarned;
+
         private OTMediaPlayer ConfigureVideoPlayer(int nr, int preference, bool seperate_window)
         {
             OTMediaPlayer player = null;
@@ -939,7 +1005,7 @@ namespace opentuner
                     c >= external_video_panels.Length ||
                     external_video_panels[c] == null ||
                     external_video_panels[c].IsDisposed);
-                var media_player = ConfigureVideoPlayer(c, playerPreference[c], separateWindow);
+                var media_player = ConfigureVideoPlayerWithFallback(c, playerPreference[c], separateWindow);
                 mediaPlayers.Add(media_player);
             }
 
