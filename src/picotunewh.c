@@ -70,7 +70,7 @@
 */
 		
 #define VERSIONX	"0v3" 		// main version ID
-#define VERSIONX2	"e"			// sub version ID
+#define VERSIONX2	"e-m1"		// sub version ID (M0CKE enhanced status build 1)
 
 #define CR		13
 #define LF		10
@@ -4702,7 +4702,7 @@ int __in_flash("my_group_name") info_loop ()
 		uint32			y ;
 		uint32			z ;
 		char			titlebar [256] ;
-		char			temps    [512] ;
+static	char			temps    [1024] ;		// static: core1 stack is small; enlarged for enhanced status
 		char			temps2   [256] ;
 		char			temps3   [256] ;
 		bool			bool1 ;
@@ -5040,6 +5040,96 @@ static	uint32			counter ;
             	    sprintf (rcv[rx].textinfos[y], "%.3f" ,((float)temp) / 1000) ;   			// frequency in MHz    
                 }
                 
+// M0CKE enhanced status: extra LongMynd-style fields so a remote client can
+// show the same signal meters as a USB-connected tuner. Codes 4,5,7,8,21-23
+// follow LongMynd numbering; 40-44 are new (unused by WinterHill). Every
+// populated textinfos[] entry is sent automatically as "$n,value".
+// Existing WinterHill clients ignore codes they do not know.
+
+				{
+					bool		p2 			= (rcv[rx].nimreceiver == STV_TUNER1_DEMOD2) ;
+					bool		locked		= (rcv[rx].scanstate == STATE_DEMOD_S2 || rcv[rx].scanstate == STATE_DEMOD_S) ;
+					uint8_t		dstatus 	= 0 ;
+					uint8_t		ldi			= 0 ;
+					uint8_t		hi			= 0 ;
+					uint8_t		lo			= 0 ;
+					uint8_t		pi			= 0 ;
+					uint8_t		pq			= 0 ;
+					uint32_t	count		= 0 ;
+					bool		uncorrected	= false ;
+					uint8_t		ci [16] ;
+					uint8_t		cq [16] ;
+					int			e ;
+
+					e  = stv0910_read_reg (p2 ? RSTV0910_P2_DSTATUS  : RSTV0910_P1_DSTATUS,  &dstatus) ;
+					e |= stv0910_read_reg (p2 ? RSTV0910_P2_LDI      : RSTV0910_P1_LDI,      &ldi) ;
+					if (e == ERROR_NONE)
+					{
+						sprintf (rcv[rx].textinfos[40], "%u", dstatus) ;						// demod status: carrier/timing/full lock bits
+						sprintf (rcv[rx].textinfos[41], "%d", (int)(int8_t) ldi) ;				// carrier lock detector integrator
+					}
+					e  = stv0910_read_reg (p2 ? RSTV0910_P2_TMGLOCK1 : RSTV0910_P1_TMGLOCK1, &hi) ;
+					e |= stv0910_read_reg (p2 ? RSTV0910_P2_TMGLOCK0 : RSTV0910_P1_TMGLOCK0, &lo) ;
+					if (e == ERROR_NONE)
+					{
+						sprintf (rcv[rx].textinfos[42], "%d", (int)(int16_t)((hi << 8) | lo)) ;	// timing lock level
+					}
+					e  = stv0910_read_reg (p2 ? RSTV0910_P2_AGCIQIN1 : RSTV0910_P1_AGCIQIN1, &hi) ;
+					e |= stv0910_read_reg (p2 ? RSTV0910_P2_AGCIQIN0 : RSTV0910_P1_AGCIQIN0, &lo) ;
+					if (e == ERROR_NONE)
+					{
+						sprintf (rcv[rx].textinfos[43], "%u", (unsigned)((hi << 8) | lo)) ;		// AGC1 gain (RF level)
+					}
+					e  = stv0910_read_reg (p2 ? RSTV0910_P2_AGC2I1   : RSTV0910_P1_AGC2I1,   &hi) ;
+					e |= stv0910_read_reg (p2 ? RSTV0910_P2_AGC2I0   : RSTV0910_P1_AGC2I0,   &lo) ;
+					if (e == ERROR_NONE)
+					{
+						sprintf (rcv[rx].textinfos[44], "%u", (unsigned)((hi << 8) | lo)) ;		// AGC2 gain
+					}
+					if (stv0910_read_power (rcv[rx].nimreceiver, &pi, &pq) == ERROR_NONE)
+					{
+						sprintf (rcv[rx].textinfos[STATUS_POWER_I], "%u", pi) ;
+						sprintf (rcv[rx].textinfos[STATUS_POWER_Q], "%u", pq) ;
+					}
+
+					rcv[rx].textinfos[STATUS_CONSTELLATION_I][0]		= 0 ;
+					rcv[rx].textinfos[STATUS_CONSTELLATION_Q][0]		= 0 ;
+					rcv[rx].textinfos[STATUS_ERRORS_LDPC_COUNT][0]		= 0 ;
+					rcv[rx].textinfos[STATUS_ERRORS_BCH_COUNT][0]		= 0 ;
+					rcv[rx].textinfos[STATUS_ERRORS_BCH_UNCORRECTED][0]	= 0 ;
+					if (locked)
+					{
+						// 16 constellation points as hex bytes: $7 = I values, $8 = Q values
+						for (z = 0, e = ERROR_NONE ; z < 16 && e == ERROR_NONE ; z++)
+						{
+							e = stv0910_read_constellation (rcv[rx].nimreceiver, &ci[z], &cq[z]) ;
+						}
+						if (e == ERROR_NONE)
+						{
+							for (z = 0 ; z < 16 ; z++)
+							{
+								sprintf (rcv[rx].textinfos[STATUS_CONSTELLATION_I] + z * 2, "%02X", ci[z]) ;
+								sprintf (rcv[rx].textinfos[STATUS_CONSTELLATION_Q] + z * 2, "%02X", cq[z]) ;
+							}
+						}
+					}
+					if (rcv[rx].scanstate == STATE_DEMOD_S2)
+					{
+						if (stv0910_read_errors_ldpc_count (rcv[rx].nimreceiver, &count) == ERROR_NONE)
+						{
+							sprintf (rcv[rx].textinfos[STATUS_ERRORS_LDPC_COUNT], "%u", (unsigned) count) ;
+						}
+						if (stv0910_read_errors_bch_count (rcv[rx].nimreceiver, &count) == ERROR_NONE)
+						{
+							sprintf (rcv[rx].textinfos[STATUS_ERRORS_BCH_COUNT], "%u", (unsigned) count) ;
+						}
+						if (stv0910_read_errors_bch_uncorrected (rcv[rx].nimreceiver, &uncorrected) == ERROR_NONE)
+						{
+							sprintf (rcv[rx].textinfos[STATUS_ERRORS_BCH_UNCORRECTED], "%d", uncorrected ? 1 : 0) ;
+						}
+					}
+				}
+
 // put info into VLC header bar
 
 				setup_titlebar (titlebar, rx) ;										// create the VLC title bar

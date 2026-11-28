@@ -1,0 +1,54 @@
+name: PicoTuneWH enhanced firmware
+
+on:
+  push:
+    branches:
+      - picotunewh-enhanced
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: W5500_EVB_PICO
+            suffix: w5500
+          - board: W5100S_EVB_PICO
+            suffix: w5100s
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ARM toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build cmake
+
+      - name: Fetch WIZnet-PICO-C 1.0.0 (Pico SDK 1.5.1)
+        run: |
+          git clone --depth 1 -b 1.0.0 https://github.com/WIZnet-ioNIC/WIZnet-PICO-C wpc
+          cd wpc
+          git submodule update --init libraries/ioLibrary_Driver libraries/mbedtls libraries/pico-sdk libraries/pico-extras
+          git -C libraries/pico-sdk submodule update --init lib/tinyusb
+
+      - name: Prepare source tree
+        run: python3 ci/prepare.py wpc ${{ matrix.board }}
+
+      - name: Build
+        run: |
+          cmake -S wpc -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          ninja -C build picotunewh
+
+      - name: Collect UF2
+        run: |
+          mkdir -p out
+          cp build/examples/picotunewh/picotunewh.uf2 out/ptwh0v3e-m1-${{ matrix.suffix }}.uf2
+          ls -l out
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ptwh0v3e-m1-${{ matrix.suffix }}
+          path: out/*.uf2
