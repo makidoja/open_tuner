@@ -42,7 +42,7 @@
 /* ----------------- GLOBALS ------------------------------------------------------------------------ */
 /* -------------------------------------------------------------------------------------------------- */
 
-	char		temps [128] ;											// for print functions
+	static char		temps [128] ;											// for print functions
 
 /* some globals to make it easier to keep track of register contents across function calls */
 

@@ -16,9 +16,6 @@ add_executable(${TARGET_NAME}
 		stvvglna_utils.c    
         )
 
-# Globals are defined in shared headers (pre-GCC10 style): keep common symbols.
-target_compile_options(${TARGET_NAME} PRIVATE -fcommon)
-
 pico_set_linker_script(${TARGET_NAME} ${CMAKE_CURRENT_SOURCE_DIR}/memmap_custom-2MB.ld)
 
 pico_generate_pio_header(${TARGET_NAME} ${CMAKE_CURRENT_LIST_DIR}/${TARGET_NAME}.pio)

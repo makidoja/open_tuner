@@ -34,7 +34,7 @@
 #include "globals.h"
 
 
-	char		temps [128] ;											// for LM print output
+	static char		temps [128] ;											// for LM print output
 
 /* in order to do bitfields efficiently, we need to keep a shadow register set */
 uint8_t stv0910_shadow_regs[STV0910_END_ADDR - STV0910_START_ADDR + 1];
