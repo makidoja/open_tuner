@@ -151,6 +151,12 @@ namespace opentuner.MediaSources.WinterHill
         public string ts_addr;
         public string ts_port;
         public int rfport;
+
+        // PicoTuneWH enhanced status (ptwh0v3e-m5 and later); null when not sent.
+        public string ber;              // $11 errors per 10,000 bits
+        public string ldpc_errors;      // $21
+        public string carrier_offset;   // $45 Hz
+        public short? rf_level;         // dBm, from $43/$44 AGC via the USB calibration
     }
 
 

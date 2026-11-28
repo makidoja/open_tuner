@@ -86,6 +86,7 @@ namespace opentuner.MediaSources.WinterHill
                 System.Globalization.CultureInfo.InvariantCulture, out mer) ? (int)Math.Round(mer * 10) : 0;
             short rfDbm = opentuner.NimThread.get_rf_level((ushort)Math.Max(0, Math.Min(65535, agc1)),
                 (ushort)Math.Max(0, Math.Min(65535, agc2)));
+            rx.rf_level = rfDbm;
 
             ModernTunerDiagnostics.UpdateDemodStatus(tuner, (byte)Math.Max(0, Math.Min(255, rx.scanstate)));
             ModernTunerDiagnostics.UpdateConstellation(tuner, locked ? ParseConstellation(constI, constQ) : null);
@@ -394,8 +395,11 @@ namespace opentuner.MediaSources.WinterHill
                     case "$42": if (dt.Length > 1) whTmg[receiver] = dt[1]; break;
                     case "$43": if (dt.Length > 1) whAgc1[receiver] = dt[1]; break;
                     case "$44": if (dt.Length > 1) whAgc2[receiver] = dt[1]; break;
-                    // Enhanced fields shown elsewhere or not needed yet: power I/Q, LDPC/BCH counts.
-                    case "$4": case "$5": case "$21": case "$22": case "$23": break;
+                    case "$11": if (dt.Length > 1) mm.rx[receiver].ber = dt[1]; break;
+                    case "$21": if (dt.Length > 1) mm.rx[receiver].ldpc_errors = dt[1]; break;
+                    case "$45": if (dt.Length > 1) mm.rx[receiver].carrier_offset = dt[1]; break;
+                    // Enhanced fields not used yet: power I/Q, BCH counts.
+                    case "$4": case "$5": case "$22": case "$23": break;
                     case "$92":
                         if (dt.Length > 1)
                         {
