@@ -15,6 +15,44 @@ namespace opentuner.MediaSources.WinterHill
         private UDPClient[] winterHillStatusClients;
         private string runtimeUdpHost = "";
 
+        // --- WH status diagnostics (read-only, logging only) ---
+        // Purpose: discover exactly which $n status codes the PicoTuneWH /
+        // WinterHill firmware sends, so we can see whether any useful data
+        // (LNA gain, AGC, I/Q power, BCH/LDPC errors, constellation) is
+        // already present but ignored by the parser below.
+        // Logs the first few raw packets per status port, then each
+        // unhandled code once per session with a sample value.
+        private const int WhRawPacketLogLimit = 3;
+        private readonly int[] whRawPacketsLogged = new int[2];
+        private readonly System.Collections.Generic.HashSet<string> whUnknownCodesLogged =
+            new System.Collections.Generic.HashSet<string>();
+        private readonly object whDiagLock = new object();
+
+        private void LogWhRawStatusPacket(int unit, string data)
+        {
+            if (unit < 0 || unit >= whRawPacketsLogged.Length) return;
+            lock (whDiagLock)
+            {
+                if (whRawPacketsLogged[unit] >= WhRawPacketLogLimit) return;
+                whRawPacketsLogged[unit]++;
+                Log.Information("WH status diag: raw packet {N}/{Limit} unit {Unit}:\n{Raw}",
+                    whRawPacketsLogged[unit], WhRawPacketLogLimit, unit + 1,
+                    data.Replace("\r", "").TrimEnd('\n'));
+            }
+        }
+
+        private void LogWhUnknownStatusCode(int receiver, string[] dt)
+        {
+            if (dt == null || dt.Length == 0 || string.IsNullOrWhiteSpace(dt[0])) return;
+            lock (whDiagLock)
+            {
+                if (!whUnknownCodesLogged.Add(dt[0])) return;
+            }
+            string value = dt.Length > 1 ? string.Join(",", dt, 1, dt.Length - 1) : "";
+            Log.Information("WH status diag: unhandled code {Code} (RX{Rx}) sample value '{Value}'",
+                dt[0], receiver, value);
+        }
+
         private bool DualPicoEnabled
         {
             get { return _settings != null && _settings.DefaultInterface == 2 &&
@@ -149,6 +187,8 @@ namespace opentuner.MediaSources.WinterHill
             int udp_base_port = DualPicoEnabled && sourceUnit == 1 ?
                 _settings.SecondPicoTunerUdpBasePort : _settings.WinterHillUdpBasePort;
 
+            LogWhRawStatusPacket(sourceUnit, data);
+
             string[] status_strings = data.Split('\n');
 
             monitorMessage mm = new monitorMessage();
@@ -265,6 +305,9 @@ namespace opentuner.MediaSources.WinterHill
                                 mm.rx[receiver].ts_port = ts_data[1];
                             }
                         }
+                        break;
+                    default:
+                        LogWhUnknownStatusCode(receiver, dt);
                         break;
                 }
             }
