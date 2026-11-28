@@ -16,19 +16,19 @@ jobs:
           - board: W5500_EVB_PICO
             suffix: w5500
             enhanced: 1
-            variant: m4
+            variant: m5
           - board: W5100S_EVB_PICO
             suffix: w5100s
             enhanced: 1
-            variant: m4
+            variant: m5
           - board: W5500_EVB_PICO
             suffix: w5500
             enhanced: 0
-            variant: m4b
+            variant: m5b
           - board: W5100S_EVB_PICO
             suffix: w5100s
             enhanced: 0
-            variant: m4b
+            variant: m5b
     steps:
       - name: Checkout
         uses: actions/checkout@v4

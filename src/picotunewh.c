@@ -74,9 +74,9 @@
 #define PTWH_ENHANCED	1			// 0 = DHCP fix only, no extra status fields
 #endif
 #if PTWH_ENHANCED
-#define VERSIONX2	"e-m4"		// sub version ID (M0CKE build 4: enhanced status + DHCP option 54)
+#define VERSIONX2	"e-m5"		// sub version ID (M0CKE build 5: enhanced status + DHCP option 54)
 #else
-#define VERSIONX2	"e-m4b"		// sub version ID (M0CKE build 4, basic: DHCP option 54 only)
+#define VERSIONX2	"e-m5b"		// sub version ID (M0CKE build 5, basic: DHCP option 54 only)
 #endif
 
 #define CR		13
@@ -5116,6 +5116,29 @@ static	uint32			counter ;
 					{
 						rcv[rx].textinfos[STATUS_CONSTELLATION_I][0]	= 0 ;
 						rcv[rx].textinfos[STATUS_CONSTELLATION_Q][0]	= 0 ;
+						rcv[rx].textinfos[STATUS_BER][0]				= 0 ;
+						rcv[rx].textinfos[STATUS_ERRORS_LDPC_COUNT][0]	= 0 ;
+						rcv[rx].textinfos[45][0]						= 0 ;
+					}
+					else
+					{
+						uint32_t	ber 	= 0 ;
+						uint32_t	ldpc	= 0 ;
+						int32_t		cf		= 0 ;
+
+						if (stv0910_read_ber (rcv[rx].nimreceiver, &ber) == ERROR_NONE)
+						{
+							sprintf (rcv[rx].textinfos[STATUS_BER], "%u", (unsigned) ber) ;			// $11: errors per 10,000 bits
+						}
+						if (stv0910_read_car_freq (rcv[rx].nimreceiver, &cf) == ERROR_NONE)
+						{
+							sprintf (rcv[rx].textinfos[45], "%d", (int) cf) ;							// $45: carrier offset, Hz
+						}
+						if (rcv[rx].scanstate == STATE_DEMOD_S2 &&
+							stv0910_read_errors_ldpc_count (rcv[rx].nimreceiver, &ldpc) == ERROR_NONE)
+						{
+							sprintf (rcv[rx].textinfos[STATUS_ERRORS_LDPC_COUNT], "%u", (unsigned) ldpc) ;	// $21: chip-wide LDPC count
+						}
 					}
 					// Keep the extra I2C traffic low: constellation for one receiver
 					// per cycle (alternating), 8 points. (The LDPC/BCH counters are
