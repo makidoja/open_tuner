@@ -17,6 +17,31 @@ namespace opentuner
         public static string FFmpegStartupError = "";
         public static LoggingLevelSwitch levelSwitch = new LoggingLevelSwitch();
 
+        [System.Runtime.InteropServices.DllImport("shcore.dll")]
+        private static extern int GetProcessDpiAwareness(IntPtr hprocess, out int value);
+
+        // 0 = unaware (Windows scales the window, expected), 1 = system aware,
+        // 2 = per-monitor aware. Anything other than 0 means something switched
+        // the process to DPI-aware and the layout will clip on scaled displays.
+        private static void LogDpiAwareness(string when)
+        {
+            try
+            {
+                int awareness;
+                if (GetProcessDpiAwareness(IntPtr.Zero, out awareness) == 0)
+                {
+                    string[] names = { "unaware (scaled by Windows)", "system aware", "per-monitor aware" };
+                    string name = awareness >= 0 && awareness < names.Length ? names[awareness] : awareness.ToString();
+                    if (awareness == 0) Log.Information("DPI awareness at " + when + ": " + name);
+                    else Log.Warning("DPI awareness at " + when + ": " + name + " - layout may clip on scaled displays");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Information("DPI awareness at " + when + ": unavailable (" + ex.Message + ")");
+            }
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -111,6 +136,8 @@ namespace opentuner
                     };
                 }
 
+                LogDpiAwareness("startup");
+                mainForm.Shown += delegate { LogDpiAwareness("main window shown"); };
                 Application.Run(mainForm);
             }
             catch (Exception ex)
