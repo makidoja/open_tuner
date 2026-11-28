@@ -41,16 +41,36 @@ namespace opentuner.MediaSources.WinterHill
             }
         }
 
-        private void LogWhUnknownStatusCode(int receiver, string[] dt)
+        // Also log the first packets after each receiver locks, so the locked
+        // field values ($12 MER, $13/$14 names, $30 D, $32) are captured.
+        private const int WhLockedPacketLogLimit = 2;
+        private readonly int[] whLockedPacketsLogged = new int[5];
+
+        private void LogWhLockedStatusPacket(int receiver, string data)
         {
-            if (dt == null || dt.Length == 0 || string.IsNullOrWhiteSpace(dt[0])) return;
+            if (receiver < 1 || receiver >= whLockedPacketsLogged.Length) return;
             lock (whDiagLock)
             {
-                if (!whUnknownCodesLogged.Add(dt[0])) return;
+                if (whLockedPacketsLogged[receiver] >= WhLockedPacketLogLimit) return;
+                whLockedPacketsLogged[receiver]++;
+                Log.Information("WH status diag: locked packet {N}/{Limit} RX{Rx}:\n{Raw}",
+                    whLockedPacketsLogged[receiver], WhLockedPacketLogLimit, receiver,
+                    data.Replace("\r", "").TrimEnd('\n', '\0', ' '));
+            }
+        }
+
+        private void LogWhUnknownStatusCode(int receiver, string[] dt)
+        {
+            if (dt == null || dt.Length == 0) return;
+            string code = dt[0].Trim('\0', ' ', '\t');
+            if (code.Length == 0) return;
+            lock (whDiagLock)
+            {
+                if (!whUnknownCodesLogged.Add(code)) return;
             }
             string value = dt.Length > 1 ? string.Join(",", dt, 1, dt.Length - 1) : "";
             Log.Information("WH status diag: unhandled code {Code} (RX{Rx}) sample value '{Value}'",
-                dt[0], receiver, value);
+                code, receiver, value);
         }
 
         private bool DualPicoEnabled
@@ -202,6 +222,11 @@ namespace opentuner.MediaSources.WinterHill
                 mm.rx[i].rx = 99;
             }
 
+            // Extra WinterHill fields for the Signal tab (null = not in packet).
+            string[] whFrame = new string[receiverCount + 1];
+            string[] whPilots = new string[receiverCount + 1];
+            string[] whLnb = new string[receiverCount + 1];
+
             // Multiple $0 receiver sections can arrive in ONE packet.
             // No assumptions about receiver identity based on UDP port.
             int receiver = 0;
@@ -295,6 +320,11 @@ namespace opentuner.MediaSources.WinterHill
                         if (dt.Length > 1)
                             mm.rx[receiver].rfport = dt[1].Trim() == "TOP" ? 0 : 1;
                         break;
+                    case "$19": if (dt.Length > 1) whFrame[receiver] = dt[1]; break;
+                    case "$20": if (dt.Length > 1) whPilots[receiver] = dt[1]; break;
+                    case "$31": if (dt.Length > 1) mm.rx[receiver].video_type = dt[1]; break;
+                    case "$34": if (dt.Length > 1) mm.rx[receiver].audio_type = dt[1]; break;
+                    case "$86": if (dt.Length > 1) whLnb[receiver] = dt[1]; break;
                     case "$92":
                         if (dt.Length > 1)
                         {
@@ -326,6 +356,16 @@ namespace opentuner.MediaSources.WinterHill
                 if (rx.dbmargin == null) rx.dbmargin = "";
                 if (rx.ts_port == null) rx.ts_port = "";
                 if (rx.ts_addr == null) rx.ts_addr = "";
+
+                // Feed the Signal tab. Only fields present in this packet are
+                // passed; the others keep their last value.
+                ModernTunerDiagnostics.UpdateIpStatus(id - 1, rx.scanstate,
+                    rx.mer.Length > 0 ? rx.mer : null,
+                    rx.dbmargin.Length > 0 ? rx.dbmargin : null,
+                    rx.modcod.Length > 0 ? rx.modcod : null,
+                    whFrame[id], whPilots[id], rx.video_type, rx.audio_type, whLnb[id]);
+                if (rx.scanstate == 2 || rx.scanstate == 3)
+                    LogWhLockedStatusPacket(id, data);
             }
             UpdateInfo(mm);
             if (ModernIsPicoTunerEthernet || ModernIsStandardWinterHillUdp)

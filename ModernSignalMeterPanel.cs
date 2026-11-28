@@ -10,6 +10,11 @@ namespace opentuner
     // and the constellation, for peaking up weak signals. Values come from the
     // NIM thread's fast meter reads (ModernTunerDiagnostics), which only run
     // while one of these panels is on screen.
+    //
+    // IP mode (PicoTuner Ethernet / WinterHill): the UDP status carries only
+    // demod state, MER, D margin and stream details, so the panel shows lock
+    // LEDs, D margin and MER dials, a stream summary in place of the
+    // constellation, and marks RF power / SR lock as not available.
     internal sealed class ModernSignalMeterPanel : Control
     {
         private static readonly Font LabelFont = new Font("Segoe UI", 8f);
@@ -21,8 +26,17 @@ namespace opentuner
         private static readonly Color GridColour = Color.FromArgb(40, 70, 95);
 
         private const int CarrierMeter = 0, TimingMeter = 1, RfMeter = 2, MerMeter = 3;
-        private static readonly string[] DialNames = { "Carrier Lock", "SR Lock", "RF Power", "C/N MER" };
-        private static readonly string[,] ScaleEnds = { { "0", "100" }, { "0", "100" }, { "-100", "-30" }, { "-3", "20" } };
+        private static readonly string[] UsbDialNames = { "Carrier Lock", "SR Lock", "RF Power", "C/N MER" };
+        private static readonly string[,] UsbScaleEnds = { { "0", "100" }, { "0", "100" }, { "-100", "-30" }, { "-3", "20" } };
+        private static readonly string[] IpDialNames = { "D Margin", "SR Lock", "RF Power", "C/N MER" };
+        private static readonly string[,] IpScaleEnds = { { "0", "10" }, { "0", "100" }, { "-100", "-30" }, { "-3", "20" } };
+        private const double DMarginMax = 10;
+
+        private string[] DialNames = UsbDialNames;
+        private string[,] ScaleEnds = UsbScaleEnds;
+        private readonly bool[] available = { true, true, true, true };
+        private bool ipMode;
+        private string[] ipLines = new string[0];
 
         private const double RfMin = -100, RfMax = -30;
         private const double MerMin = -3, MerMax = 20;
@@ -85,9 +99,19 @@ namespace opentuner
             if (IsDisposed || !IsHandleCreated || !Visible) return;
             ModernTunerDiagnostics.RequestFastMeters();
 
-            ModernTunerDiagnosticSnapshot s = tuner < 2 ? ModernTunerDiagnostics.GetSnapshot(tuner) : null;
+            ModernTunerDiagnosticSnapshot s = ModernTunerDiagnostics.GetSnapshot(tuner);
             bool fresh = s != null && s.MetersValid &&
                 (DateTime.UtcNow - s.MeterUpdatedUtc).TotalSeconds < 2.5;
+            // WinterHill status arrives about every 0.5 s.
+            bool ipFresh = !fresh && s != null && s.IpValid &&
+                (DateTime.UtcNow - s.IpUpdatedUtc).TotalSeconds < 3;
+            if (ipFresh)
+            {
+                SetMode(true);
+                PollIp(s);
+                return;
+            }
+            if (fresh) SetMode(false);
             if (!fresh)
             {
                 if (hasData)
@@ -145,6 +169,85 @@ namespace opentuner
             PlaceConstellation();
             AnimateNeedles();
             Invalidate();
+        }
+
+        private void SetMode(bool ip)
+        {
+            if (ipMode == ip) return;
+            ipMode = ip;
+            DialNames = ip ? IpDialNames : UsbDialNames;
+            ScaleEnds = ip ? IpScaleEnds : UsbScaleEnds;
+            available[TimingMeter] = !ip;
+            available[RfMeter] = !ip;
+            for (int i = 0; i < 4; i++) { fraction[i] = 0; peak[i] = 0; valueText[i] = "—"; }
+            lastSequence = -1;
+            ipLines = new string[0];
+            PlaceConstellation();
+            Invalidate();
+        }
+
+        private void PollIp(ModernTunerDiagnosticSnapshot s)
+        {
+            if (s.IpSequence == lastSequence && hasData)
+            {
+                AnimateNeedles();
+                return;
+            }
+            lastSequence = s.IpSequence;
+            hasData = true;
+
+            bool header = s.IpState >= 1;
+            bool locked = s.IpState == 2 || s.IpState == 3;
+            carrierLed = header;
+            timingLed = header;
+            fullLed = locked;
+
+            if (locked && !double.IsNaN(s.IpDMargin))
+                SetMeter(CarrierMeter, Clamp(s.IpDMargin / DMarginMax),
+                    "D" + s.IpDMargin.ToString("0.0", CultureInfo.InvariantCulture));
+            else
+                SetMeter(CarrierMeter, 0, "—");
+            SetMeter(TimingMeter, 0, "n/a");
+            SetMeter(RfMeter, 0, "n/a");
+            if (locked && !double.IsNaN(s.IpMer))
+                SetMeter(MerMeter, Clamp((s.IpMer - MerMin) / (MerMax - MerMin)),
+                    s.IpMer.ToString("0.0", CultureInfo.InvariantCulture) + " dB");
+            else
+                SetMeter(MerMeter, 0, "—");
+
+            ipLines = BuildIpLines(s, locked);
+
+            if (locked != lastFullLock)
+            {
+                lastFullLock = locked;
+                Serilog.Log.Information("Signal meters RX{Rx} (IP): full lock {Lock} (state {State}, MER {Mer}, D {D})",
+                    tuner + 1, locked, s.IpState,
+                    double.IsNaN(s.IpMer) ? "—" : s.IpMer.ToString("0.0", CultureInfo.InvariantCulture),
+                    double.IsNaN(s.IpDMargin) ? "—" : s.IpDMargin.ToString("0.0", CultureInfo.InvariantCulture));
+            }
+
+            PlaceConstellation();
+            AnimateNeedles();
+            Invalidate();
+        }
+
+        private static string[] BuildIpLines(ModernTunerDiagnosticSnapshot s, bool locked)
+        {
+            System.Collections.Generic.List<string> lines = new System.Collections.Generic.List<string>();
+            string state = s.IpState == 2 ? "DVB-S2" : s.IpState == 3 ? "DVB-S" :
+                s.IpState == 1 ? "Header found" : "Searching";
+            lines.Add(locked && !string.IsNullOrEmpty(s.IpModcod) ? state + "  " + s.IpModcod : state);
+            if (locked)
+            {
+                string frame = s.IpFrame == "L" ? "Long" : s.IpFrame == "S" ? "Short" : s.IpFrame;
+                string pilots = s.IpPilots == "N" ? "Off" : (s.IpPilots == "Y" || s.IpPilots == "P") ? "On" : s.IpPilots;
+                if (!string.IsNullOrEmpty(frame) || !string.IsNullOrEmpty(pilots))
+                    lines.Add("Frame " + (frame ?? "—") + "  •  Pilots " + (pilots ?? "—"));
+                if (!string.IsNullOrEmpty(s.IpVideo) || !string.IsNullOrEmpty(s.IpAudio))
+                    lines.Add((s.IpVideo ?? "—") + " / " + (s.IpAudio ?? "—"));
+            }
+            if (!string.IsNullOrEmpty(s.IpLnb)) lines.Add("LNB " + s.IpLnb);
+            return lines.ToArray();
         }
 
         // Advance each needle towards its reading as a damped spring and redraw
@@ -231,7 +334,7 @@ namespace opentuner
         private void PlaceConstellation()
         {
             Rectangle plot = Rectangle.Empty;
-            bool show = hasData && ConstellationArea(out plot);
+            bool show = hasData && !ipMode && ConstellationArea(out plot);
             if (show && constellation.Bounds != plot) constellation.Bounds = plot;
             if (constellation.Visible != show) constellation.Visible = show;
         }
@@ -251,7 +354,8 @@ namespace opentuner
             if (!hasData)
             {
                 TextRenderer.DrawText(g,
-                    "Signal meters are available with a MiniTiouner or PicoTuner connected by USB.",
+                    "Signal meters are available with a MiniTiouner or PicoTuner connected by USB, " +
+                    "or a PicoTuner / WinterHill connected over IP.",
                     LabelFont, new Rectangle(8, 4, Math.Max(10, Width - 16), Math.Max(10, Height - 8)),
                     MutedColour, TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.Top);
                 return;
@@ -272,6 +376,28 @@ namespace opentuner
             DrawLed(g, leds[0], ledSize, CarrierLedColour(), "Carrier");
             DrawLed(g, leds[1], ledSize, TimingLedColour(), "SR");
             DrawLed(g, leds[2], ledSize, FullLedColour(), "Full");
+            if (ipMode && ConstellationArea(out plot)) DrawIpSummary(g, plot);
+        }
+
+        // Stream summary in the constellation's place: the WinterHill UDP
+        // status has no constellation points.
+        private void DrawIpSummary(Graphics g, Rectangle box)
+        {
+            using (SolidBrush back = new SolidBrush(Color.FromArgb(7, 19, 31)))
+                g.FillRectangle(back, box);
+            using (Pen rim = new Pen(GridColour, 1f))
+                g.DrawRectangle(rim, box.Left, box.Top, box.Width - 1, box.Height - 1);
+            Font font = box.Width >= 120 ? ValueFont : SmallFont;
+            int lineHeight = TextRenderer.MeasureText("Ag", font).Height + 2;
+            int y = box.Top + 6;
+            for (int i = 0; i < ipLines.Length && y + lineHeight <= box.Bottom - lineHeight; i++, y += lineHeight)
+                TextRenderer.DrawText(g, ipLines[i], font, new Rectangle(box.Left + 4, y, box.Width - 8, lineHeight),
+                    i == 0 ? TextColour : MutedColour,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            int footer = TextRenderer.MeasureText("Ag", SmallFont).Height;
+            TextRenderer.DrawText(g, "No constellation over IP", SmallFont,
+                new Rectangle(box.Left + 2, box.Bottom - footer - 4, box.Width - 4, footer), MutedColour,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
         // LED colours follow the meters: green locked, amber close, red not locked.
@@ -346,6 +472,19 @@ namespace opentuner
                 g.FillEllipse(faceBrush, face);
             using (Pen rim = new Pen(GridColour, 1.5f))
                 g.DrawEllipse(rim, face);
+
+            if (!available[index])
+            {
+                // Not provided by this source (WinterHill/IP): dim face, no needle.
+                Rectangle naRect = new Rectangle(face.Left, face.Top, face.Width, face.Height);
+                TextRenderer.DrawText(g, "Not sent\nover IP", size >= 90 ? LabelFont : SmallFont, naRect, MutedColour,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+                Rectangle naName = new Rectangle(cell.Left - 8, face.Bottom + 1, cell.Width + 16, nameHeight);
+                TextRenderer.DrawText(g, DialNames[index], LabelFont, naName, Color.FromArgb(90, 110, 130),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding |
+                    TextFormatFlags.EndEllipsis);
+                return;
+            }
 
             // 270 degree scale from bottom-left (135) clockwise to bottom-right (45),
             // with red / amber / green zones.

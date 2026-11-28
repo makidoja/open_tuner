@@ -19,6 +19,24 @@ namespace opentuner
         public int MerTenths;
         public long MeterSequence;
         public DateTime MeterUpdatedUtc;
+
+        // Signal tab values for PicoTuner / WinterHill over IP. The UDP status
+        // only carries demod state, MER, D margin and stream details: there is
+        // no LNA/AGC/RF power or constellation data in that protocol.
+        public bool IpValid;
+        public int IpState = -1;          // 0 search, 1 header, 2 DVB-S2, 3 DVB-S
+        public double IpMer = double.NaN;
+        public double IpDMargin = double.NaN;
+        public string IpModcod, IpFrame, IpPilots, IpVideo, IpAudio, IpLnb;
+        public long IpSequence;
+        public DateTime IpUpdatedUtc;
+
+        public ModernTunerDiagnosticSnapshot Copy()
+        {
+            ModernTunerDiagnosticSnapshot c = (ModernTunerDiagnosticSnapshot)MemberwiseClone();
+            if (Constellation != null) c.Constellation = (byte[,])Constellation.Clone();
+            return c;
+        }
     }
 
     internal static class ModernTunerDiagnostics
@@ -94,26 +112,55 @@ namespace opentuner
         public static ModernTunerDiagnosticSnapshot GetSnapshot(int tuner)
         {
             if (tuner < 0 || tuner >= Snapshots.Length) return null;
+            lock (Sync) return Snapshots[tuner].Copy();
+        }
+
+        // Called from the WinterHill/PicoTuner UDP status parser for each
+        // receiver section. Null arguments mean "not in this packet": keep the
+        // previous value, because the firmware can send partial batches.
+        public static void UpdateIpStatus(int tuner, int state, string mer, string dMargin, string modcod,
+            string frame, string pilots, string video, string audio, string lnb)
+        {
+            if (tuner < 0 || tuner >= Snapshots.Length) return;
             lock (Sync)
             {
                 ModernTunerDiagnosticSnapshot s = Snapshots[tuner];
-                return new ModernTunerDiagnosticSnapshot
+                bool locked = state == 2 || state == 3;
+                s.IpValid = true;
+                s.IpState = state;
+                if (mer != null) s.IpMer = ParseNumber(mer);
+                if (dMargin != null) s.IpDMargin = ParseNumber(dMargin);
+                if (modcod != null) s.IpModcod = modcod.Trim();
+                if (frame != null) s.IpFrame = frame.Trim();
+                if (pilots != null) s.IpPilots = pilots.Trim();
+                if (video != null) s.IpVideo = video.Trim();
+                if (audio != null) s.IpAudio = audio.Trim();
+                if (lnb != null) s.IpLnb = lnb.Trim();
+                if (!locked)
                 {
-                    DemodStatus = s.DemodStatus,
-                    Modcode = s.Modcode,
-                    Constellation = Clone(s.Constellation),
-                    MetersValid = s.MetersValid,
-                    CarrierLock = s.CarrierLock,
-                    TimingLock = s.TimingLock,
-                    FullLock = s.FullLock,
-                    CarrierLevel = s.CarrierLevel,
-                    TimingLevel = s.TimingLevel,
-                    RfDbm = s.RfDbm,
-                    MerTenths = s.MerTenths,
-                    MeterSequence = s.MeterSequence,
-                    MeterUpdatedUtc = s.MeterUpdatedUtc
-                };
+                    // Stale stream details from the previous signal are misleading.
+                    s.IpMer = double.NaN;
+                    s.IpDMargin = double.NaN;
+                    s.IpModcod = s.IpFrame = s.IpPilots = s.IpVideo = s.IpAudio = null;
+                }
+                s.IpSequence = ++meterSequence;
+                s.IpUpdatedUtc = DateTime.UtcNow;
             }
+        }
+
+        // WinterHill values can carry prefixes or units ("D2.3", "5.3dB").
+        private static double ParseNumber(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return double.NaN;
+            System.Text.StringBuilder b = new System.Text.StringBuilder();
+            foreach (char ch in text.Trim())
+            {
+                if (char.IsDigit(ch) || ch == '.' || (ch == '-' && b.Length == 0)) b.Append(ch);
+                else if (b.Length > 0) break;
+            }
+            double v;
+            return double.TryParse(b.ToString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out v) ? v : double.NaN;
         }
 
         public static void Clear()
@@ -127,6 +174,8 @@ namespace opentuner
                     Snapshots[i].Constellation = null;
                     Snapshots[i].MetersValid = false;
                     Snapshots[i].MeterUpdatedUtc = DateTime.MinValue;
+                    Snapshots[i].IpValid = false;
+                    Snapshots[i].IpUpdatedUtc = DateTime.MinValue;
                 }
             }
         }
