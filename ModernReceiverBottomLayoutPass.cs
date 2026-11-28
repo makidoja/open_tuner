@@ -351,6 +351,10 @@ namespace opentuner
 
                 // RX title occupies the first 55px. Reserve at least 65px
                 // for service status; the volume slider flexes with width.
+                // Narrow header (2 RX on a small or highly scaled screen): use the
+                // compact 4-RX sizes so the lock status and callsign stay visible.
+                bool tight = compact4 || header.ClientSize.Width < 760;
+                bool veryTight = header.ClientSize.Width < 600;
                 int titleRight = 0;
                 foreach (Control item in header.Controls)
                 {
@@ -361,7 +365,7 @@ namespace opentuner
                         // so it renders properly instead of a substituted dotted glyph.
                         // Its "⛶" text must stay: ModernFullscreenSupport finds it by text.
                         bool isFullscreen = btn == fullscreen;
-                        float size = compact4 ? 7f : 8.5f;
+                        float size = tight ? 7f : 8.5f;
                         if (btn.Font.Name != "Segoe UI Semibold" || Math.Abs(btn.Font.Size - size) > 0.1f)
                             btn.Font = CachedFont("Segoe UI Semibold", size);
                         btn.TextAlign = ContentAlignment.MiddleCenter;
@@ -377,48 +381,48 @@ namespace opentuner
                         // "● RX A".."● RX D", larger, vertically centred on the button row.
                         string title = "●  RX " + (char)('A' + tuner);
                         if (lbl.Text != title) lbl.Text = title;
-                        float size = compact4 ? 11f : 13f;
+                        float size = tight ? 11f : 13f;
                         if (Math.Abs(lbl.Font.Size - size) > 0.1f)
                             lbl.Font = CachedFont("Segoe UI Semibold", size);
                         lbl.AutoSize = false;
                         // Width from the rendered text, so the title is not clipped when
                         // Windows display scaling makes the font larger than at 100%.
-                        int titleWidth = Math.Max(compact4 ? 62 : 74,
+                        int titleWidth = Math.Max(tight ? 62 : 74,
                             TextRenderer.MeasureText(title, lbl.Font).Width + 4);
                         lbl.Bounds = new Rectangle(6, 5, titleWidth, 27);
                         lbl.TextAlign = ContentAlignment.MiddleLeft;
                         titleRight = lbl.Right;
                     }
                 }
-                int x = Math.Max(compact4 ? 70 : 82, titleRight + 2);
+                int x = Math.Max(tight ? 70 : 82, titleRight + 2);
                 // Give the speaker glyph a readable size in both 2-RX and
                 // 4-RX headers. Keep its centre aligned with the volume slider.
-                int speakerWidth = compact4 ? 24 : 28;
+                int speakerWidth = tight ? 24 : 28;
                 if (volIcon != null)
                 {
                     volIcon.AutoSize = false;
                     volIcon.Bounds = new Rectangle(x, 5, speakerWidth, 27);
-                    volIcon.Font = CachedFont("Segoe UI Emoji", compact4 ? 13f : 16f);
+                    volIcon.Font = CachedFont("Segoe UI Emoji", tight ? 13f : 16f);
                     volIcon.TextAlign = ContentAlignment.MiddleCenter;
                 }
                 x += speakerWidth + 3;
-                int volumeWidth = compact4 ? 55 : Math.Max(65, Math.Min(115, header.ClientSize.Width - 620));
+                int volumeWidth = veryTight ? 40 : tight ? 55 : Math.Max(65, Math.Min(115, header.ClientSize.Width - 620));
                 // The TrackBar draws its channel and thumb near the top of its bounds, so
                 // offset it down to put the thumb on the same centre line as the speaker
                 // glyph and the 27 px buttons (y 5..32).
                 if (volume != null) volume.Bounds = new Rectangle(x, 7, volumeWidth, 30);
-                x += volumeWidth + (compact4 ? 2 : 5);
-                if (mute != null) { mute.Bounds = new Rectangle(x, 5, compact4 ? 48 : 64, 27); x += compact4 ? 50 : 68; }
-                if (record != null) { record.Bounds = new Rectangle(x, 5, compact4 ? 72 : 89, 27); x += compact4 ? 74 : 93; }
+                x += volumeWidth + (tight ? 2 : 5);
+                if (mute != null) { mute.Bounds = new Rectangle(x, 5, tight ? 48 : 64, 27); x += tight ? 50 : 68; }
+                if (record != null) { record.Bounds = new Rectangle(x, 5, tight ? 72 : 89, 27); x += tight ? 74 : 93; }
                 // "▣ SNAPSHOT" wrapped onto two lines in the 27 px button, leaving only
                 // the glyph visible. Use the word alone (ModernReceiverUiPass finds the
                 // button by "SNAPSHOT" and restores whatever text it had after "✓ SAVED").
                 if (snapshot != null && snapshot.Text == "▣ SNAPSHOT") snapshot.Text = "SNAPSHOT";
-                if (snapshot != null) { snapshot.Bounds = new Rectangle(x, 5, compact4 ? 72 : 89, 27); x += compact4 ? 74 : 93; }
-                if (fullscreen != null) { fullscreen.Bounds = new Rectangle(x, 5, compact4 ? 29 : 34, 27); x += compact4 ? 31 : 39; }
+                if (snapshot != null) { snapshot.Bounds = new Rectangle(x, 5, tight ? 72 : 89, 27); x += tight ? 74 : 93; }
+                if (fullscreen != null) { fullscreen.Bounds = new Rectangle(x, 5, tight ? 29 : 34, 27); x += tight ? 31 : 39; }
                 // Lock state follows the controls directly and the service
                 // callsign takes all remaining width, so long names fit.
-                int lockWidth = compact4 ? 74 : 86;
+                int lockWidth = tight ? 74 : 86;
                 int statusGap = 5;
                 int rightPadding = 6;
                 int statusLeft = x + 6;
@@ -428,7 +432,7 @@ namespace opentuner
                     locked.Bounds = new Rectangle(statusLeft, 5, lockWidth, 27);
                     locked.TextAlign = ContentAlignment.MiddleCenter;
                     // "● LOCKED" must fit on one line; if it wraps only the dot shows.
-                    float lockSize = compact4 ? 8f : 9f;
+                    float lockSize = tight ? 8f : 9f;
                     if (Math.Abs(locked.Font.Size - lockSize) > 0.1f)
                         locked.Font = CachedFont("Segoe UI Semibold", lockSize);
                 }

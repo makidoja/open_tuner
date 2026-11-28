@@ -200,6 +200,100 @@ namespace opentuner
             bar.Controls.Add(right);
             header.Controls.Add(bar);
             bar.BringToFront();
+
+            brand.Name = "ModernBrandLabel";
+            qo100.Name = "ModernQo100Check";
+            HookTopBarFit(left);
+        }
+
+        // ---- Narrow windows (high display scaling on small screens) ----------
+        // The toolbar is one row. When it does not fit, step down: hide the
+        // "HW:" label, then use short labels, then hide the OpenTuner name.
+        private static readonly string[,] ShortLabels =
+        {
+            { "MEDIA SETTINGS", "MEDIA" },
+            { "SOURCE SETTINGS ▼", "SOURCE ▼" },
+            { "BATC CHAT", "CHAT" },
+            { "RECORDINGS", "RECORDS" },
+            { "QO-100 spectrum", "QO-100" },
+        };
+        private static int topBarStage = -1;
+        private static bool fittingTopBar;
+
+        private static void HookTopBarFit(FlowLayoutPanel left)
+        {
+            left.SizeChanged += delegate { FitTopBar(left); };
+            left.ControlAdded += delegate { FitTopBar(left); };
+            // LNB buttons appear/disappear with the hardware, so re-check now and then.
+            Timer recheck = new Timer { Interval = 1000 };
+            recheck.Tick += delegate
+            {
+                if (left.IsDisposed) { recheck.Stop(); recheck.Dispose(); return; }
+                FitTopBar(left);
+            };
+            recheck.Start();
+        }
+
+        private static void FitTopBar(FlowLayoutPanel left)
+        {
+            if (fittingTopBar || left.IsDisposed || left.ClientSize.Width <= 0) return;
+            fittingTopBar = true;
+            try
+            {
+                int chosen = 3;
+                for (int stage = 0; stage <= 3; stage++)
+                {
+                    ApplyTopBarStage(left, stage);
+                    if (TopBarRequiredWidth(left) <= left.ClientSize.Width) { chosen = stage; break; }
+                }
+                ApplyTopBarStage(left, chosen);
+                if (chosen != topBarStage)
+                {
+                    topBarStage = chosen;
+                    Serilog.Log.Information("Top bar fit: width {Width}, compact stage {Stage}", left.ClientSize.Width, chosen);
+                }
+            }
+            finally { fittingTopBar = false; }
+        }
+
+        private static void ApplyTopBarStage(FlowLayoutPanel left, int stage)
+        {
+            left.SuspendLayout();
+            foreach (Control c in left.Controls)
+            {
+                if (c.Name == "ModernHardwareLabel")
+                {
+                    // Hidden from stage 1. Its text is still updated by the hardware pass.
+                    if (c.Visible != (stage < 1)) c.Visible = stage < 1;
+                    continue;
+                }
+                if (c.Name == "ModernBrandLabel")
+                {
+                    if (c.Visible != (stage < 3)) c.Visible = stage < 3;
+                    continue;
+                }
+                if (!(c is Button) && !(c is CheckBox)) continue;
+                for (int i = 0; i < ShortLabels.GetLength(0); i++)
+                {
+                    string full = ShortLabels[i, 0], shortText = ShortLabels[i, 1];
+                    string wanted = stage >= 2 ? shortText : full;
+                    if ((c.Text == full || c.Text == shortText) && c.Text != wanted)
+                        c.Text = wanted;
+                }
+            }
+            left.ResumeLayout(true);
+        }
+
+        private static int TopBarRequiredWidth(FlowLayoutPanel left)
+        {
+            int total = left.Padding.Horizontal;
+            foreach (Control c in left.Controls)
+            {
+                if (!c.Visible) continue;
+                int width = c.AutoSize ? c.GetPreferredSize(Size.Empty).Width : c.Width;
+                total += width + c.Margin.Horizontal;
+            }
+            return total;
         }
 
         private static void OpenUserManual()

@@ -13,11 +13,16 @@ namespace opentuner
         private static readonly Panel[] statusHosts = new Panel[4];
         private static readonly bool[] currentPageResizeHooked = new bool[4];
         private static bool attached;
+        private static ModernConceptForm attachedForm;
+        // False when a narrow 2-RX Current tab has no room for the plot beside
+        // the frequency and MER/Margin readings (small or highly scaled screens).
+        private static readonly bool[] roomForPlot = { true, true, true, true };
 
         public static void Attach(ModernConceptForm form)
         {
             if (attached || form == null) return;
             attached = true;
+            attachedForm = form;
             form.Shown += delegate
             {
                 MainForm backend = GetBackend(form);
@@ -62,7 +67,7 @@ namespace opentuner
                     status.Controls.Add(toggle);
                     displays[tuner] = plot;
                     toggles[tuner] = toggle;
-                    toggle.CheckedChanged += delegate { plot.Visible = toggle.Checked && plot.HasPoints; };
+                    toggle.CheckedChanged += delegate { plot.Visible = toggle.Checked && plot.HasPoints && roomForPlot[index]; };
                     status.Resize += delegate { Position(index); };
                     Position(index);
                 }
@@ -94,8 +99,8 @@ namespace opentuner
                             if (plot == null || plot.IsDisposed) return;
                             bool supported = !IsWinterHillSelected(backend);
                             plot.UpdateData(supported ? constellation : null, mode);
-                            if (toggles[tuner] != null) toggles[tuner].Visible = supported;
-                            plot.Visible = supported && toggles[tuner] != null &&
+                            if (toggles[tuner] != null) toggles[tuner].Visible = supported && roomForPlot[tuner];
+                            plot.Visible = supported && roomForPlot[tuner] && toggles[tuner] != null &&
                                 toggles[tuner].Checked && plot.HasPoints;
                         });
                     }
@@ -121,8 +126,8 @@ namespace opentuner
                 CheckBox toggle = toggles[i];
                 ModernConstellationControl plot = displays[i];
                 if (toggle == null || toggle.IsDisposed) continue;
-                toggle.Visible = supported;
-                if (!supported && plot != null && !plot.IsDisposed)
+                toggle.Visible = supported && roomForPlot[i];
+                if ((!supported || !roomForPlot[i]) && plot != null && !plot.IsDisposed)
                 {
                     plot.UpdateData(null, "");
                     plot.Visible = false;
@@ -163,13 +168,31 @@ namespace opentuner
                 int plotLeft = compact4 ? Math.Max(143, current.ClientSize.Width - plotWidth - 5) :
                     Math.Max(270, current.ClientSize.Width - plotWidth - 10);
                 Rectangle shared;
+                bool fourRx = attachedForm != null && attachedForm.ModernReceiverCount >= 4;
+                bool room = true;
                 if (ModernSignalMeterPanel.ConstellationBox(current.ClientSize, out shared))
                     plot.Bounds = shared;   // same box as the Signal tab
-                else
+                else if (fourRx)
                 {
                     plot.Size = new Size(plotWidth, plotHeight);
                     plot.Location = new Point(plotLeft, 5);
                 }
+                else
+                {
+                    // 2-RX panel too narrow for a plot beside the readings: the
+                    // compact 4-RX placement would sit on the MER/Margin rows.
+                    room = false;
+                }
+                // The 500 ms source check shows the checkbox again once there is room.
+                roomForPlot[tuner] = room;
+                if (!room)
+                {
+                    plot.Visible = false;
+                    toggle.Visible = false;
+                }
+                // 4-RX compact layout keeps its own checkbox position; otherwise
+                // use the 2-RX position beside the frequency.
+                compact4 = compact4 && fourRx;
                 toggle.AutoSize = false;
                 toggle.Size = compact4 ? new Size(104, 16) : new Size(118, 20);
                 // Align the end of the 'Constellation' label with the ends
