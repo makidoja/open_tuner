@@ -361,6 +361,10 @@ namespace opentuner
             {
                 Text = text,
                 AutoSize = true,
+                // Shrink as well as grow, so the short labels used on narrow
+                // windows actually free up space.
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(0, 30),
                 Height = 30,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(18, 38, 60),

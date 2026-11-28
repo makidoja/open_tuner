@@ -406,7 +406,7 @@ namespace opentuner
                     volIcon.TextAlign = ContentAlignment.MiddleCenter;
                 }
                 x += speakerWidth + 3;
-                int volumeWidth = veryTight ? 40 : tight ? 55 : Math.Max(65, Math.Min(115, header.ClientSize.Width - 620));
+                int volumeWidth = veryTight ? 48 : tight ? 55 : Math.Max(65, Math.Min(115, header.ClientSize.Width - 620));
                 // The TrackBar draws its channel and thumb near the top of its bounds, so
                 // offset it down to put the thumb on the same centre line as the speaker
                 // glyph and the 27 px buttons (y 5..32).
