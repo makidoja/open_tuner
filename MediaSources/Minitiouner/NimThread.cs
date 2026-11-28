@@ -57,7 +57,8 @@ namespace opentuner
         }
 
         // https://wiki.batc.org.uk/MiniTiouner_Power_Level_Indication
-        short get_rf_level(ushort agc1, ushort agc2)
+        // Static so the PicoTuneWH enhanced (IP) status can use the same RF level calibration.
+        internal static short get_rf_level(ushort agc1, ushort agc2)
         {
             int index = -1;
 
