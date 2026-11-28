@@ -25,15 +25,20 @@ Existing WinterHill clients ignore codes they do not know.
 | `$43` | AGC1 gain (AGCIQIN) | RF level |
 | `$44` | AGC2 gain | |
 
-Version string: `ptwh0v3e-m5` (`-m5b` = basic build: DHCP fix only, no extra status fields).
+Two builds per board:
 
-Also fixes DHCP with MikroTik (and other strict RFC 2131 servers): the DHCP
-REQUEST now carries Option 54 (Server Identifier) taken from the OFFER.
+| File | DHCP |
+|---|---|
+| `ptwh0v3e-m0cke-w5500.uf2` / `-w5100s.uf2` | original 0v3e behaviour |
+| `ptwh0v3e-m0cke-DHCP-w5500.uf2` / `-w5100s.uf2` | REQUEST includes Option 54 (Server Identifier): needed for MikroTik and other strict RFC 2131 DHCP servers |
+
+Both include the enhanced status fields.
+
 
 ## Building
 
-GitHub Actions builds both UF2s on every push (see the Actions tab, artifacts
-`ptwh0v3e-m5-w5500` and `ptwh0v3e-m5-w5100s`). The build uses WIZnet-PICO-C
+GitHub Actions builds both UF2s on every push (see the Actions tab, artifact
+`picotunewh-m0cke-firmware` holds all four UF2s). The build uses WIZnet-PICO-C
 1.0.0 (Pico SDK 1.5.1); `ci/prepare.py` adds `wizchip_initialize_ewj()`, a
 small change to the WIZnet port library that the published source relies on.
 

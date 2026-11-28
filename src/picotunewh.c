@@ -71,12 +71,15 @@
 		
 #define VERSIONX	"0v3" 		// main version ID
 #ifndef PTWH_ENHANCED
-#define PTWH_ENHANCED	1			// 0 = DHCP fix only, no extra status fields
+#define PTWH_ENHANCED	1			// extra status fields for remote signal meters (M0CKE)
 #endif
-#if PTWH_ENHANCED
-#define VERSIONX2	"e-m5"		// sub version ID (M0CKE build 5: enhanced status + DHCP option 54)
+#ifndef PTWH_DHCP_FIX
+#define PTWH_DHCP_FIX	1			// send DHCP option 54 in REQUEST (needed by MikroTik)
+#endif
+#if PTWH_DHCP_FIX
+#define VERSIONX2	"e-m0cke-DHCP"	// sub version ID: M0CKE build with DHCP option 54 fix
 #else
-#define VERSIONX2	"e-m5b"		// sub version ID (M0CKE build 5, basic: DHCP option 54 only)
+#define VERSIONX2	"e-m0cke"		// sub version ID: M0CKE build, original DHCP behaviour
 #endif
 
 #define CR		13
@@ -3633,10 +3636,12 @@ int dhcp_sending_request_state_7 (int command)
 	memcpy (p, dhcpoffer.your_ip, 4) ;		// offered ip address
 	p += 4 ;		
 
+#if PTWH_DHCP_FIX
 	*p++ = DHCP_MESSAGE_SERVER ;			// option 54 - server identifier (RFC 2131: required
 	*p++ = 4 ;								// in a REQUEST answering an OFFER; MikroTik and others
 	memcpy (p, dhcp_server_id, 4) ;			// ignore the REQUEST without it)
 	p += 4 ;		
+#endif
 
 	*p++ = DHCP_MESSAGE_HOSTNAME ;
 	*p++ = sizeof (dhcprequest.host_name) ;								// length

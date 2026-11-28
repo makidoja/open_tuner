@@ -13,22 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - board: W5500_EVB_PICO
-            suffix: w5500
-            enhanced: 1
-            variant: m5
-          - board: W5100S_EVB_PICO
-            suffix: w5100s
-            enhanced: 1
-            variant: m5
-          - board: W5500_EVB_PICO
-            suffix: w5500
-            enhanced: 0
-            variant: m5b
-          - board: W5100S_EVB_PICO
-            suffix: w5100s
-            enhanced: 0
-            variant: m5b
+          - { board: W5500_EVB_PICO,  suffix: w5500,  dhcpfix: 0, name: ptwh0v3e-m0cke-w5500 }
+          - { board: W5100S_EVB_PICO, suffix: w5100s, dhcpfix: 0, name: ptwh0v3e-m0cke-w5100s }
+          - { board: W5500_EVB_PICO,  suffix: w5500,  dhcpfix: 1, name: ptwh0v3e-m0cke-DHCP-w5500 }
+          - { board: W5100S_EVB_PICO, suffix: w5100s, dhcpfix: 1, name: ptwh0v3e-m0cke-DHCP-w5100s }
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,7 +34,7 @@ jobs:
           git -C libraries/pico-sdk submodule update --init lib/tinyusb
 
       - name: Prepare source tree
-        run: python3 ci/prepare.py wpc ${{ matrix.board }} ${{ matrix.enhanced }}
+        run: python3 ci/prepare.py wpc ${{ matrix.board }} ${{ matrix.dhcpfix }}
 
       - name: Build
         run: |
@@ -56,11 +44,25 @@ jobs:
       - name: Collect UF2
         run: |
           mkdir -p out
-          cp build/examples/picotunewh/picotunewh.uf2 out/ptwh0v3e-${{ matrix.variant }}-${{ matrix.suffix }}.uf2
+          cp build/examples/picotunewh/picotunewh.uf2 out/${{ matrix.name }}.uf2
           ls -l out
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: ptwh0v3e-${{ matrix.variant }}-${{ matrix.suffix }}
+          name: ${{ matrix.name }}
           path: out/*.uf2
+
+  bundle:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: fw
+          merge-multiple: true
+      - run: ls -l fw && (cd fw && sha256sum *.uf2 > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: picotunewh-m0cke-firmware
+          path: fw/*
