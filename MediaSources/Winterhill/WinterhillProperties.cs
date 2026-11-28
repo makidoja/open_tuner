@@ -694,10 +694,20 @@ namespace opentuner.MediaSources.WinterHill
                     source_data.nim_frequency = GetFrequency(c, false);
                     source_data.frequency_offset = _current_offset[c];
                     source_data.rf_input = rx.rfport == 0 ? "A" : "B";
-                    // BER, carrier offset and LDPC counters are not currently
-                    // exposed by this Winter Hill status decoder; don't present
-                    // invented zero measurements as valid diagnostics.
-                    source_data.tuner_metrics_available = false;
+                    // RF level, BER, carrier offset and LDPC come from the
+                    // PicoTuneWH enhanced status (ptwh0v3e-m5+). Standard
+                    // WinterHill firmware does not send them, so leave them
+                    // unset rather than showing invented zeros.
+                    source_data.rf_input_level = rx.rf_level.HasValue ? rx.rf_level.Value : double.NaN;
+                    uint berValue, ldpcValue;
+                    int carrierHz;
+                    bool haveBer = uint.TryParse(rx.ber, NumberStyles.Integer, CultureInfo.InvariantCulture, out berValue);
+                    bool haveCarrier = int.TryParse(rx.carrier_offset, NumberStyles.Integer, CultureInfo.InvariantCulture, out carrierHz);
+                    bool haveLdpc = uint.TryParse(rx.ldpc_errors, NumberStyles.Integer, CultureInfo.InvariantCulture, out ldpcValue);
+                    source_data.tuner_metrics_available = source_data.demod_locked && (haveBer || haveCarrier);
+                    source_data.ber = haveBer ? berValue : 0;
+                    source_data.carrier_offset = haveCarrier ? carrierHz : 0;
+                    source_data.ldpc_errors = haveLdpc ? ldpcValue : 0;
                     source_data.streaming = playing[c] &&
                         System.Threading.Interlocked.Read(ref tsReceivedBytes[c]) > 0;
                     source_data.recording = _recorders[c] != null && _recorders[c].record;

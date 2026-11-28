@@ -15,6 +15,118 @@ namespace opentuner.MediaSources.WinterHill
         private UDPClient[] winterHillStatusClients;
         private string runtimeUdpHost = "";
 
+        // --- WH status diagnostics (read-only, logging only) ---
+        // Purpose: discover exactly which $n status codes the PicoTuneWH /
+        // WinterHill firmware sends, so we can see whether any useful data
+        // (LNA gain, AGC, I/Q power, BCH/LDPC errors, constellation) is
+        // already present but ignored by the parser below.
+        // Logs the first few raw packets per status port, then each
+        // unhandled code once per session with a sample value.
+        private const int WhRawPacketLogLimit = 3;
+        private readonly int[] whRawPacketsLogged = new int[2];
+        private readonly System.Collections.Generic.HashSet<string> whUnknownCodesLogged =
+            new System.Collections.Generic.HashSet<string>();
+        private readonly object whDiagLock = new object();
+
+        private void LogWhRawStatusPacket(int unit, string data)
+        {
+            if (unit < 0 || unit >= whRawPacketsLogged.Length) return;
+            lock (whDiagLock)
+            {
+                if (whRawPacketsLogged[unit] >= WhRawPacketLogLimit) return;
+                whRawPacketsLogged[unit]++;
+                Log.Information("WH status diag: raw packet {N}/{Limit} unit {Unit}:\n{Raw}",
+                    whRawPacketsLogged[unit], WhRawPacketLogLimit, unit + 1,
+                    data.Replace("\r", "").TrimEnd('\n'));
+            }
+        }
+
+        // Also log the first packets after each receiver locks, so the locked
+        // field values ($12 MER, $13/$14 names, $30 D, $32) are captured.
+        private const int WhLockedPacketLogLimit = 2;
+        private readonly int[] whLockedPacketsLogged = new int[5];
+
+        private void LogWhLockedStatusPacket(int receiver, string data)
+        {
+            if (receiver < 1 || receiver >= whLockedPacketsLogged.Length) return;
+            lock (whDiagLock)
+            {
+                if (whLockedPacketsLogged[receiver] >= WhLockedPacketLogLimit) return;
+                whLockedPacketsLogged[receiver]++;
+                Log.Information("WH status diag: locked packet {N}/{Limit} RX{Rx}:\n{Raw}",
+                    whLockedPacketsLogged[receiver], WhLockedPacketLogLimit, receiver,
+                    data.Replace("\r", "").TrimEnd('\n', '\0', ' '));
+            }
+        }
+
+        private bool enhancedStatusLogged;
+
+        // Feeds the full Signal tab (LEDs from DSTATUS, carrier/timing levels,
+        // RF power, constellation) when the firmware sends the enhanced
+        // fields. Older firmware does not send them, and the IP-mode panel
+        // from UpdateIpStatus is used instead.
+        private void PublishEnhancedMeters(int tuner, ReceiverMessage rx, string dstatusText, string ldiText,
+            string tmgText, string agc1Text, string agc2Text, string constI, string constQ)
+        {
+            int dstatus, ldi, tmg, agc1, agc2;
+            if (!int.TryParse(dstatusText, out dstatus) || !int.TryParse(ldiText, out ldi) ||
+                !int.TryParse(tmgText, out tmg) || !int.TryParse(agc1Text, out agc1))
+                return;
+            if (!int.TryParse(agc2Text, out agc2)) agc2 = 0;
+
+            if (!enhancedStatusLogged)
+            {
+                enhancedStatusLogged = true;
+                Log.Information("PicoTuneWH enhanced status detected: full Signal tab meters enabled over IP");
+            }
+
+            bool locked = rx.scanstate == 2 || rx.scanstate == 3;
+            double mer;
+            int merTenths = locked && double.TryParse(rx.mer, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out mer) ? (int)Math.Round(mer * 10) : 0;
+            short rfDbm = opentuner.NimThread.get_rf_level((ushort)Math.Max(0, Math.Min(65535, agc1)),
+                (ushort)Math.Max(0, Math.Min(65535, agc2)));
+            rx.rf_level = rfDbm;
+
+            ModernTunerDiagnostics.UpdateDemodStatus(tuner, (byte)Math.Max(0, Math.Min(255, rx.scanstate)));
+            ModernTunerDiagnostics.UpdateConstellation(tuner, locked ? ParseConstellation(constI, constQ) : null);
+            ModernTunerDiagnostics.UpdateSignalMeters(tuner, (byte)(dstatus & 0xFF), ldi, tmg, rfDbm, merTenths);
+        }
+
+        // $7 / $8: 16 hex bytes each (I and Q), e.g. "0AF3...".
+        private static byte[,] ParseConstellation(string i, string q)
+        {
+            if (string.IsNullOrEmpty(i) || string.IsNullOrEmpty(q)) return null;
+            i = i.Trim(); q = q.Trim();
+            int n = Math.Min(i.Length, q.Length) / 2;
+            if (n == 0) return null;
+            byte[,] points = new byte[n, 2];
+            for (int k = 0; k < n; k++)
+            {
+                byte bi, bq;
+                if (!byte.TryParse(i.Substring(k * 2, 2), System.Globalization.NumberStyles.HexNumber, null, out bi) ||
+                    !byte.TryParse(q.Substring(k * 2, 2), System.Globalization.NumberStyles.HexNumber, null, out bq))
+                    return null;
+                points[k, 0] = bi;
+                points[k, 1] = bq;
+            }
+            return points;
+        }
+
+        private void LogWhUnknownStatusCode(int receiver, string[] dt)
+        {
+            if (dt == null || dt.Length == 0) return;
+            string code = dt[0].Trim('\0', ' ', '\t');
+            if (code.Length == 0) return;
+            lock (whDiagLock)
+            {
+                if (!whUnknownCodesLogged.Add(code)) return;
+            }
+            string value = dt.Length > 1 ? string.Join(",", dt, 1, dt.Length - 1) : "";
+            Log.Information("WH status diag: unhandled code {Code} (RX{Rx}) sample value '{Value}'",
+                code, receiver, value);
+        }
+
         private bool DualPicoEnabled
         {
             get { return _settings != null && _settings.DefaultInterface == 2 &&
@@ -149,6 +261,8 @@ namespace opentuner.MediaSources.WinterHill
             int udp_base_port = DualPicoEnabled && sourceUnit == 1 ?
                 _settings.SecondPicoTunerUdpBasePort : _settings.WinterHillUdpBasePort;
 
+            LogWhRawStatusPacket(sourceUnit, data);
+
             string[] status_strings = data.Split('\n');
 
             monitorMessage mm = new monitorMessage();
@@ -161,6 +275,20 @@ namespace opentuner.MediaSources.WinterHill
                 mm.rx[i] = new ReceiverMessage();
                 mm.rx[i].rx = 99;
             }
+
+            // Extra WinterHill fields for the Signal tab (null = not in packet).
+            string[] whFrame = new string[receiverCount + 1];
+            string[] whPilots = new string[receiverCount + 1];
+            string[] whLnb = new string[receiverCount + 1];
+            // PicoTuneWH enhanced status (ptwh0v3e-m1 and later): raw demod
+            // values, so the Signal tab can show the same meters as USB.
+            string[] whDstatus = new string[receiverCount + 1];
+            string[] whLdi = new string[receiverCount + 1];
+            string[] whTmg = new string[receiverCount + 1];
+            string[] whAgc1 = new string[receiverCount + 1];
+            string[] whAgc2 = new string[receiverCount + 1];
+            string[] whConstI = new string[receiverCount + 1];
+            string[] whConstQ = new string[receiverCount + 1];
 
             // Multiple $0 receiver sections can arrive in ONE packet.
             // No assumptions about receiver identity based on UDP port.
@@ -255,6 +383,23 @@ namespace opentuner.MediaSources.WinterHill
                         if (dt.Length > 1)
                             mm.rx[receiver].rfport = dt[1].Trim() == "TOP" ? 0 : 1;
                         break;
+                    case "$19": if (dt.Length > 1) whFrame[receiver] = dt[1]; break;
+                    case "$20": if (dt.Length > 1) whPilots[receiver] = dt[1]; break;
+                    case "$31": if (dt.Length > 1) mm.rx[receiver].video_type = dt[1]; break;
+                    case "$34": if (dt.Length > 1) mm.rx[receiver].audio_type = dt[1]; break;
+                    case "$86": if (dt.Length > 1) whLnb[receiver] = dt[1]; break;
+                    case "$7": if (dt.Length > 1) whConstI[receiver] = dt[1]; break;
+                    case "$8": if (dt.Length > 1) whConstQ[receiver] = dt[1]; break;
+                    case "$40": if (dt.Length > 1) whDstatus[receiver] = dt[1]; break;
+                    case "$41": if (dt.Length > 1) whLdi[receiver] = dt[1]; break;
+                    case "$42": if (dt.Length > 1) whTmg[receiver] = dt[1]; break;
+                    case "$43": if (dt.Length > 1) whAgc1[receiver] = dt[1]; break;
+                    case "$44": if (dt.Length > 1) whAgc2[receiver] = dt[1]; break;
+                    case "$11": if (dt.Length > 1) mm.rx[receiver].ber = dt[1]; break;
+                    case "$21": if (dt.Length > 1) mm.rx[receiver].ldpc_errors = dt[1]; break;
+                    case "$45": if (dt.Length > 1) mm.rx[receiver].carrier_offset = dt[1]; break;
+                    // Enhanced fields not used yet: power I/Q, BCH counts.
+                    case "$4": case "$5": case "$22": case "$23": break;
                     case "$92":
                         if (dt.Length > 1)
                         {
@@ -265,6 +410,9 @@ namespace opentuner.MediaSources.WinterHill
                                 mm.rx[receiver].ts_port = ts_data[1];
                             }
                         }
+                        break;
+                    default:
+                        LogWhUnknownStatusCode(receiver, dt);
                         break;
                 }
             }
@@ -283,6 +431,19 @@ namespace opentuner.MediaSources.WinterHill
                 if (rx.dbmargin == null) rx.dbmargin = "";
                 if (rx.ts_port == null) rx.ts_port = "";
                 if (rx.ts_addr == null) rx.ts_addr = "";
+
+                // Feed the Signal tab. Only fields present in this packet are
+                // passed; the others keep their last value.
+                ModernTunerDiagnostics.UpdateIpStatus(id - 1, rx.scanstate,
+                    rx.mer.Length > 0 ? rx.mer : null,
+                    rx.dbmargin.Length > 0 ? rx.dbmargin : null,
+                    rx.modcod.Length > 0 ? rx.modcod : null,
+                    whFrame[id], whPilots[id], rx.video_type, rx.audio_type, whLnb[id]);
+                if (rx.scanstate == 2 || rx.scanstate == 3)
+                    LogWhLockedStatusPacket(id, data);
+
+                PublishEnhancedMeters(id - 1, rx, whDstatus[id], whLdi[id], whTmg[id],
+                    whAgc1[id], whAgc2[id], whConstI[id], whConstQ[id]);
             }
             UpdateInfo(mm);
             if (ModernIsPicoTunerEthernet || ModernIsStandardWinterHillUdp)
