@@ -5,6 +5,8 @@
         // chat settings        
         public string sigreport_template = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}";
         public string nickname = "NONICK";
+        // Dish size added to signal reports ("Dish: 1.2m"); empty = not added.
+        public string dish_size = "";
         public int chat_font_size = 12;
         public int gui_chat_width = 800;
         public int gui_chat_height = 600;

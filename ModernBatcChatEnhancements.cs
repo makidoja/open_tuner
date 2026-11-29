@@ -24,7 +24,7 @@ namespace opentuner
                 try
                 {
                     ImproveNickDisplay(form);
-                    AddLoginControl(form);
+                    BuildSidePanel(form, settings);
                 }
                 catch
                 {
@@ -94,72 +94,140 @@ namespace opentuner
             nickLabel.ToolTipText = "Click to set or change BATC chat nickname";
         }
 
-        private static void AddLoginControl(WebChatForm form)
+        private static readonly Color Border = Color.FromArgb(40, 70, 100);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+        private const int EM_SETCUEBANNER = 0x1501;
+
+        private static void StyleButton(Button button, Color foreground, Color border)
         {
-            FieldInfo statusField = typeof(WebChatForm).GetField("statusStrip1", InstanceFields);
-            StatusStrip status = statusField == null ? null : statusField.GetValue(form) as StatusStrip;
-            if (status == null || status.Items["ModernBatcLogin"] != null) return;
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderColor = border;
+            button.FlatAppearance.BorderSize = 1;
+            button.BackColor = Surface2;
+            button.ForeColor = foreground;
+            button.UseVisualStyleBackColor = false;
+            button.Font = new Font("Segoe UI Semibold", 8.5f);
+            button.AutoEllipsis = true;
+        }
+
+        // Left-hand panel under the user list: four signal report buttons sized to the
+        // column, a Dish field for the report, and LOGIN with Stay on top beside it.
+        // Everything is laid out from the panel's real width, so nothing spills into
+        // the chat when the window theme or display scaling makes text larger.
+        private static void BuildSidePanel(WebChatForm form, WebChatSettings settings)
+        {
+            GroupBox box = form.Controls.Find("groupBox1", true).Length > 0
+                ? form.Controls.Find("groupBox1", true)[0] as GroupBox : null;
+            if (box == null || box.Controls["ModernChatLogin"] != null) return;
+
+            box.Text = "";
+            box.BackColor = Surface;
+
+            Button[] reports = new Button[4];
+            string[] rx = { "A", "B", "C", "D" };
+            for (int i = 0; i < 4; i++)
+            {
+                Control[] found = box.Controls.Find("btnSigReportTuner" + (i + 1), false);
+                reports[i] = found.Length > 0 ? found[0] as Button : null;
+                if (reports[i] == null) continue;
+                reports[i].Text = "Signal Report RX " + rx[i];
+                StyleButton(reports[i], Text, Border);
+            }
+
+            Label dishLabel = new Label
+            {
+                Name = "ModernChatDishLabel",
+                Text = "Dish",
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleLeft,
+                ForeColor = Text,
+                BackColor = Surface,
+                Font = new Font("Segoe UI Semibold", 8.5f)
+            };
+            TextBox dish = new TextBox
+            {
+                Name = "ModernChatDish",
+                Text = settings != null ? (settings.dish_size ?? "") : "",
+                BackColor = Surface2,
+                ForeColor = Text,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9f)
+            };
+            dish.HandleCreated += delegate { SendMessage(dish.Handle, EM_SETCUEBANNER, (IntPtr)1, "e.g. 1.2m"); };
+            dish.TextChanged += delegate { if (settings != null) settings.dish_size = dish.Text.Trim(); };
+            ToolTip tips = new ToolTip();
+            tips.SetToolTip(dish, "Dish size, added to signal reports as \"Dish: 1.2m\". Leave empty to leave it out.");
+
+            Button login = new Button { Name = "ModernChatLogin", Text = "LOGIN" };
+            StyleButton(login, Green, Green);
+            login.Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold);
+            tips.SetToolTip(login, "Log in to the BATC chat, or change your nickname");
+
+            CheckBox onTop = box.Controls.Find("checkStayOnTop", false).Length > 0
+                ? box.Controls.Find("checkStayOnTop", false)[0] as CheckBox : null;
+            if (onTop != null)
+            {
+                onTop.Text = "Stay on top";
+                onTop.AutoSize = false;
+                onTop.ForeColor = Text;
+                onTop.BackColor = Surface;
+            }
+
+            box.Controls.Add(dishLabel);
+            box.Controls.Add(dish);
+            box.Controls.Add(login);
 
             ToolStripStatusLabel nickLabel = GetNickLabel(form);
             MethodInfo originalNickClick = typeof(WebChatForm).GetMethod("txtNick_Click", BindingFlags.Instance | BindingFlags.NonPublic);
-
-            ToolStripStatusLabel spacer = new ToolStripStatusLabel
-            {
-                Spring = true,
-                Text = ""
-            };
-
-            ToolStripStatusLabel login = new ToolStripStatusLabel
-            {
-                Name = "ModernBatcLogin",
-                IsLink = true,
-                LinkBehavior = LinkBehavior.NeverUnderline,
-                LinkColor = Green,
-                ActiveLinkColor = Cyan,
-                VisitedLinkColor = Green,
-                BackColor = Surface2,
-                ForeColor = Text,
-                Font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold),
-                Padding = new Padding(10, 3, 10, 3),
-                Margin = new Padding(4, 2, 4, 2),
-                Text = "LOGIN TO BATC CHAT",
-                ToolTipText = "Set or change the BATC chat nickname"
-            };
-
-            // Use the exact original nickname-click path. That dialog and handler already
-            // perform the working setNick() call and Socket.IO setnick emission.
+            // Same path as clicking the nickname: the original dialog and setnick handler.
             login.Click += delegate
             {
                 if (nickLabel == null || nickLabel.IsDisposed) return;
-
                 try
                 {
                     if (originalNickClick == null)
                         throw new MissingMethodException("WebChatForm.txtNick_Click was not found.");
-
                     originalNickClick.Invoke(form, new object[] { nickLabel, EventArgs.Empty });
-                }
-                catch (TargetInvocationException ex)
-                {
-                    Exception inner = ex.InnerException ?? ex;
-                    MessageBox.Show(
-                        "BATC chat nickname could not be set.\r\n\r\n" + inner.Message,
-                        "OpenTuner - BATC Chat",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(
-                        "BATC chat nickname could not be set.\r\n\r\n" + ex.Message,
-                        "OpenTuner - BATC Chat",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
+                    Exception inner = (ex as TargetInvocationException)?.InnerException ?? ex;
+                    MessageBox.Show("BATC chat nickname could not be set.\r\n\r\n" + inner.Message,
+                        "OpenTuner - BATC Chat", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
 
-            status.Items.Add(spacer);
-            status.Items.Add(login);
+            Action layout = delegate
+            {
+                const int margin = 8;
+                const int rowHeight = 26;
+                const int gap = 5;
+                int width = Math.Max(60, box.ClientSize.Width - 2 * margin);
+                int y = 10;
+                foreach (Button report in reports)
+                {
+                    if (report == null) continue;
+                    report.SetBounds(margin, y, width, rowHeight);
+                    y += rowHeight + gap;
+                }
+                y += 2;
+                int labelWidth = TextRenderer.MeasureText("Dish", dishLabel.Font).Width + 6;
+                dishLabel.SetBounds(margin, y, labelWidth, dish.PreferredHeight);
+                dish.SetBounds(margin + labelWidth, y, Math.Max(30, width - labelWidth), dish.PreferredHeight);
+                y += Math.Max(rowHeight, dish.PreferredHeight) + gap + 2;
+
+                int loginWidth = Math.Max(70, width * 55 / 100);
+                login.SetBounds(margin, y, loginWidth, rowHeight + 2);
+                if (onTop != null)
+                    onTop.SetBounds(margin + loginWidth + 8, y + 1, Math.Max(40, width - loginWidth - 8), rowHeight);
+                y += rowHeight + 2 + margin;
+
+                if (box.Height != y) box.Height = y;
+            };
+            box.Resize += delegate { layout(); };
+            layout();
 
             Timer stateTimer = new Timer { Interval = 300 };
             stateTimer.Tick += delegate
@@ -170,13 +238,14 @@ namespace opentuner
                     stateTimer.Dispose();
                     return;
                 }
-
                 TextBox message = GetMessageBox(form);
                 bool loggedIn = message != null && message.Enabled && nickLabel != null &&
                                 !string.IsNullOrWhiteSpace(nickLabel.Text) &&
                                 !string.Equals(nickLabel.Text.Trim(), "NONICK", StringComparison.OrdinalIgnoreCase);
-
-                login.Text = loggedIn ? "LOGGED IN  •  CHANGE NICK" : "LOGIN TO BATC CHAT";
+                string text = loggedIn ? "CHANGE NICK" : "LOGIN";
+                if (login.Text != text) login.Text = text;
+                login.ForeColor = loggedIn ? Cyan : Green;
+                login.FlatAppearance.BorderColor = loggedIn ? Border : Green;
             };
             stateTimer.Start();
         }

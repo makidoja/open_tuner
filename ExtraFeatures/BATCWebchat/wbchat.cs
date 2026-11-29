@@ -549,9 +549,28 @@ namespace opentuner
             signalReport = signalReport.Replace("{SR}", data["SR"] + "");
             signalReport = signalReport.Replace("{FREQ}", data["Frequency"] + "");
 
+            // Dish size: {DISH} in the template, otherwise appended when set.
+            string dish = FormatDish(_settings.dish_size);
+            if (signalReport.Contains("{DISH}"))
+                signalReport = signalReport.Replace("{DISH}", dish);
+            else if (dish.Length > 0)
+                signalReport = signalReport.TrimEnd() + " - Dish: " + dish;
+
             txtMessage.Text = signalReport;
 
             Clipboard.SetText(signalReport);
+        }
+
+        // "1.2" -> "1.2m"; text that already has a unit ("120cm", "1.2 m") is kept as typed.
+        private static string FormatDish(string dish)
+        {
+            if (string.IsNullOrWhiteSpace(dish)) return "";
+            dish = dish.Trim();
+            double metres;
+            if (double.TryParse(dish.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out metres))
+                return dish + "m";
+            return dish;
         }
 
         private void btnSigReportTuner1_Click(object sender, EventArgs e)
