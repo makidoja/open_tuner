@@ -218,10 +218,13 @@ namespace opentuner
                 dish.SetBounds(margin + labelWidth, y, Math.Max(30, width - labelWidth), dish.PreferredHeight);
                 y += Math.Max(rowHeight, dish.PreferredHeight) + gap + 2;
 
-                int loginWidth = Math.Max(70, width * 55 / 100);
+                // Stay on top gets the width its text needs (box + label); LOGIN takes the rest.
+                int onTopWidth = onTop == null ? 0
+                    : TextRenderer.MeasureText(onTop.Text, onTop.Font).Width + 22;
+                int loginWidth = Math.Max(56, width - onTopWidth - 6);
                 login.SetBounds(margin, y, loginWidth, rowHeight + 2);
                 if (onTop != null)
-                    onTop.SetBounds(margin + loginWidth + 8, y + 1, Math.Max(40, width - loginWidth - 8), rowHeight);
+                    onTop.SetBounds(margin + loginWidth + 6, y + 1, Math.Max(40, width - loginWidth - 6), rowHeight);
                 y += rowHeight + 2 + margin;
 
                 if (box.Height != y) box.Height = y;
