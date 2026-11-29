@@ -373,6 +373,20 @@ namespace opentuner
             Point[] leds;
             int ledSize;
             ComputeLayout(area, out slots, out leds, out ledSize);
+            // Centre the dial block vertically, on the same centre line as the
+            // constellation box, so tall panels do not leave the dials at the top.
+            int blockTop = int.MaxValue, blockBottom = int.MinValue;
+            for (int i = 0; i < 4; i++)
+            {
+                blockTop = Math.Min(blockTop, slots[i].Top);
+                blockBottom = Math.Max(blockBottom, slots[i].Bottom);
+            }
+            int dy = Math.Max(0, (Height - (blockBottom - blockTop)) / 2 - blockTop);
+            if (dy > 0)
+            {
+                for (int i = 0; i < 4; i++) slots[i].Offset(0, dy);
+                for (int i = 0; i < 3; i++) leds[i].Offset(0, dy);
+            }
             for (int i = 0; i < 4; i++)
                 DrawDial(g, slots[i], textHeight, i);
             DrawLed(g, leds[0], ledSize, CarrierLedColour(), "Carrier");
