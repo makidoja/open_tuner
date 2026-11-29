@@ -1,7 +1,7 @@
 #define MyAppName "OpenTuner"
-#define MyAppDisplayName "Open Tuner (M0CKE)"
+#define MyAppDisplayName "OpenTuner (M0CKE)"
 #define MyAppVersion "1.6.2"
-#define MyAppDisplayVersion "M0CKE 1.6.2 Beta"
+#define MyAppDisplayVersion "1.6.2 Beta"
 #define MyAppPublisher "ZR6TG / M0CKE"
 #define MyAppExeName "opentuner.exe"
 
@@ -9,7 +9,7 @@
 AppId={{D97138B4-F2BA-584D-827A-A40489C26C66}
 AppName={#MyAppDisplayName}
 AppVersion={#MyAppVersion}
-AppVerName={#MyAppDisplayName} Version {#MyAppDisplayVersion}
+AppVerName={#MyAppDisplayName} V{#MyAppDisplayVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL=https://github.com/makidoja/open_tuner
 AppSupportURL=https://github.com/makidoja/open_tuner/issues
@@ -26,7 +26,7 @@ OutputDir=..\installer-output
 OutputBaseFilename=OpenTuner-M0CKE-1.6.2-Beta-Setup
 SetupIconFile=..\OpenTunerModern.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
-UninstallDisplayName={#MyAppDisplayName} Version {#MyAppDisplayVersion}
+UninstallDisplayName={#MyAppDisplayName} V{#MyAppDisplayVersion}
 LicenseFile=..\LICENSE
 Compression=lzma2/max
 SolidCompression=yes
@@ -36,7 +36,7 @@ RestartApplications=no
 ChangesAssociations=no
 VersionInfoVersion=1.6.2.0
 VersionInfoCompany={#MyAppPublisher}
-VersionInfoDescription={#MyAppDisplayName} Version {#MyAppDisplayVersion}
+VersionInfoDescription={#MyAppDisplayName} V{#MyAppDisplayVersion}
 VersionInfoProductName={#MyAppDisplayName}
 VersionInfoProductVersion=1.6.2.0
 

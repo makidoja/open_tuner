@@ -8,7 +8,9 @@ namespace opentuner
     public static class GlobalDefines
     {
         public const int CircularBufferStartingCapacity = 250000;
-        public const string Version = "M0CKE 1.6.2 Beta";
+        // Shown to users as "OpenTuner (M0CKE) V" + DisplayVersion.
+        public const string DisplayVersion = "1.6.2 Beta";
+        public const string Version = "M0CKE " + DisplayVersion;
         // Public releases always use major.minor.patch; internal build IDs are independent.
         public const string PublicReleaseVersion = "1.6.2";
     }

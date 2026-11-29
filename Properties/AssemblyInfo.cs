@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 // General Information about an assembly is controlled through the following
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("Open Tuner (ZR6TG)")]
+[assembly: AssemblyTitle("OpenTuner (M0CKE)")]
 
 // Stop WPF (loaded by the FFmpeg player library) from switching the process to
 // DPI-aware: the layout is in fixed pixels and relies on Windows scaling the
@@ -14,7 +14,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyDescription("Modern DATV receiver frontend for Minitiouner, PicoTuner and compatible variants")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("ZR6TG / M0CKE")]
-[assembly: AssemblyProduct("Open Tuner (ZR6TG) Version M0CKE 1.6.2 Beta")]
+[assembly: AssemblyProduct("OpenTuner (M0CKE) V1.6.2 Beta")]
 [assembly: AssemblyCopyright("Copyright ©  2023 - Tom Van den Bon")]
 [assembly: AssemblyTrademark("Open Tuner")]
 [assembly: AssemblyCulture("")]
