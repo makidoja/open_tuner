@@ -65,5 +65,15 @@ namespace opentuner.MediaSources
 
         public abstract void UpdateFrequencyPresets(List<StoredFrequency> FrequencyPresets);
 
+        // Optional: sources whose receiver sends the TS to a chosen IP address
+        // (Winter Hill / PicoTuner over IP). The modern UI offers these on the
+        // SOURCE SETTINGS menu.
+        public virtual bool SupportsTsRedirect => false;
+        public virtual string LocalTsAddress => "";
+        public virtual IList<string> LocalTsAddressChoices => new List<string>();
+        public virtual void SetLocalTsAddress(string address) { }
+        public virtual string TsDestination(int device) { return ""; }
+        public virtual void SendTsToThisPc(int device) { }
+
     }
 }

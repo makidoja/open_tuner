@@ -15,6 +15,26 @@ namespace opentuner.Utilities
             return DateTime.Now.ToString("yyyy-dd-M--HH-mm-ss");
         }
 
+        // Prefer the local address on the same /24 as the receiver host.
+        public static string PickLocalIp(List<string> detected, string host)
+        {
+            if (detected == null || detected.Count == 0) return "";
+            IPAddress hostIp;
+            if (!string.IsNullOrEmpty(host) && IPAddress.TryParse(host.Trim(), out hostIp))
+            {
+                byte[] h = hostIp.GetAddressBytes();
+                foreach (string candidate in detected)
+                {
+                    IPAddress ip;
+                    if (!IPAddress.TryParse(candidate, out ip)) continue;
+                    byte[] c = ip.GetAddressBytes();
+                    if (c.Length == 4 && h.Length == 4 && c[0] == h[0] && c[1] == h[1] && c[2] == h[2])
+                        return candidate;
+                }
+            }
+            return detected[0];
+        }
+
         public static List<string> determineIP()
         {
             List<IPAddress> detected = new List<IPAddress>();

@@ -214,7 +214,7 @@ namespace opentuner.MediaSources.Longmynd
             // (a PC with a VPN or second adapter otherwise gives the Longmynd the wrong one)
             List<string> detected_ips = CommonFunctions.determineIP();
             string lmHost = _settings.DefaultInterface == 1 ? _settings.LongmyndMqttHost : _settings.LongmyndWSHost;
-            _LocalIp = PickLocalIp(detected_ips, lmHost);
+            _LocalIp = CommonFunctions.PickLocalIp(detected_ips, lmHost);
             Serilog.Log.Information("Longmynd: TS address for this PC " + (_LocalIp ?? "(none)") +
                 " (detected: " + string.Join(", ", detected_ips) + ")");
 
@@ -233,25 +233,6 @@ namespace opentuner.MediaSources.Longmynd
             }
 
             return 1;
-        }
-
-        private static string PickLocalIp(List<string> detected, string host)
-        {
-            if (detected == null || detected.Count == 0) return "";
-            System.Net.IPAddress hostIp;
-            if (!string.IsNullOrEmpty(host) && System.Net.IPAddress.TryParse(host.Trim(), out hostIp))
-            {
-                byte[] h = hostIp.GetAddressBytes();
-                foreach (string candidate in detected)
-                {
-                    System.Net.IPAddress ip;
-                    if (!System.Net.IPAddress.TryParse(candidate, out ip)) continue;
-                    byte[] c = ip.GetAddressBytes();
-                    if (c.Length == 4 && h.Length == 4 && c[0] == h[0] && c[1] == h[1] && c[2] == h[2])
-                        return candidate;
-                }
-            }
-            return detected[0];
         }
 
         void FlushTS2()

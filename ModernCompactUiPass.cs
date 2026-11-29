@@ -346,6 +346,8 @@ namespace opentuner
                 menu.Items.Add(item);
             }
 
+            AddTsRedirectItems(menu, backend);
+
             ModernWindowTheme.ThemeContextMenu(menu);
 
             // Deliberately do not Dispose() from the Closed event. WinForms can still
@@ -353,6 +355,55 @@ namespace opentuner
             // ObjectDisposedException seen when selecting a source.
             if (sourceSettingsButton != null)
                 menu.Show(sourceSettingsButton, new Point(0, sourceSettingsButton.Height));
+        }
+
+        // Winter Hill / PicoTuner over IP: send a receiver's TS to this PC, and
+        // choose which of this PC's addresses to use when it has several.
+        private static void AddTsRedirectItems(ContextMenuStrip menu, MainForm backend)
+        {
+            opentuner.MediaSources.OTSource source = backend.BackendActiveSource;
+            if (source == null || !source.SupportsTsRedirect) return;
+
+            string local = source.LocalTsAddress;
+            if (string.IsNullOrEmpty(local)) return;
+
+            Color fore = Color.FromArgb(242, 247, 252);
+            Color back = Color.FromArgb(13, 28, 45);
+            menu.Items.Add(new ToolStripSeparator());
+
+            int receivers = Math.Max(1, Math.Min(4, backend.BackendTunerCount));
+            for (int rx = 0; rx < receivers; rx++)
+            {
+                int index = rx;
+                string dest = source.TsDestination(rx);
+                bool here = dest == local;
+                string text = "Send RX " + (char)('A' + rx) + " TS to this PC (" + local + ")";
+                if (!string.IsNullOrEmpty(dest) && !here) text += "  - now going to " + dest;
+                ToolStripMenuItem item = new ToolStripMenuItem(text) { ForeColor = fore, BackColor = back, Checked = here };
+                item.Click += delegate { source.SendTsToThisPc(index); };
+                menu.Items.Add(item);
+            }
+
+            if (receivers > 1)
+            {
+                ToolStripMenuItem all = new ToolStripMenuItem("Send all receivers' TS to this PC") { ForeColor = fore, BackColor = back };
+                all.Click += delegate { for (int rx = 0; rx < receivers; rx++) source.SendTsToThisPc(rx); };
+                menu.Items.Add(all);
+            }
+
+            System.Collections.Generic.IList<string> choices = source.LocalTsAddressChoices;
+            if (choices != null && choices.Count > 1)
+            {
+                ToolStripMenuItem pick = new ToolStripMenuItem("This PC's address for the TS") { ForeColor = fore, BackColor = back };
+                foreach (string ip in choices)
+                {
+                    string address = ip;
+                    ToolStripMenuItem choice = new ToolStripMenuItem(address) { ForeColor = fore, BackColor = back, Checked = address == local };
+                    choice.Click += delegate { source.SetLocalTsAddress(address); };
+                    pick.DropDownItems.Add(choice);
+                }
+                menu.Items.Add(pick);
+            }
         }
 
         private static Button ToolButton(string text, Action click)

@@ -38,7 +38,8 @@ namespace opentuner.MediaSources.WinterHill
         UDPClient[] udp_clients;
 
         private string _MediaPath;
-        private string _LocalIp;
+        private string _LocalIp = "";
+        private List<string> _detectedIps = new List<string>();
 
         private int[] _current_frequency = new int[4] {0, 0, 0, 0};
         // Frequency (baseband kHz) requested by this app and not yet confirmed by
@@ -202,20 +203,16 @@ namespace opentuner.MediaSources.WinterHill
 
             this.VideoChangeCB = VideoChangeCB;
 
-            // get local ip
-            List<string> detected_ips = CommonFunctions.determineIP();
-
-            if (detected_ips.Count > 0)
-                _LocalIp = detected_ips[0];
-
-            if (detected_ips.Count > 1)
-            {
-                for (int c = 0; c < detected_ips.Count; c++)
-                {
-                    Log.Warning(detected_ips[c]);
-                }
-                Log.Warning("Multiple IP's detected, using " + _LocalIp);
-            }
+            // Address of this PC for the TS: a saved choice if it still exists,
+            // otherwise the one on the receiver's subnet.
+            _detectedIps = CommonFunctions.determineIP();
+            string receiverHost = hw_device == 1 ? _settings.WinterHillWSHost : _settings.WinterHillUdpHost;
+            if (!string.IsNullOrEmpty(_settings.TsLocalIp) && _detectedIps.Contains(_settings.TsLocalIp))
+                _LocalIp = _settings.TsLocalIp;
+            else
+                _LocalIp = CommonFunctions.PickLocalIp(_detectedIps, receiverHost) ?? "";
+            Log.Information("WinterHill: TS address for this PC " + (_LocalIp.Length > 0 ? _LocalIp : "(none)") +
+                " (detected: " + string.Join(", ", _detectedIps) + ")");
 
             // Previously a live PicoTuner could deliver status during setup.
             if (defaultInterface == 2 || defaultInterface == 3)

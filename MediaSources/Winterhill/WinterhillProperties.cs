@@ -304,27 +304,7 @@ namespace opentuner.MediaSources.WinterHill
 
                 case LongmyndPropertyCommands.SETTSLOCAL:
 
-                    if (_LocalIp.Length > 0)
-                    {
-                        Log.Information("Updating TS Ip to " + _LocalIp);
-
-                        if (hw_device == 1)
-                        {
-                            WSSetTS(option[0]);
-                        }
-                        else
-                        {
-                            // to change ts for pico tuner ethernet we need to send a tuning command
-                            SetFrequency(tuner, (uint)_current_frequency[option[0]], (uint)_current_sr[option[0]], false);
-                        }
-
-                        // reset status
-
-                        VideoChangeCB?.Invoke(option[0] + 1, false);
-                        playing[option[0]] = false;
-                        _tuner_properties[option[0]].UpdateColor("demodstate", Color.PaleVioletRed);
-                        demodstate[option[0]] = -1;
-                    }
+                    SendTsToThisPc(option[0]);
                     break;
 
                 default:
@@ -640,6 +620,7 @@ namespace opentuner.MediaSources.WinterHill
                     _tuner_properties[c].UpdateValue("service_name_provider", rx.service_provider_name);
                     _tuner_properties[c].UpdateValue("null_packets", rx.null_percentage);
                     _tuner_properties[c].UpdateValue("ts_addr", rx.ts_addr);
+                    _tsDestination[c] = rx.ts_addr ?? "";
 
                     if (hw_device == 2 || hw_device == 3)
                     {
@@ -711,6 +692,8 @@ namespace opentuner.MediaSources.WinterHill
                     source_data.streaming = playing[c] &&
                         System.Threading.Interlocked.Read(ref tsReceivedBytes[c]) > 0;
                     source_data.recording = _recorders[c] != null && _recorders[c].record;
+                    source_data.ts_destination = _tsDestination[c] ?? "";
+                    source_data.ts_destination_is_this_pc = IsThisPc(source_data.ts_destination);
                     source_data.video_codec = receivedVideoCodec[c] ?? "";
                     source_data.video_resolution = receivedVideoResolution[c] ?? "";
                     source_data.audio_codec = receivedAudioCodec[c] ?? "";

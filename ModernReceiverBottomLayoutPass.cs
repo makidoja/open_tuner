@@ -792,7 +792,10 @@ namespace opentuner
                             data.null_packets_percent.ToString("0.0", CultureInfo.InvariantCulture) + "%" : "—";
                         dataLabels[tuner, 0].Text = "TS bitrate: " + mbps +
                             "\nNull: " + nulls;
-                        dataLabels[tuner, 1].Text = "TS: " + (data.streaming ? "Receiving" : "No stream") +
+                        string tsLine = !string.IsNullOrEmpty(data.ts_destination) && !data.ts_destination_is_this_pc
+                            ? "TS → " + data.ts_destination + " (not here)"
+                            : "TS: " + (data.streaming ? "Receiving" : "No stream");
+                        dataLabels[tuner, 1].Text = tsLine +
                             "\nRecord: " + (data.recording ? "Yes" : "No");
                         dataLabels[tuner, 2].Text = "Video: " + ValueOrDash(data.video_codec) +
                             "\nSize: " + ValueOrDash(data.video_resolution);

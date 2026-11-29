@@ -1,0 +1,63 @@
+using System.Collections.Generic;
+using System.Drawing;
+using Serilog;
+
+namespace opentuner.MediaSources.WinterHill
+{
+    // Choosing where the Winter Hill / PicoTuner sends each receiver's TS, so a
+    // second PC (e.g. a laptop) can take the stream from inside OpenTuner.
+    public partial class WinterHillSource
+    {
+        private readonly string[] _tsDestination = { "", "", "", "" };
+
+        public override bool SupportsTsRedirect => _connected;
+
+        public override string LocalTsAddress => _LocalIp ?? "";
+
+        public override IList<string> LocalTsAddressChoices => new List<string>(_detectedIps);
+
+        public override void SetLocalTsAddress(string address)
+        {
+            if (string.IsNullOrEmpty(address) || !_detectedIps.Contains(address)) return;
+            _LocalIp = address;
+            _settings.TsLocalIp = address;
+            _settingsManager.SaveSettings(_settings);
+            Log.Information("WinterHill: TS address for this PC set to " + address);
+        }
+
+        public override string TsDestination(int device)
+        {
+            return device >= 0 && device < _tsDestination.Length ? _tsDestination[device] ?? "" : "";
+        }
+
+        private bool IsThisPc(string address)
+        {
+            if (string.IsNullOrEmpty(address)) return true; // unknown: don't flag
+            return address.Trim() == _LocalIp || _detectedIps.Contains(address.Trim());
+        }
+
+        public override void SendTsToThisPc(int device)
+        {
+            if (device < 0 || device >= ts_devices) return;
+            if (string.IsNullOrEmpty(_LocalIp))
+            {
+                Log.Warning("WinterHill: no local IP address to send the TS to");
+                return;
+            }
+
+            Log.Information("WinterHill: sending RX" + (device + 1) + " TS to " + _LocalIp);
+
+            if (hw_device == 1)
+                WSSetTS(device);
+            else
+                // PicoTuner / Winter Hill UDP send the TS to whoever tunes them,
+                // so re-send the current tune from this PC.
+                SetFrequency(device, (uint)_current_frequency[device], (uint)_current_sr[device], false);
+
+            VideoChangeCB?.Invoke(device + 1, false);
+            playing[device] = false;
+            _tuner_properties[device]?.UpdateColor("demodstate", Color.PaleVioletRed);
+            demodstate[device] = -1;
+        }
+    }
+}

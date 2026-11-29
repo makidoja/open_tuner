@@ -20,6 +20,10 @@
         public bool carrier_offset_available = true;
         public uint ldpc_errors = 0;
         public bool ts_metrics_available = false;
+        // Where the receiver is sending this TS, when the source reports it
+        // (Winter Hill). Empty when unknown or not applicable.
+        public string ts_destination = "";
+        public bool ts_destination_is_this_pc = true;
         public bool tuner_metrics_available = false;
 
         public string service_name = "";

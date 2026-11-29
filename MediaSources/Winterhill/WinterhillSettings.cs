@@ -18,6 +18,10 @@
         public int SecondPicoTunerUdpBasePort = 10000;
 
 
+        // Address of this PC that the receiver should send the TS to. Empty =
+        // pick automatically (the address on the receiver's subnet).
+        public string TsLocalIp = "";
+
         public uint[] RFPort = new uint[] { 0, 0, 0, 0 };
 
         

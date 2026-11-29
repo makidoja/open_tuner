@@ -241,6 +241,12 @@ namespace opentuner
                 : new List<StoredFrequency>(stored_frequencies);
         }
 
+        // The connected source, for optional features (e.g. TS redirect).
+        public OTSource BackendActiveSource
+        {
+            get { return source_connected ? videoSource : null; }
+        }
+
         public bool BackendConnected
         {
             get { return source_connected && videoSource != null; }

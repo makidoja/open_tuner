@@ -20,13 +20,13 @@
     200%...). Declaring it here locks the mode before any code runs, so WPF
     (used by the FFmpeg player library) cannot switch the process to DPI-aware
     later, which made text grow while the controls stayed small.
-    gdiScaling makes Windows redraw text and lines sharply at the screen's real
-    resolution instead of stretching a blurry bitmap (Windows 10 1703+).
+    Do NOT add gdiScaling: it only scales GDI drawing, so the video (drawn with
+    Direct3D / OpenGL) stayed at its unscaled size and filled only the top-left
+    quarter of the video area on 200% (3840x2160) screens.
   -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">false</dpiAware>
-      <gdiScaling xmlns="http://schemas.microsoft.com/SMI/2017/WindowsSettings">true</gdiScaling>
     </windowsSettings>
   </application>
 </assembly>

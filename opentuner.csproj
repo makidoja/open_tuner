@@ -325,6 +325,7 @@
       <DependentUpon>PicoWHBroadcastListenerForm.cs</DependentUpon>
     </Compile>
     <Compile Include="MediaSources\Winterhill\WinterhillProperties.cs" />
+    <Compile Include="MediaSources\Winterhill\WinterhillTsTarget.cs" />
     <Compile Include="MediaSources\Winterhill\WinterhillSettings.cs" />
     <Compile Include="MediaSources\Winterhill\WinterhillSettingsForm.cs">
       <SubType>Form</SubType>
