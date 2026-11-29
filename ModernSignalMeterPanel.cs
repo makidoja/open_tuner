@@ -323,11 +323,13 @@ namespace opentuner
         // switching tabs.
         internal static bool ConstellationBox(Size page, out Rectangle plot)
         {
-            // Box 2 px narrower than tall gives a square plot inside it; the
-            // plot sits at the top, level with the dial faces.
+            // Box 2 px narrower than tall gives a square plot inside it,
+            // centred vertically in the page (tall 4 RX panels leave space
+            // above and below; wide panels fill the height anyway).
             int height = Math.Min(page.Height - 6, (int)(page.Width * 0.36) + 2);
             int width = height - 2;
-            plot = new Rectangle(page.Width - width - 4, 3, Math.Max(0, width), Math.Max(0, height));
+            int top = Math.Max(3, (page.Height - height) / 2);
+            plot = new Rectangle(page.Width - width - 4, top, Math.Max(0, width), Math.Max(0, height));
             return height >= 70 && page.Width - width >= 200;
         }
 
