@@ -36,6 +36,8 @@ namespace opentuner
         private string[,] ScaleEnds = UsbScaleEnds;
         private readonly bool[] available = { true, true, true, true };
         private bool ipMode;
+        // IP-mode source that also sends constellation points (Longmynd).
+        private bool ipConstellation;
         private string[] ipLines = new string[0];
 
         private const double RfMin = -100, RfMax = -30;
@@ -182,6 +184,7 @@ namespace opentuner
             for (int i = 0; i < 4; i++) { fraction[i] = 0; peak[i] = 0; valueText[i] = "—"; }
             lastSequence = -1;
             ipLines = new string[0];
+            ipConstellation = false;
             PlaceConstellation();
             Invalidate();
         }
@@ -208,7 +211,14 @@ namespace opentuner
             else
                 SetMeter(CarrierMeter, 0, "—");
             SetMeter(TimingMeter, 0, "n/a");
-            SetMeter(RfMeter, 0, "n/a");
+            // RF power when the source reports it (Longmynd AGC); otherwise not sent.
+            bool haveRf = !double.IsNaN(s.IpRfDbm);
+            if (available[RfMeter] != haveRf) { available[RfMeter] = haveRf; Invalidate(); }
+            if (haveRf)
+                SetMeter(RfMeter, Clamp((s.IpRfDbm - RfMin) / (RfMax - RfMin)),
+                    s.IpRfDbm.ToString("0", CultureInfo.InvariantCulture) + " dBm");
+            else
+                SetMeter(RfMeter, 0, "n/a");
             if (locked && !double.IsNaN(s.IpMer))
                 SetMeter(MerMeter, Clamp((s.IpMer - MerMin) / (MerMax - MerMin)),
                     s.IpMer.ToString("0.0", CultureInfo.InvariantCulture) + " dB");
@@ -216,6 +226,10 @@ namespace opentuner
                 SetMeter(MerMeter, 0, "—");
 
             ipLines = BuildIpLines(s, locked);
+
+            // Constellation points from the source replace the stream summary box.
+            ipConstellation = locked && s.Constellation != null;
+            UpdateConstellation(ipConstellation ? s.Constellation : null, (byte)(s.IpState == 3 ? 3 : 2));
 
             if (locked != lastFullLock)
             {
@@ -336,7 +350,7 @@ namespace opentuner
         private void PlaceConstellation()
         {
             Rectangle plot = Rectangle.Empty;
-            bool show = hasData && !ipMode && ConstellationArea(out plot);
+            bool show = hasData && (!ipMode || ipConstellation) && ConstellationArea(out plot);
             if (show && constellation.Bounds != plot) constellation.Bounds = plot;
             if (constellation.Visible != show) constellation.Visible = show;
         }
@@ -392,7 +406,7 @@ namespace opentuner
             DrawLed(g, leds[0], ledSize, CarrierLedColour(), "Carrier");
             DrawLed(g, leds[1], ledSize, TimingLedColour(), "SR");
             DrawLed(g, leds[2], ledSize, FullLedColour(), "Full");
-            if (ipMode && ConstellationArea(out plot)) DrawIpSummary(g, plot);
+            if (ipMode && !ipConstellation && ConstellationArea(out plot)) DrawIpSummary(g, plot);
         }
 
         // Stream summary in the constellation's place: the WinterHill UDP

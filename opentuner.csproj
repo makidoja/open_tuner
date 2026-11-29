@@ -284,6 +284,7 @@
       <DependentUpon>QuickTuneControlSettingsForm.cs</DependentUpon>
     </Compile>
     <Compile Include="MainSettings.cs" />
+    <Compile Include="MediaSources\Longmynd\LongmyndModernStatus.cs" />
     <Compile Include="MediaSources\Longmynd\LongmyndMqtt.cs" />
     <Compile Include="MediaSources\Longmynd\LongmyndProperties.cs" />
     <Compile Include="MediaSources\Longmynd\LongmyndSettings.cs" />

@@ -258,6 +258,15 @@ namespace opentuner.MediaSources.Longmynd
 
             //_source_properties.UpdateValue("source_ip", _settings.LongmyndWSHost);
 
+            PublishModernStatus(monitor_message.packet.rx.demod_state, mer, db_margin, modcod_text,
+                monitor_message.packet.rx.symbolrate / 1000,
+                monitor_message.packet.ts != null ? monitor_message.packet.ts.service_name : "",
+                monitor_message.packet.ts != null ? monitor_message.packet.ts.service_provider_name : "",
+                monitor_message.packet.ts != null ? monitor_message.packet.ts.null_ratio : 0,
+                monitor_message.packet.rx.rfport == 0 ? "A" : "B",
+                (uint)Math.Max(0, monitor_message.packet.rx.ber),
+                monitor_message.packet.rx);
+
             // lost lock
             if (monitor_message.packet.rx.demod_state < 3)
             {

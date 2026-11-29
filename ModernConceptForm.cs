@@ -112,7 +112,7 @@ namespace opentuner
             base.Text = ModernBranding.ProductTitle;
             StartPosition = FormStartPosition.CenterScreen;
             WindowState = FormWindowState.Maximized;
-            MinimumSize = new Size(1280, 760);
+            MinimumSize = MinimumSizeFor(2);
             BackColor = Bg;
             ForeColor = Text;
             Font = new Font("Segoe UI", 9f);
@@ -839,6 +839,25 @@ namespace opentuner
             finally { layoutCombo.EndUpdate(); }
         }
 
+        // Smallest window for the receivers on screen. The top bar compacts in stages
+        // and the receiver headers and tuning boxes have narrow layouts, so one
+        // receiver (e.g. Longmynd) can use a much smaller window than four.
+        internal static Size MinimumSizeFor(int receivers)
+        {
+            if (receivers <= 1) return new Size(960, 660);
+            if (receivers == 2) return new Size(1240, 720);
+            return new Size(1380, 760);
+        }
+
+        // Receivers actually displayed (ApplyReceiverCount), e.g. 1 for Longmynd.
+        private int displayedReceivers = 2;
+
+        internal void UpdateMinimumSize()
+        {
+            Size minimum = MinimumSizeFor(displayedReceivers);
+            if (MinimumSize != minimum) MinimumSize = minimum;
+        }
+
         private void ApplyReceiverCount()
         {
             // The hardware backend is authoritative after connection, but
@@ -878,6 +897,8 @@ namespace opentuner
                 if (!show && autoScanEnabled[rx] != null && autoScanEnabled[rx].Checked)
                     autoScanEnabled[rx].Checked = false;
             }
+            displayedReceivers = displayed;
+            UpdateMinimumSize();
             // The modern spectrum pass owns additional RX-colour indicators.
             ModernBatcSpectrumPass.SetReceiverIndicatorVisibility(displayed);
         }

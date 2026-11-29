@@ -68,6 +68,17 @@ namespace opentuner
         public int symbolrate;
         public int mer;
         public int modcod;
+        // Further fields of the Longmynd WebSocket status (web.c), as decoded in
+        // DH1RK's fork; absent fields stay at their defaults.
+        public int lna;
+        public int agc1;
+        public int agc2;
+        public bool lnb_voltage_enabled;
+        public bool lnb_voltage_polarisation_h;
+        public int errors_ldpc_count;
+        public bool short_frame;
+        public bool pilot_symbols;
+        public int[][] constellation;
         public string ts_ip_addr;
         public int ts_ip_port;
     }

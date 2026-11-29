@@ -107,6 +107,7 @@ namespace opentuner.MediaSources.Longmynd
             {
                 _media_player.SetVolume(preMute);
             }
+            RememberMediaStatus(e);
             UpdateMediaProperties(0, e);
         }
 
@@ -166,6 +167,7 @@ namespace opentuner.MediaSources.Longmynd
         {
             if (!playing) { return; }
 
+            CountTsBytes(e.Length);
             for (int c = 0; c < e.Length; c++)
             {
                 udp_buffer.Enqueue(e[c]);

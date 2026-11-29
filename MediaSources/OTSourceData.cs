@@ -16,6 +16,8 @@
         public double rf_input_level = double.NaN;
         public uint ber = 0;
         public int carrier_offset = 0;
+        // false when the source has no carrier offset (shown as a dash)
+        public bool carrier_offset_available = true;
         public uint ldpc_errors = 0;
         public bool ts_metrics_available = false;
         public bool tuner_metrics_available = false;

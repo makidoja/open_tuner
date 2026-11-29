@@ -809,7 +809,7 @@ namespace opentuner
                             "MER: " + (data.demod_locked ? data.mer.ToString("0.0", CultureInfo.InvariantCulture) + " dB" : "—") +
                             "\nMargin: " + (data.demod_locked ? data.db_margin.ToString("0.0", CultureInfo.InvariantCulture) + " dB" : "—") +
                             "\nRF level: " + (double.IsNaN(data.rf_input_level) ? "—" :
-                                data.rf_input_level.ToString("0", CultureInfo.InvariantCulture) + " dB") +
+                                data.rf_input_level.ToString("0", CultureInfo.InvariantCulture) + " dBm") +
                             "\nBER: " + (data.tuner_metrics_available ? data.ber.ToString() : "—");
                         dataLabels[tuner, 6].Text =
                             "Freq: " + f +
@@ -817,7 +817,7 @@ namespace opentuner
                             "\nLO: " + (data.frequency_offset > 0 ? (data.frequency_offset / 1000.0).ToString("0.###", CultureInfo.InvariantCulture) + " MHz" : "Off") +
                             "\nSR: " + (data.symbol_rate > 0 ? data.symbol_rate + " kS" : "—");
                         dataLabels[tuner, 7].Text =
-                            "Carrier: " + (data.tuner_metrics_available ? data.carrier_offset + " Hz" : "—") +
+                            "Carrier: " + (data.tuner_metrics_available && data.carrier_offset_available ? data.carrier_offset + " Hz" : "—") +
                             "\nService: " + ValueOrDash(data.service_name) +
                             "\nProvider: " + ValueOrDash(data.service_provider) +
                             "\nLDPC: " + (data.tuner_metrics_available ? data.ldpc_errors.ToString() : "—");

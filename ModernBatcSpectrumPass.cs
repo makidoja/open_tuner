@@ -64,10 +64,9 @@ namespace opentuner
             if (attached || form == null) return;
             attached = true;
 
-            // Below this width the top hardware controls begin to overlap and the
-            // per-receiver RF/LO controls no longer fit cleanly. Keep the modern UI
-            // at a practical minimum size instead of allowing controls to disappear.
-            form.MinimumSize = new Size(1500, 800);
+            // Minimum window size follows the number of receivers shown
+            // (ModernConceptForm.MinimumSizeFor); a fixed 1500 px blocked small screens.
+            form.UpdateMinimumSize();
 
             form.Shown += delegate { ReplaceLegacySpectrum(form); };
         }

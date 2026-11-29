@@ -28,6 +28,8 @@ namespace opentuner
         public double IpMer = double.NaN;
         public double IpDMargin = double.NaN;
         public string IpModcod, IpFrame, IpPilots, IpVideo, IpAudio, IpLnb;
+        // Optional extras for IP-style sources that do report them (Longmynd).
+        public double IpRfDbm = double.NaN;
         public long IpSequence;
         public DateTime IpUpdatedUtc;
 
@@ -145,6 +147,20 @@ namespace opentuner
                 }
                 s.IpSequence = ++meterSequence;
                 s.IpUpdatedUtc = DateTime.UtcNow;
+            }
+        }
+
+        // RF level and constellation for an IP-style source (Longmynd). NaN / null
+        // when not available; the Signal tab then shows them as not sent.
+        public static void UpdateIpExtras(int tuner, double rfDbm, byte[,] constellation)
+        {
+            if (tuner < 0 || tuner >= Snapshots.Length) return;
+            lock (Sync)
+            {
+                ModernTunerDiagnosticSnapshot s = Snapshots[tuner];
+                s.IpRfDbm = rfDbm;
+                if (constellation != null) s.Constellation = (byte[,])constellation.Clone();
+                else if (!s.MetersValid) s.Constellation = null;
             }
         }
 

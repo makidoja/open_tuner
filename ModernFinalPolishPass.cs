@@ -21,10 +21,8 @@ namespace opentuner
 
             form.Shown += delegate
             {
-                // Keep enough horizontal room for CONNECTED, both LNB selectors,
-                // receiver RF selection and LO fields without controls colliding.
-                if (form.MinimumSize.Width < 1380 || form.MinimumSize.Height < 760)
-                    form.MinimumSize = new Size(Math.Max(1380, form.MinimumSize.Width), Math.Max(760, form.MinimumSize.Height));
+                // Minimum size follows the receivers shown (ModernConceptForm.MinimumSizeFor).
+                form.UpdateMinimumSize();
 
                 PolishControls(form);
             };

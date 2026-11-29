@@ -90,6 +90,10 @@ namespace opentuner.MediaSources.Longmynd
         double mqtt_mer = 0.0;
         string mod = "";
         string fec = "";
+        // Latest MQTT values for the modern UI (each topic arrives separately).
+        double mqtt_null = 0.0;
+        uint mqtt_ber = 0;
+        string mqtt_rf = "";
 
         private void HandleMqttMessage(string Topic, string Message)
         {
@@ -132,6 +136,7 @@ namespace opentuner.MediaSources.Longmynd
                     break;
                 case "dt/longmynd/ber":
                     _tuner1_properties.UpdateValue("ber", Message);
+                    uint.TryParse(Message, out mqtt_ber);
                     break;
                 case "dt/longmynd/mer":
                     _tuner1_properties.UpdateValue("mer", Message);
@@ -148,9 +153,12 @@ namespace opentuner.MediaSources.Longmynd
                     break;
                 case "dt/longmynd/ts_null":
                     _tuner1_properties.UpdateValue("null_packets", Message);
+                    double.TryParse(Message.TrimEnd('%'), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out mqtt_null);
                     break;
                 case "dt/longmynd/set/swport":
                     _tuner1_properties.UpdateValue("rf_input", ( Message == "0" ? "A" : "B"));
+                    mqtt_rf = Message == "0" ? "A" : "B";
                     break;
                 case "dt/longmynd/set/tsip":
                     _source_properties.UpdateValue("source_ts_ip", Message);
@@ -221,6 +229,16 @@ namespace opentuner.MediaSources.Longmynd
                     _tuner1_properties.UpdateColor("demodstate", Color.PaleGreen);
 
 
+            }
+
+            // Update the modern UI on the status topics (not on every MQTT message).
+            // MQTT has no AGC, constellation or modcod index, so no RF level,
+            // constellation or D margin; MER, lock, BER and stream details are shown.
+            if (Topic == "dt/longmynd/rx_state" || Topic == "dt/longmynd/mer")
+            {
+                int srKs = (int)(current_sr_0 >= 100000 ? current_sr_0 / 1000 : current_sr_0);
+                PublishModernStatus(demodState, mqtt_mer, double.NaN, (mod + " " + fec).Trim(), srKs,
+                    last_service_name_0, last_service_provider_0, mqtt_null, mqtt_rf, mqtt_ber, null);
             }
 
 
