@@ -213,7 +213,7 @@ namespace opentuner.MediaSources.Longmynd
             List<string> detected_ips = CommonFunctions.determineIP();
             string lmHost = _settings.DefaultInterface == 1 ? _settings.LongmyndMqttHost : _settings.LongmyndWSHost;
             _LocalIp = PickLocalIp(detected_ips, lmHost);
-            Log.Information("Longmynd: TS address for this PC " + (_LocalIp ?? "(none)") +
+            Serilog.Log.Information("Longmynd: TS address for this PC " + (_LocalIp ?? "(none)") +
                 " (detected: " + string.Join(", ", detected_ips) + ")");
 
             this.VideoChangeCB = VideoChangeCB;
