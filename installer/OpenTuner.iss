@@ -1,7 +1,7 @@
 #define MyAppName "OpenTuner"
 #define MyAppDisplayName "OpenTuner (M0CKE)"
 #define MyAppVersion "1.6.2"
-#define MyAppDisplayVersion "1.6.2 Beta"
+#define MyAppDisplayVersion "1.6.2"
 #define MyAppPublisher "ZR6TG / M0CKE"
 #define MyAppExeName "opentuner.exe"
 
@@ -23,7 +23,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\installer-output
-OutputBaseFilename=OpenTuner-M0CKE-1.6.2-Beta-Setup
+OutputBaseFilename=OpenTuner-M0CKE-1.6.2-Setup
 SetupIconFile=..\OpenTunerModern.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppDisplayName} V{#MyAppDisplayVersion}

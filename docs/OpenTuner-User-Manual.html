@@ -37,6 +37,7 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <tr><td>PicoTuner Ethernet (WinterHill-compatible firmware)</td><td>2 per unit, up to 4 with two units</td><td>Independent IP and UDP base port for each device.</td></tr>
 <tr><td>BATC WinterHill UDP</td><td>4</td><td>Native four-channel WinterHill receiving mode.</td></tr>
 <tr><td>WinterHill WebSocket</td><td>Up to 4</td><td>Legacy-compatible WS endpoint, configured separately.</td></tr>
+<tr><td>Longmynd (WebSocket or MQTT)</td><td>1</td><td>OpenTuner points Longmynd's transport stream at this PC when it reports another address (setting <code>SetTsOnConnect</code>, on by default).</td></tr>
 <tr><td>MiniTiouner USB / other USB tuner sources</td><td>Hardware-dependent</td><td>USB tuner and driver requirements vary.</td></tr>
 <tr><td>Other original Open Tuner sources</td><td>Varies</td><td>Features depend on source implementation.</td></tr></table>
 <p>The application supports single-, dual- and four-receiver views when the source supplies those channels. Four-receiver mode uses a 2×2 grid.</p></section>
@@ -69,7 +70,8 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <p>Each receiver provides a volume slider and speaker symbol, <strong>MUTE</strong>, <strong>RECORD</strong>, <strong>SNAPSHOT</strong> and fullscreen controls. Recording and snapshot availability can depend on the media player and active transport stream. Use <strong>RECORDINGS</strong> and <strong>SNAPSHOTS</strong> in the top toolbar to access saved content and the relevant media features.</p>
 <p>Each receiver's controls operate independently where supported; muting one stream should not intentionally mute all receivers.</p></section>
 <section id="presets"><h2>10. Presets and BATC Chat</h2>
-<p>Use <strong>PRESETS</strong> to manage saved tuning entries, and select a preset to retune. The receiver interface includes <strong>BATC CHAT</strong> integration for DATV community communication; chat capabilities and access depend on the service configuration and availability.</p></section>
+<p>Use <strong>PRESETS</strong> to manage saved tuning entries, and select a preset to retune. The receiver interface includes <strong>BATC CHAT</strong> integration for DATV community communication; chat capabilities and access depend on the service configuration and availability.</p>
+<p>In the chat window, the panel under the user list has <strong>Signal Report RX A–D</strong> buttons, which put a report for that receiver in the message box and on the clipboard. Enter your dish size in <strong>Dish</strong> (for example <code>1.2</code>) and it is added to reports as “Dish: 1.2m”; leave it empty to leave it out, or place <code>{DISH}</code> in a custom report template. <strong>LOGIN</strong> sets your BATC chat nickname (it shows <strong>CHANGE NICK</strong> once logged in), with <strong>Stay on top</strong> beside it.</p></section>
 <section id="settings"><h2>11. Source Settings and Media Settings</h2>
 <p><strong>SOURCE SETTINGS</strong> opens settings for the selected receiver source. The WinterHill settings dialog adapts to the chosen interface:</p>
 <ul><li><strong>PicoTuner Ethernet:</strong> device 1 IP/base port and optional device 2 IP/base port, plus the PicoTuner Broadcast Listener.</li>
@@ -96,6 +98,6 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <section id="reference"><h2>15. Network reference and credits</h2>
 <p>For two PicoTuners using base ports <code>9900</code> and <code>9800</code>:</p>
 <table><tr><th>Purpose</th><th>PicoTuner 1</th><th>PicoTuner 2</th></tr><tr><td>Discovery broadcast</td><td>9997</td><td>9997</td></tr><tr><td>Status</td><td>9901</td><td>9801</td></tr><tr><td>WinterHill-format control</td><td>See firmware/control path</td><td>9820 (base + 20)</td></tr><tr><td>RX1 video</td><td>9941</td><td>9841</td></tr><tr><td>RX2 video</td><td>9942</td><td>9842</td></tr></table>
-<p>OpenTuner M0CKE is developed from the original <a href="https://www.zr6tg.co.za/open-tuner/">Open Tuner</a> by ZR6TG. BATC and community contributions remain central to the supported amateur television hardware ecosystem. See the <a href="https://wiki.batc.org.uk/">BATC Wiki</a> for hardware information.</p></section>
-</main></div><footer>OpenTuner M0CKE v1.5.3 · 73 de M0CKE · <a href="https://github.com/makidoja/open_tuner">Project repository</a></footer>
+<p>OpenTuner M0CKE is developed from the original <a href="https://www.zr6tg.co.za/open-tuner/">Open Tuner</a> by ZR6TG. The Longmynd fixes are adapted from <a href="https://github.com/DH1RK/open_tuner">DH1RK's fork</a>, and the PicoTuner firmware is based on PicoTuneWH by G4EWJ. BATC and community contributions remain central to the supported amateur television hardware ecosystem. See the <a href="https://wiki.batc.org.uk/">BATC Wiki</a> for hardware information.</p></section>
+</main></div><footer>OpenTuner M0CKE v1.6.2 · 73 de M0CKE · <a href="https://github.com/makidoja/open_tuner">Project repository</a></footer>
 </body></html>
