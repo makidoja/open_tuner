@@ -1,5 +1,5 @@
 #define MyAppName "OpenTuner"
-#define MyAppDisplayName "Open Tuner (ZR6TG)"
+#define MyAppDisplayName "Open Tuner (M0CKE)"
 #define MyAppVersion "1.6.0"
 #define MyAppDisplayVersion "M0CKE 1.6.0"
 #define MyAppPublisher "ZR6TG / M0CKE"
@@ -15,7 +15,9 @@ AppPublisherURL=https://github.com/makidoja/open_tuner
 AppSupportURL=https://github.com/makidoja/open_tuner/issues
 AppUpdatesURL=https://github.com/makidoja/open_tuner
 DefaultDirName={localappdata}\Programs\OpenTuner
-DefaultGroupName=Open Tuner (ZR6TG)
+DefaultGroupName=Open Tuner (M0CKE)
+; Earlier versions used "Open Tuner (ZR6TG)"; do not reuse that folder on upgrade.
+UsePreviousGroup=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -49,10 +51,15 @@ Source: "..\bin\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdir
 Source: "..\OpenTunerModern.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\OpenTuner-User-Manual.html"; DestDir: "{app}\Help"; Flags: ignoreversion
 
+[InstallDelete]
+; Shortcuts from earlier versions, which were named "Open Tuner (ZR6TG)".
+Type: files; Name: "{autodesktop}\Open Tuner (ZR6TG).lnk"
+Type: filesandordirs; Name: "{autoprograms}\Open Tuner (ZR6TG)"
+
 [Icons]
-Name: "{group}\Open Tuner (ZR6TG)"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\OpenTunerModern.ico"
+Name: "{group}\Open Tuner (M0CKE)"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\OpenTunerModern.ico"
 Name: "{group}\Uninstall OpenTuner"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Open Tuner (ZR6TG)"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\OpenTunerModern.ico"; Tasks: desktopicon
+Name: "{autodesktop}\Open Tuner (M0CKE)"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\OpenTunerModern.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch OpenTuner"; Flags: nowait postinstall skipifsilent
