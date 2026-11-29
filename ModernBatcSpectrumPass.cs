@@ -304,7 +304,9 @@ namespace opentuner
         // room for the strip's header and receiver rows.
         private static int DisplayHeight(int receivers)
         {
-            return receivers >= 4 ? 120 : receivers >= 3 ? 108 : 96;
+            // 1-2 RX keep the original 145 px card (there is room); 3-4 RX are
+            // compact so the four receiver panels get the height.
+            return receivers >= 3 ? 120 : 113;
         }
 
         internal static int CardHeight(int receivers)
