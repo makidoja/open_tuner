@@ -515,6 +515,8 @@ namespace opentuner
                             Color.FromArgb(17, 35, 52),
                         ForeColor = Text,
                         Font = CachedFont("Segoe UI Semibold", 8f),
+                        Padding = Padding.Empty,
+                        TextAlign = ContentAlignment.MiddleCenter,
                         UseVisualStyleBackColor = false
                     };
                     button.FlatAppearance.BorderSize = 0;
@@ -606,8 +608,10 @@ namespace opentuner
             int tabWidth = Math.Max(50, (tabs.ClientSize.Width - 2) / 4);
             // Tab strip height follows the rendered text height, so the labels are
             // not clipped when Windows display scaling enlarges the font.
-            int tabHeight = Math.Max(compact4 ? 19 : 23,
-                TextRenderer.MeasureText("Tuner Data", tabButtons[tuner, 0].Font).Height + 6);
+            // Measure text with descenders ("Signal") and allow for the flat
+            // button's own padding so the tails of g/p are not clipped.
+            int tabHeight = Math.Max(compact4 ? 22 : 24,
+                TextRenderer.MeasureText("Signal Tuner Data", tabButtons[tuner, 0].Font).Height + 9);
             for (int page = 0; page < 4; page++)
             {
                 tabButtons[tuner, page].Bounds = new Rectangle(page * tabWidth, 0,

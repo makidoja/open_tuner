@@ -19,17 +19,17 @@ namespace opentuner
 
         // Compact control strip to the right of the spectrum: one row per
         // receiver under column headers (RX | AUTO SCAN | ROTATE 30s | STATUS).
-        private const int StripWidth = 300;
+        private const int StripWidth = 330;
         private const int HeaderHeight = 16;
         private const int RowHeight = 19;
         private const int ColRx = 0;           // colour square + "RX1"
-        private const int ColScan = 44;        // Auto Scan tick box column
-        private const int ColumnGap = 6;
-        // Tick box column widths follow their header text (DPI and font safe).
-        private static int ScanColWidth = 62;
-        private static int RotateColWidth = 66;
-        private static int ColRotate { get { return ColScan + ScanColWidth + ColumnGap; } }
-        private static int ColStatus { get { return ColRotate + RotateColWidth + ColumnGap; } }
+        private const int ColScan = 46;        // first of three equal columns
+        // AUTO SCAN, ROTATE 30s and STATUS share the rest of the strip equally.
+        private const int ColWidth = (StripWidth - ColScan) / 3;
+        private const int ScanColWidth = ColWidth;
+        private const int RotateColWidth = ColWidth;
+        private const int ColRotate = ColScan + ColWidth;
+        private const int ColStatus = ColRotate + ColWidth;
 
         internal static void SetReceiverIndicatorVisibility(int receiverCount)
         {
@@ -48,7 +48,8 @@ namespace opentuner
             {
                 Text = text,
                 AutoSize = false,
-                TextAlign = ContentAlignment.BottomCenter,
+                TextAlign = ContentAlignment.MiddleCenter,
+                AutoEllipsis = true,
                 ForeColor = Color.FromArgb(155, 196, 225),
                 BackColor = Color.FromArgb(13, 28, 45),
                 Font = new Font("Segoe UI Semibold", 7f)
@@ -170,7 +171,6 @@ namespace opentuner
             scanHeader = MakeHeader(card, "AUTO SCAN");
             rotateHeader = MakeHeader(card, "ROTATE 30s");
             statusHeader = MakeHeader(card, "STATUS");
-            statusHeader.TextAlign = ContentAlignment.BottomLeft;
             CheckBox[] scanChecks = GetField<CheckBox[]>(form, "autoScanEnabled");
             if (scanChecks != null)
             {
@@ -262,9 +262,9 @@ namespace opentuner
                         {
                             Text = "OFF",
                             Name = "AutoScanStatusRX" + (rx + 1),
-                            Size = new Size(StripWidth - ColStatus, RowHeight),
+                            Size = new Size(ColWidth, RowHeight),
                             AutoEllipsis = true,
-                            TextAlign = ContentAlignment.MiddleLeft,
+                            TextAlign = ContentAlignment.MiddleCenter,
                             ForeColor = Color.FromArgb(155, 196, 225),
                             BackColor = Color.FromArgb(13, 28, 45),
                             Font = new Font("Segoe UI", 8f)
@@ -335,29 +335,22 @@ namespace opentuner
                 spectrumTitle.Width = Math.Max(100, card.ClientSize.Width - 24);
             }
 
-            // One layout authority for one to four receiver rows.
-            int usableWidth = Math.Max(300, card.ClientSize.Width - 36 - StripWidth);
-            // Use the room available (up to 1600 px) so close channels keep their labels.
-            int width = Math.Min(1600, usableWidth);
-            int totalWidth = width + StripWidth + 12;
-            int left = Math.Max(12, (card.ClientSize.Width - totalWidth) / 2);
+            // One layout authority for one to four receiver rows. The control
+            // strip is pinned to the right edge; the spectrum takes the rest.
+            const int margin = 12;
+            int stripLeft = Math.Max(margin + 300 + 16, card.ClientSize.Width - margin - StripWidth);
+            int width = Math.Max(300, stripLeft - 16 - margin);
 
             display.Size = new Size(width, height);
-            display.Location = new Point(left, displayTop);
+            display.Location = new Point(margin, displayTop);
 
-            if (scanHeader != null && !scanHeader.IsDisposed)
-                ScanColWidth = Math.Max(40, TextRenderer.MeasureText(scanHeader.Text, scanHeader.Font).Width + 6);
-            if (rotateHeader != null && !rotateHeader.IsDisposed)
-                RotateColWidth = Math.Max(40, TextRenderer.MeasureText(rotateHeader.Text, rotateHeader.Font).Width + 6);
-
-            int stripLeft = display.Right + 12;
             int headerTop = displayTop;
             if (scanHeader != null && !scanHeader.IsDisposed)
                 scanHeader.SetBounds(stripLeft + ColScan, headerTop, ScanColWidth, HeaderHeight);
             if (rotateHeader != null && !rotateHeader.IsDisposed)
                 rotateHeader.SetBounds(stripLeft + ColRotate, headerTop, RotateColWidth, HeaderHeight);
             if (statusHeader != null && !statusHeader.IsDisposed)
-                statusHeader.SetBounds(stripLeft + ColStatus, headerTop, StripWidth - ColStatus, HeaderHeight);
+                statusHeader.SetBounds(stripLeft + ColStatus, headerTop, ColWidth, HeaderHeight);
 
             CheckBox[] checkboxes = GetField<CheckBox[]>(form, "autoScanEnabled");
             CheckBox[] rotates = GetField<CheckBox[]>(form, "rotate30Seconds");
@@ -383,7 +376,7 @@ namespace opentuner
                     rotate.SetBounds(stripLeft + ColRotate + (RotateColWidth - 16) / 2, boxTop, 16, 16);
 
                 if (statuses != null && statuses[rx] != null && !statuses[rx].IsDisposed)
-                    statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, StripWidth - ColStatus, RowHeight);
+                    statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, ColWidth, RowHeight);
             }
         }
     }

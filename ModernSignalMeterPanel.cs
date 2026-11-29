@@ -454,9 +454,16 @@ namespace opentuner
                     slots[i] = new Rectangle(left + (i % 2) * (size + gap), area.Top + (i / 2) * rowHeight,
                         size, size + nameHeight + 2);
                 int ledX = left + size + gap / 2;
-                leds[0] = new Point(ledX, area.Top + size / 2);
-                leds[1] = new Point(ledX, area.Top + rowHeight - 3);
-                leds[2] = new Point(ledX, area.Top + rowHeight + size / 2);
+                // Space the three LEDs evenly down the column, each with its
+                // label underneath, so a short panel never overlaps them.
+                int labelHeight = TextRenderer.MeasureText("Ag", LedFont).Height;
+                int columnHeight = 2 * rowHeight - 6;
+                int pitch = columnHeight / 3;
+                ledSize = Math.Max(8, Math.Min(ledSize, pitch - labelHeight - 4));
+                int unit = ledSize + 2 + labelHeight;
+                for (int i = 0; i < 3; i++)
+                    leds[i] = new Point(ledX,
+                        area.Top + i * pitch + Math.Max(0, (pitch - unit) / 2) + ledSize / 2);
             }
         }
 
