@@ -17,6 +17,16 @@ namespace opentuner.MediaSources.Longmynd
         private WebSocket controlWS;        // longmynd control ws websocket
         private WebSocket monitorWS;        // longmynd monitor ws websocket
 
+        // Longmynd fixes adapted from DH1RK's fork (github.com/DH1RK/open_tuner, issues #16, #247):
+        // Set by CloseWebsockets() so the OnClose handlers stop reconnecting when we close
+        // ourselves; otherwise our own Close() triggers another Connect() and exit hangs.
+        private volatile bool _closing;
+        // Pause between reconnect attempts: a refused connection fails at once and would spin.
+        private const int ReconnectDelayMs = 3000;
+        // The TS address was checked (and set if needed) once on this connection.
+        private volatile bool _ts_address_checked;
+        private int _monitor_message_failures;
+
 
         public void WSSetTS(string ip, int port)
         {
@@ -31,6 +41,7 @@ namespace opentuner.MediaSources.Longmynd
 
         private void connectWebsockets()
         {
+            _closing = false;
 
             string url = "ws://" + _settings.LongmyndWSHost + ":" + _settings.LongmyndWSPort.ToString() + "/ ";
 
@@ -51,6 +62,7 @@ namespace opentuner.MediaSources.Longmynd
         {
             debug("Success: Monitor WS Open");
             _connected = true;
+            _ts_address_checked = false;    // new connection: check the TS address again
         }
 
 
@@ -72,21 +84,72 @@ namespace opentuner.MediaSources.Longmynd
 
         private void Controlws_OnClose(object sender, CloseEventArgs e)
         {
+            if (_closing) return;
             debug("Error: Control WS Closed - Check WS IP");
-            debug("Attempting to reconnect...");
-            controlWS.Connect();
+            Reconnect(controlWS);
         }
 
         private void Monitorws_OnClose(object sender, CloseEventArgs e)
         {
+            if (_closing) return;
             debug("Error: Monitor WS Closed - Check WS IP");
+            Reconnect(monitorWS);
+        }
+
+        // Reconnect in the background after a pause: Connect() blocks until it succeeds or
+        // times out, which must not happen on the WebSocket's own event thread.
+        private void Reconnect(WebSocket ws)
+        {
             debug("Attempting to reconnect...");
-            monitorWS.Connect();
+            Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(ReconnectDelayMs);
+                    if (!_closing && ws != null)
+                        ws.Connect();
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning("Longmynd WS reconnect failed: " + ex.Message);
+                }
+            });
+        }
+
+        // Close both sockets off the UI thread: Close() waits for a connect attempt still in
+        // flight (up to ~20 s if the host is unreachable), which froze the window on exit.
+        private void CloseWebsockets()
+        {
+            _closing = true;
+            WebSocket monitor = monitorWS;
+            WebSocket control = controlWS;
+            Task.Run(() =>
+            {
+                try { monitor?.Close(); } catch (Exception ex) { Log.Warning("Longmynd monitor WS close failed: " + ex.Message); }
+                try { control?.Close(); } catch (Exception ex) { Log.Warning("Longmynd control WS close failed: " + ex.Message); }
+            });
         }
 
         private void Monitorws_OnMessage(object sender, MessageEventArgs e)
         {
-            monitorMessage mm = JsonConvert.DeserializeObject<monitorMessage>(e.Data);
+            // A failing status message must not end the connection or flood the log:
+            // log the first failure, then every 100th.
+            try
+            {
+                HandleMonitorMessage(e.Data);
+            }
+            catch (Exception ex)
+            {
+                int failures = System.Threading.Interlocked.Increment(ref _monitor_message_failures);
+                if (failures == 1 || failures % 100 == 0)
+                    Log.Warning(ex, "Longmynd monitor message failed ({Count}): {Data}", failures, e.Data);
+            }
+        }
+
+        private void HandleMonitorMessage(string data)
+        {
+            monitorMessage mm = JsonConvert.DeserializeObject<monitorMessage>(data);
+            if (mm == null || mm.packet == null || mm.packet.rx == null) return;
 
             if (demodState != mm.packet.rx.demod_state)
             {
@@ -175,6 +238,18 @@ namespace opentuner.MediaSources.Longmynd
             if (_LocalIp + ":" + _settings.TS_Port != monitor_message.packet.rx.ts_ip_addr + ":" + monitor_message.packet.rx.ts_ip_port.ToString())
             {
                 _source_properties.UpdateColor("source_ts_ip", Color.PaleVioletRed);
+
+                // Longmynd sends the TS to the address set last (by another client, or its
+                // default), so no video arrives here. Tell it ours, once per connection, as the
+                // "Update TS to ..." menu item does.
+                if (!_ts_address_checked && _settings.SetTsOnConnect && !string.IsNullOrEmpty(_LocalIp))
+                {
+                    _ts_address_checked = true;
+                    Log.Information("Longmynd sends the TS to " + monitor_message.packet.rx.ts_ip_addr + ":" +
+                        monitor_message.packet.rx.ts_ip_port + ", setting it to " + _LocalIp + ":" + _settings.TS_Port);
+                    try { WSSetTS(_LocalIp, _settings.TS_Port); }
+                    catch (Exception ex) { Log.Warning("Longmynd: setting the TS address failed: " + ex.Message); }
+                }
             }
             else
             {

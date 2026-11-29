@@ -20,6 +20,10 @@ namespace opentuner.MediaSources.Longmynd
         // general
         public int TS_Port = 1234;
 
+        // When Longmynd reports a different TS address/port from the one OpenTuner listens
+        // on, set it once per connection so the video starts. false = leave it to another client.
+        public bool SetTsOnConnect = true;
+
         public byte DefaultInterface = 0;   // 0 = ws 1 = mqtt
 
         public uint Offset1 = 9750000;

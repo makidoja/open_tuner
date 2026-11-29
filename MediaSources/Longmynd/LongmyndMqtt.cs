@@ -158,6 +158,16 @@ namespace opentuner.MediaSources.Longmynd
                     if (_LocalIp != Message)
                     {
                         _source_properties.UpdateColor("source_ts_ip", Color.PaleVioletRed);
+
+                        // Same as the WebSocket interface: point Longmynd's TS at this PC,
+                        // once per connection, so the video starts.
+                        if (!_ts_address_checked && _settings.SetTsOnConnect && !string.IsNullOrEmpty(_LocalIp))
+                        {
+                            _ts_address_checked = true;
+                            Log.Information("Longmynd (MQTT) sends the TS to " + Message + ", setting it to " + _LocalIp);
+                            try { MqttSetTS(_LocalIp, _settings.TS_Port); }
+                            catch (Exception ex) { Log.Warning("Longmynd: setting the TS address failed: " + ex.Message); }
+                        }
                     }
                     else
                     {
@@ -228,6 +238,7 @@ namespace opentuner.MediaSources.Longmynd
         private async Task _mqtt_client_ConnectedAsync(MqttClientConnectedEventArgs arg)
         {
             Log.Information("Longmynd mqtt connected");
+            _ts_address_checked = false;    // new connection: check the TS address again
 
             await _mqtt_client.SubscribeAsync("dt/longmynd/#");
 

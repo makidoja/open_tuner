@@ -34,8 +34,14 @@ namespace opentuner.Utilities
         public string LastRemoteAddress { get { return lastRemoteAddress; } }
         public int LastRemotePort { get { return lastRemotePort; } }
 
+        // Stop the listener loop first, then close the socket: closing it under a running loop
+        // threw on every exit (fix from DH1RK's fork, issue #16).
         public void Close()
         {
+            bool wasListening = isListening;
+            isListening = false;
+            for (int i = 0; wasListening && (i < 50) && !isStopped; i++)
+                Thread.Sleep(10);
             udpClient?.Close();
         }
 

@@ -75,8 +75,7 @@ namespace opentuner.MediaSources.Longmynd
 
             if (_settings.DefaultInterface == 0)
             {
-                monitorWS?.Close();
-                controlWS?.Close();
+                CloseWebsockets();
             }
 
             udp_client?.Close();
@@ -185,19 +184,6 @@ namespace opentuner.MediaSources.Longmynd
         {
             _parent = Parent;
 
-
-
-            // connect websockets
-            switch (_settings.DefaultInterface)
-            {
-                case 0:  
-                    connectWebsockets(); 
-                    break;
-                case 1:
-                    ConnectMqtt();
-                    break;
-            }
-
             // open udp port
             udp_client = new UDPClient(_settings.TS_Port);
             udp_client.ConnectionStatusChanged += Udp_client_ConnectionStatusChanged;
@@ -222,15 +208,48 @@ namespace opentuner.MediaSources.Longmynd
             }
 
 
-            // get local ip
+            // get local ip: prefer the address on the same network as the Longmynd host
+            // (a PC with a VPN or second adapter otherwise gives the Longmynd the wrong one)
             List<string> detected_ips = CommonFunctions.determineIP();
-
-            if (detected_ips.Count > 0)
-                _LocalIp = detected_ips[0];
+            string lmHost = _settings.DefaultInterface == 1 ? _settings.LongmyndMqttHost : _settings.LongmyndWSHost;
+            _LocalIp = PickLocalIp(detected_ips, lmHost);
+            Log.Information("Longmynd: TS address for this PC " + (_LocalIp ?? "(none)") +
+                " (detected: " + string.Join(", ", detected_ips) + ")");
 
             this.VideoChangeCB = VideoChangeCB;
 
+            // Connect last: status messages arriving before the properties and video
+            // callback exist made the handlers fail.
+            switch (_settings.DefaultInterface)
+            {
+                case 0:
+                    connectWebsockets();
+                    break;
+                case 1:
+                    ConnectMqtt();
+                    break;
+            }
+
             return 1;
+        }
+
+        private static string PickLocalIp(List<string> detected, string host)
+        {
+            if (detected == null || detected.Count == 0) return "";
+            System.Net.IPAddress hostIp;
+            if (!string.IsNullOrEmpty(host) && System.Net.IPAddress.TryParse(host.Trim(), out hostIp))
+            {
+                byte[] h = hostIp.GetAddressBytes();
+                foreach (string candidate in detected)
+                {
+                    System.Net.IPAddress ip;
+                    if (!System.Net.IPAddress.TryParse(candidate, out ip)) continue;
+                    byte[] c = ip.GetAddressBytes();
+                    if (c.Length == 4 && h.Length == 4 && c[0] == h[0] && c[1] == h[1] && c[2] == h[2])
+                        return candidate;
+                }
+            }
+            return detected[0];
         }
 
         void FlushTS2()
@@ -243,9 +262,9 @@ namespace opentuner.MediaSources.Longmynd
             int read = udp_buffer.Count;
             uint written = 0;
 
-            if (udp_buffer.Count > 4000) 
+            if (read > data.Length)
             {
-                read = 4000;
+                read = data.Length;
             }
 
             for (int c = 0; c < read; c++)
