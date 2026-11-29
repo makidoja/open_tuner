@@ -13,12 +13,47 @@ namespace opentuner
         private static ModernBatcSpectrumControl display;
         private static Label spectrumTitle;
         private static readonly Label[] receiverSquares = new Label[4];
+        private static readonly Label[] receiverNames = new Label[4];
+        private static Label scanHeader, rotateHeader, statusHeader;
+        private static ToolTip stripTips;
+
+        // Compact control strip to the right of the spectrum: one row per
+        // receiver under column headers (RX | AUTO SCAN | ROTATE 30s | STATUS).
+        private const int StripWidth = 300;
+        private const int HeaderHeight = 16;
+        private const int RowHeight = 19;
+        private const int ColRx = 0;           // colour square + "RX1"
+        private const int ColScan = 44;        // Auto Scan tick box column
+        private const int ColRotate = 106;     // Rotate 30s tick box column
+        private const int ColStatus = 170;     // status text
+        private const int ScanColWidth = 58;
+        private const int RotateColWidth = 62;
 
         internal static void SetReceiverIndicatorVisibility(int receiverCount)
         {
             for (int i = 0; i < receiverSquares.Length; i++)
+            {
                 if (receiverSquares[i] != null && !receiverSquares[i].IsDisposed)
                     receiverSquares[i].Visible = i < receiverCount;
+                if (receiverNames[i] != null && !receiverNames[i].IsDisposed)
+                    receiverNames[i].Visible = i < receiverCount;
+            }
+        }
+
+        private static Label MakeHeader(Panel card, string text)
+        {
+            Label header = new Label
+            {
+                Text = text,
+                AutoSize = false,
+                TextAlign = ContentAlignment.BottomCenter,
+                ForeColor = Color.FromArgb(155, 196, 225),
+                BackColor = Color.FromArgb(13, 28, 45),
+                Font = new Font("Segoe UI Semibold", 7f)
+            };
+            card.Controls.Add(header);
+            header.BringToFront();
+            return header;
         }
 
         public static void Attach(ModernConceptForm form)
@@ -59,7 +94,7 @@ namespace opentuner
                     spectrumTitle = label;
                     spectrumTitle.AutoSize = false;
                     spectrumTitle.TextAlign = ContentAlignment.MiddleCenter;
-                    spectrumTitle.Height = 24;
+                    spectrumTitle.Height = 20;
                     break;
                 }
             }
@@ -129,6 +164,11 @@ namespace opentuner
                 "activeQuickTuneSpectrum", BindingFlags.Instance | BindingFlags.NonPublic);
             activeField?.SetValue(form, display);
             display.SetReceiverCount(form.ModernReceiverCount);
+            stripTips = new ToolTip();
+            scanHeader = MakeHeader(card, "AUTO SCAN");
+            rotateHeader = MakeHeader(card, "ROTATE 30s");
+            statusHeader = MakeHeader(card, "STATUS");
+            statusHeader.TextAlign = ContentAlignment.BottomLeft;
             CheckBox[] scanChecks = GetField<CheckBox[]>(form, "autoScanEnabled");
             if (scanChecks != null)
             {
@@ -151,10 +191,12 @@ namespace opentuner
                         };
                         scanChecks[rx] = check;
                     }
-                    check.Text = "RX" + (rx + 1) + " Auto Scan";
+                    // The column header carries the name; the box itself is just a tick.
+                    check.Text = "";
                     check.AutoSize = false;
-                    check.Width = TextRenderer.MeasureText(check.Text, check.Font).Width + 20;
-                    check.Height = 22;
+                    check.Size = new Size(16, 16);
+                    check.BackColor = Color.FromArgb(13, 28, 45);
+                    stripTips.SetToolTip(check, "RX" + (rx + 1) + ": Auto Scan QO-100 for a free signal");
                     // The old checkbox was disposed with the legacy PictureBox.
                     // Wire the replacement control to the scan state machine.
                     check.CheckedChanged += delegate
@@ -180,6 +222,21 @@ namespace opentuner
                     card.Controls.Add(square);
                     square.BringToFront();
 
+                    Label name = new Label
+                    {
+                        Name = "AutoScanReceiverNameRX" + (rx + 1),
+                        Text = "RX" + (rx + 1),
+                        AutoSize = false,
+                        Size = new Size(28, RowHeight),
+                        TextAlign = ContentAlignment.MiddleLeft,
+                        ForeColor = Color.White,
+                        BackColor = Color.FromArgb(13, 28, 45),
+                        Font = new Font("Segoe UI Semibold", 8f)
+                    };
+                    receiverNames[rx] = name;
+                    card.Controls.Add(name);
+                    name.BringToFront();
+
                     // Rotate was created by ModernConceptForm but is laid out
                     // with the scan selector here, not by competing offsets.
                     CheckBox[] rotateChecks = GetField<CheckBox[]>(form, "rotate30Seconds");
@@ -187,6 +244,11 @@ namespace opentuner
                         !rotateChecks[rx].IsDisposed)
                     {
                         rotateChecks[rx].Parent = card;
+                        rotateChecks[rx].Text = "";
+                        rotateChecks[rx].AutoSize = false;
+                        rotateChecks[rx].Size = new Size(16, 16);
+                        rotateChecks[rx].BackColor = Color.FromArgb(13, 28, 45);
+                        stripTips.SetToolTip(rotateChecks[rx], "RX" + (rx + 1) + ": rotate between stations every 30 s");
                         rotateChecks[rx].BringToFront();
                     }
                     form.ModernAutoScanChanged(index, check.Checked);
@@ -198,8 +260,9 @@ namespace opentuner
                         {
                             Text = "OFF",
                             Name = "AutoScanStatusRX" + (rx + 1),
-                            Size = new Size(180, 19),
+                            Size = new Size(StripWidth - ColStatus, RowHeight),
                             AutoEllipsis = true,
+                            TextAlign = ContentAlignment.MiddleLeft,
                             ForeColor = Color.FromArgb(155, 196, 225),
                             BackColor = Color.FromArgb(13, 28, 45),
                             Font = new Font("Segoe UI", 8f)
@@ -233,6 +296,20 @@ namespace opentuner
             };
         }
 
+        private const int DisplayTop = 26;
+
+        // Spectrum height: one lane per receiver plus the frequency axis, and
+        // room for the strip's header and receiver rows.
+        private static int DisplayHeight(int receivers)
+        {
+            return receivers >= 4 ? 120 : receivers >= 3 ? 108 : 96;
+        }
+
+        internal static int CardHeight(int receivers)
+        {
+            return DisplayTop + DisplayHeight(receivers) + 6;
+        }
+
         private static ModernConceptForm FindOwnerForm(Control control)
         {
             return control == null ? null : control.FindForm() as ModernConceptForm;
@@ -244,58 +321,62 @@ namespace opentuner
 
             ModernConceptForm form = FindOwnerForm(card);
             int receivers = form == null ? 2 : form.ModernReceiverCount;
-            int targetHeight = receivers >= 4 ? 209 : 145;
+            const int displayTop = DisplayTop;
+            int height = DisplayHeight(receivers);
+            int targetHeight = CardHeight(receivers);
             if (card.Visible && card.Height != targetHeight)
                 card.Height = targetHeight;
 
             if (spectrumTitle != null && !spectrumTitle.IsDisposed)
             {
-                spectrumTitle.Location = new Point(12, 4);
+                spectrumTitle.Location = new Point(12, 3);
                 spectrumTitle.Width = Math.Max(100, card.ClientSize.Width - 24);
             }
 
-            // One layout authority for one to four receiver control rows.
-            // RX3/RX4 are only visible in the actual 4 RX configuration.
-            const int stripWidth = 265;
-            int usableWidth = Math.Max(300, card.ClientSize.Width - 36 - stripWidth);
+            // One layout authority for one to four receiver rows.
+            int usableWidth = Math.Max(300, card.ClientSize.Width - 36 - StripWidth);
             // Use the room available (up to 1600 px) so close channels keep their labels.
             int width = Math.Min(1600, usableWidth);
-            int height = receivers >= 4 ? 172 : 108;
-            int totalWidth = width + stripWidth;
+            int totalWidth = width + StripWidth + 12;
             int left = Math.Max(12, (card.ClientSize.Width - totalWidth) / 2);
 
             display.Size = new Size(width, height);
-            display.Location = new Point(left, 31);
+            display.Location = new Point(left, displayTop);
+
+            int stripLeft = display.Right + 12;
+            int headerTop = displayTop;
+            if (scanHeader != null && !scanHeader.IsDisposed)
+                scanHeader.SetBounds(stripLeft + ColScan, headerTop, ScanColWidth, HeaderHeight);
+            if (rotateHeader != null && !rotateHeader.IsDisposed)
+                rotateHeader.SetBounds(stripLeft + ColRotate, headerTop, RotateColWidth, HeaderHeight);
+            if (statusHeader != null && !statusHeader.IsDisposed)
+                statusHeader.SetBounds(stripLeft + ColStatus, headerTop, StripWidth - ColStatus, HeaderHeight);
+
             CheckBox[] checkboxes = GetField<CheckBox[]>(form, "autoScanEnabled");
             CheckBox[] rotates = GetField<CheckBox[]>(form, "rotate30Seconds");
             Label[] statuses = GetField<Label[]>(form, "autoScanStatusLabels");
             for (int rx = 0; rx < 4; rx++)
             {
-                CheckBox scan = checkboxes != null ? checkboxes[rx] : null;
-                CheckBox rotate = rotates != null ? rotates[rx] : null;
+                int rowTop = headerTop + HeaderHeight + 2 + rx * RowHeight;
+                int boxTop = rowTop + (RowHeight - 16) / 2;
+
                 Label square = receiverSquares[rx];
-                int rowTop = display.Top + 4 + (rx * (receivers >= 4 ? 40 : 49));
-                int x = display.Right + 9;
                 if (square != null && !square.IsDisposed)
-                {
-                    square.Location = new Point(x, rowTop + 5);
-                    x = square.Right + 5;
-                }
+                    square.Location = new Point(stripLeft + ColRx, rowTop + (RowHeight - square.Height) / 2);
+                Label name = receiverNames[rx];
+                if (name != null && !name.IsDisposed)
+                    name.Location = new Point(stripLeft + ColRx + 14, rowTop);
+
+                CheckBox scan = checkboxes != null ? checkboxes[rx] : null;
                 if (scan != null && !scan.IsDisposed)
-                {
-                    scan.Width = TextRenderer.MeasureText(scan.Text, scan.Font).Width + 20;
-                    scan.Height = 22;
-                    scan.Location = new Point(x, rowTop);
-                    x = scan.Right + 7;
-                }
+                    scan.SetBounds(stripLeft + ColScan + (ScanColWidth - 16) / 2, boxTop, 16, 16);
+
+                CheckBox rotate = rotates != null ? rotates[rx] : null;
                 if (rotate != null && !rotate.IsDisposed)
-                {
-                    rotate.Width = TextRenderer.MeasureText(rotate.Text, rotate.Font).Width + 20;
-                    rotate.Height = 22;
-                    rotate.Location = new Point(x, rowTop);
-                }
+                    rotate.SetBounds(stripLeft + ColRotate + (RotateColWidth - 16) / 2, boxTop, 16, 16);
+
                 if (statuses != null && statuses[rx] != null && !statuses[rx].IsDisposed)
-                    statuses[rx].Location = new Point(display.Right + 12, rowTop + 22);
+                    statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, StripWidth - ColStatus, RowHeight);
             }
         }
     }

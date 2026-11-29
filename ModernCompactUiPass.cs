@@ -467,7 +467,7 @@ namespace opentuner
             spectrumCard.Visible = visible;
             ModernConceptForm owner = spectrumCard.FindForm() as ModernConceptForm;
             int receivers = owner == null ? 2 : owner.ModernReceiverCount;
-            spectrumCard.Height = visible ? (receivers >= 4 ? 209 : 145) : 0;
+            spectrumCard.Height = visible ? ModernBatcSpectrumPass.CardHeight(receivers) : 0;
             if (visible) LayoutSpectrumCompact();
         }
 
