@@ -116,7 +116,7 @@ namespace opentuner
                 if (compact4)
                 {
                     Button tune = FindButtonExact(tunerBox, "TUNE");
-                    int contentBottom = tune != null ? tune.Bottom : 131;
+                    int contentBottom = tune != null ? tune.Bottom : 46;
                     foreach (Control child in tunerBox.Controls)
                         if (child.Visible && !(child is Label))
                             contentBottom = Math.Max(contentBottom, child.Bottom);
@@ -257,8 +257,13 @@ namespace opentuner
                 }
                 if (tune != null)
                 {
-                    tune.Bounds = new Rectangle(left + full - 70, 109, 70, 26);
+                    // TUNE sits in the first row beside the LO "L" box, so the
+                    // box is only two rows tall and the information tabs above
+                    // get the space.
+                    int tuneX = Math.Min(right + half + gap, left + full - 70);
+                    tune.Bounds = new Rectangle(tuneX, 19, 70, fieldHeight);
                     tune.Font = CachedFont("Segoe UI Semibold", 8f);
+                    tune.BringToFront();
                 }
                 return;
             }

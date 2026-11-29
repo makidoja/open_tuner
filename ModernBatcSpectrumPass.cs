@@ -24,10 +24,12 @@ namespace opentuner
         private const int RowHeight = 19;
         private const int ColRx = 0;           // colour square + "RX1"
         private const int ColScan = 44;        // Auto Scan tick box column
-        private const int ColRotate = 106;     // Rotate 30s tick box column
-        private const int ColStatus = 170;     // status text
-        private const int ScanColWidth = 58;
-        private const int RotateColWidth = 62;
+        private const int ColumnGap = 6;
+        // Tick box column widths follow their header text (DPI and font safe).
+        private static int ScanColWidth = 62;
+        private static int RotateColWidth = 66;
+        private static int ColRotate { get { return ColScan + ScanColWidth + ColumnGap; } }
+        private static int ColStatus { get { return ColRotate + RotateColWidth + ColumnGap; } }
 
         internal static void SetReceiverIndicatorVisibility(int receiverCount)
         {
@@ -342,6 +344,11 @@ namespace opentuner
 
             display.Size = new Size(width, height);
             display.Location = new Point(left, displayTop);
+
+            if (scanHeader != null && !scanHeader.IsDisposed)
+                ScanColWidth = Math.Max(40, TextRenderer.MeasureText(scanHeader.Text, scanHeader.Font).Width + 6);
+            if (rotateHeader != null && !rotateHeader.IsDisposed)
+                RotateColWidth = Math.Max(40, TextRenderer.MeasureText(rotateHeader.Text, rotateHeader.Font).Width + 6);
 
             int stripLeft = display.Right + 12;
             int headerTop = displayTop;
