@@ -36,6 +36,8 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _freq, _lo;
         private readonly ComboBox _sr, _rf;
         private readonly Border _videoHost;
+        private readonly SignalMeterView _signal;
+        private readonly TsInfoView _tsInfo;
         private bool _muted;
 
         public event Action<int> ExitFullScreenRequested;
@@ -106,7 +108,9 @@ namespace OpenTuner.Linux.UI
                 Items =
                 {
                     new TabItem { Header = Tab("Current"), Content = current },
-                    new TabItem { Header = Tab("Tuner Data"), Content = data }
+                    new TabItem { Header = Tab("Tuner Data"), Content = data },
+                    new TabItem { Header = Tab("TS Info"), Content = _tsInfo = new TsInfoView() },
+                    new TabItem { Header = Tab("Signal"), Content = _signal = new SignalMeterView(rx) }
                 },
                 Background = LTheme.B(Color.FromRgb(10, 23, 38)),
                 Padding = new Thickness(0)
@@ -265,6 +269,9 @@ namespace OpenTuner.Linux.UI
             _merBar.Value = Math.Max(0, Math.Min(100, mer / 20.0 * 100));
             _marginBar.Value = Math.Max(0, Math.Min(100, margin / 15.0 * 100));
 
+            if (connected) { _signal.Update(st); _tsInfo.UpdateStatus(st); }
+            else _signal.Clear();
+
             _data1.Text =
                 "Demod: " + (locked ? "LOCKED (" + st.StateText + ")" : st.StateText) + "\n" +
                 "Freq: " + (st.FrequencyKHz > 0 ? (st.FrequencyKHz / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + " MHz" : "—") + "\n" +
@@ -282,6 +289,9 @@ namespace OpenTuner.Linux.UI
         }
 
         private static string Or(string s) { return string.IsNullOrWhiteSpace(s) ? "—" : s.Trim(); }
+
+        /// <summary>Once a second: measured TS bitrate for the TS Info tab.</summary>
+        public void ShowTsStats(TsStats stats) { _tsInfo.UpdateStats(stats); }
 
         /// <summary>Full screen: hide everything but the video.</summary>
         public void SetVideoOnly(bool on)

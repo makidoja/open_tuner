@@ -27,7 +27,7 @@ namespace OpenTuner.Linux.UI
         private readonly ComboBox _lnbA, _lnbB;
         private readonly TextBlock _hw, _statusText;
         private readonly CheckBox _spectrumCheck;
-        private readonly DispatcherTimer _timer;
+        private readonly DispatcherTimer _timer, _tsTimer;
         private readonly bool _demo;
         private int _fullScreenRx = -1;
         private X11Keys _x11Keys;
@@ -206,11 +206,21 @@ namespace OpenTuner.Linux.UI
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _timer.Tick += (s, e) => RefreshConnectionState();
+            _tsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _tsTimer.Tick += (s, e) =>
+            {
+                for (int rx = 0; rx < _settings.Receivers && rx < 2; rx++)
+                {
+                    _pico.Stats[rx].Tick();
+                    _panels[rx].ShowTsStats(_pico.Stats[rx]);
+                }
+            };
 
             if (!_demo)
             {
                 _pico.StartDiscovery();
                 _timer.Start();
+                _tsTimer.Start();
                 if (_settings.AutoConnect) Dispatcher.UIThread.Post(ToggleConnection, DispatcherPriority.Background);
             }
             UpdateHardwareLabel();
@@ -519,6 +529,7 @@ namespace OpenTuner.Linux.UI
             if (!_settings.RememberMute) for (int i = 0; i < 4; i++) _settings.Muted[i] = false;
             _settings.Save();
             _timer.Stop();
+            _tsTimer.Stop();
             _spectrum.Stop();
             foreach (var p in _players) p?.Dispose();
             _pico.Dispose();
@@ -536,7 +547,19 @@ namespace OpenTuner.Linux.UI
                 Service = "GB3VL.LINCOLN", Provider = "BATC", Modcod = "QPSK 2/3", VideoType = "H.265", AudioType = "AAC",
                 Frame = "Short", Pilots = "On", NullPercent = "12", RfPort = 0, TsAddress = "192.168.1.20", TsPort = "9941"
             };
+            // Enhanced PicoTuneWH fields so the Signal tab shows every dial.
+            a.Dstatus = 0x88 | (3 << 5); a.Ldi = 118; a.Tmg = 1900; a.Agc1 = 12000; a.Agc2 = 300;
+            var r = new Random(7);
+            a.Constellation = new byte[256, 2];
+            for (int i = 0; i < 256; i++)
+            {
+                int q = r.Next(4);
+                a.Constellation[i, 0] = unchecked((byte)(sbyte)((q & 1) == 0 ? 60 + r.Next(-9, 9) : -60 + r.Next(-9, 9)));
+                a.Constellation[i, 1] = unchecked((byte)(sbyte)((q & 2) == 0 ? 60 + r.Next(-9, 9) : -60 + r.Next(-9, 9)));
+            }
             var b = new ReceiverStatus { ScanState = 0, FrequencyKHz = 10499250, SymbolRate = 333 };
+            _pico.Stats[0].Demo();
+            _panels[0].ShowTsStats(_pico.Stats[0]);
             OnStatus(0, a);
             OnStatus(1, b);
             _panels[0].LoadTuning(a.FrequencyKHz, a.SymbolRate, 9750000, 0);
@@ -551,10 +574,24 @@ namespace OpenTuner.Linux.UI
             if (on) ToggleFullScreen(rx); else ExitFullScreen();
         }
 
-        public void SelectTunerDataForScreenshot(int rx)
+        public void SelectTunerDataForScreenshot(int rx) { SelectTabForScreenshot(rx, 1); }
+
+        public void SelectTabForScreenshot(int rx, int index)
         {
             var tabs = FindTabs(_panels[rx]);
-            if (tabs != null) tabs.SelectedIndex = 1;
+            if (tabs != null) tabs.SelectedIndex = index;
+        }
+
+        /// <summary>RX B as a standard-firmware / Winter Hill receiver (IP-mode Signal tab).</summary>
+        public void DemoIpReceiver()
+        {
+            var b = new ReceiverStatus
+            {
+                ScanState = 2, FrequencyKHz = 10499250, SymbolRate = 333, Mer = "9.1", Margin = "4.3",
+                Service = "G1BVI", Provider = "QO-100", Modcod = "QPSK 3/4", VideoType = "H.264", AudioType = "MPA",
+                Frame = "L", Pilots = "Y", Lnb = "OFF"
+            };
+            OnStatus(1, b);
         }
 
         private static TabControl FindTabs(Control c)

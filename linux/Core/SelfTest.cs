@@ -87,6 +87,23 @@ namespace OpenTuner.Linux.Core
             // ---- settings round trip with an atomic save into a temp HOME
             Check("Band plan has 3 segments", QoBandPlan.Segments.Length == 3);
 
+            // ---- enhanced PicoTuneWH meters, constellation and TS statistics
+            string enh = "$0,1\n$1,DVB-S2\n$12,12.0\n$30,7.5\n$40,232\n$41,120\n$42,1800\n$43,12000\n$44,300\n$7,3CC43CC4\n$8,3C3CC4C4\n$86,OFF\n";
+            var e = new ReceiverStatus();
+            foreach (var u in StatusParser.Parse(enh, 9900, 2)) if (u.Key == 0) u.Value(e);
+            Check("Enhanced fields parsed", e.Enhanced && e.Ldi == 120 && e.Tmg == 1800 && e.Agc2 == 300 && e.Lnb == "OFF");
+            Check("Lock LEDs from DSTATUS", e.CarrierLock && e.TimingLock && e.FullLock);
+            Check("Constellation 4 points", e.Constellation != null && e.Constellation.GetLength(0) == 4 && (sbyte)e.Constellation[1, 0] == -60);
+            Check("RF level in range", e.RfDbm <= -20 && e.RfDbm >= -110);
+            Check("Standard firmware is IP mode", !st[0].Enhanced && st[0].CarrierLock && st[0].FullLock);
+            var ts = new TsStats();
+            var pkt = new byte[188 * 7];
+            for (int i = 0; i < 7; i++) { pkt[i * 188] = 0x47; if (i < 2) { pkt[i * 188 + 1] = 0x1F; pkt[i * 188 + 2] = 0xFF; } }
+            ts.Add(pkt, pkt.Length);
+            System.Threading.Thread.Sleep(600);
+            ts.Tick();
+            Check("TS stats null % (2 of 7)", Math.Abs(ts.NullPercent - 200.0 / 7) < 0.1 && ts.Kbps > 0 && ts.UsefulKbps < ts.Kbps);
+
             Line(_fail == 0 ? "ALL PASSED" : _fail + " FAILED");
             try { File.WriteAllText(logPath, _log.ToString()); } catch { }
             Console.Write(_log.ToString());

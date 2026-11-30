@@ -13,8 +13,8 @@
     <AssemblyName>opentuner</AssemblyName>
     <RootNamespace>OpenTuner.Linux</RootNamespace>
     <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
-    <Version>0.1.4</Version>
-    <InformationalVersion>0.1.4-beta</InformationalVersion>
+    <Version>0.1.5</Version>
+    <InformationalVersion>0.1.5-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>$(NoWarn);CS0618;CA1416;CS0168;CS0219;CS0649;CS0414</NoWarn>
@@ -24,6 +24,8 @@
     <Compile Include="**/*.cs" Exclude="bin/**;obj/**" />
     <!-- Shared with Windows: BATC wideband signal detector (M0DTS QO-100 WB Live Tune). -->
     <Compile Include="../ExtraFeatures/BATCSpectrum/signal.cs" Link="Shared/signal.cs" />
+    <!-- Shared with Windows: AGC -> dBm calibration tables (MiniTiouner / PicoTuner). -->
+    <Compile Include="../lookups.cs" Link="Shared/lookups.cs" />
     <EmbeddedResource Include="packaging/opentuner.png" LogicalName="opentuner.png" />
   </ItemGroup>
   <ItemGroup>

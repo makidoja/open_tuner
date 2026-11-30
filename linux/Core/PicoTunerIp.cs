@@ -35,7 +35,25 @@ namespace OpenTuner.Linux.Core
         public int RfPort = -1;            // $33: 0 top/A, 1 bottom/B
         public string TsAddress = "";      // $92 address part
         public string TsPort = "";         // $92 port part
+        public string Lnb = "";            // $86
+
+        // M0CKE PicoTuneWH enhanced status (absent on standard firmware / Winter Hill)
+        public int Dstatus = -1;           // $40 STV0910 DSTATUS
+        public int Ldi = 0;                // $41 carrier lock detector (signed 8-bit)
+        public int Tmg = 0;                // $42 timing (SR) lock level
+        public int Agc1 = -1;              // $43
+        public int Agc2 = -1;              // $44
+        public byte[,] Constellation;      // $7 / $8 (16 I/Q points)
         public DateTime UpdatedUtc;
+
+        /// <summary>The firmware sends the lock-detector and AGC fields (full Signal tab).</summary>
+        public bool Enhanced => Dstatus >= 0 && Agc1 >= 0;
+        public bool CarrierLock => Enhanced ? (Dstatus & 0x80) != 0 : ScanState >= 1;
+        public bool TimingLock => Enhanced ? ((Dstatus >> 5) & 0x03) >= 2 : ScanState >= 1;
+        public bool FullLock => Enhanced ? (Dstatus & 0x08) != 0 : Locked;
+
+        /// <summary>RF level in dBm from the AGC (same calibration as the MiniTiouner); NaN if not sent.</summary>
+        public double RfDbm => Agc1 >= 0 ? RfLevel.FromAgc(Agc1, Math.Max(0, Agc2)) : double.NaN;
 
         public bool Locked => ScanState == 2 || ScanState == 3;
 
@@ -78,6 +96,7 @@ namespace OpenTuner.Linux.Core
         public event Action<string> HostLearned;
 
         public readonly TsPipe[] Pipes = { new TsPipe(), new TsPipe() };
+        public readonly TsStats[] Stats = { new TsStats(), new TsStats() };
         private readonly ReceiverStatus[] _status = { new ReceiverStatus(), new ReceiverStatus() };
         private readonly long[] _pendingKHz = new long[2];
 
@@ -189,6 +208,7 @@ namespace OpenTuner.Linux.Core
             for (int rx = 0; rx < _s.Receivers; rx++)
             {
                 Pipes[rx].Reopen();
+                Stats[rx].Reset();
                 lock (_status) _status[rx] = new ReceiverStatus();
                 _tsSock[rx] = Bind(_s.BasePort + 41 + rx);
                 int r = rx;
@@ -251,6 +271,7 @@ namespace OpenTuner.Linux.Core
                 catch (ObjectDisposedException) { return; }
                 catch (SocketException ex) { Log.Warning("RX{Rx} TS socket: {Msg}", rx + 1, ex.Message); return; }
                 Pipes[rx].Write(r.Buffer, 0, r.Buffer.Length);
+                Stats[rx].Add(r.Buffer, r.Buffer.Length);
             }
         }
 
@@ -425,6 +446,8 @@ namespace OpenTuner.Linux.Core
         {
             var result = new List<KeyValuePair<int, Action<ReceiverStatus>>>();
             var pending = new Dictionary<int, List<Action<ReceiverStatus>>>();
+            var constI = new Dictionary<int, string>();
+            var constQ = new Dictionary<int, string>();
             int receiver = -1;
             int idBase = basePort % 100;
 
@@ -485,9 +508,16 @@ namespace OpenTuner.Linux.Core
                         string[] ts = v.Split(':');
                         if (ts.Length > 1) { string a = ts[0], p = ts[1]; list.Add(s => { s.TsAddress = a; s.TsPort = p; }); }
                         break;
-                    // Known but not shown yet (power, constellation, enhanced meters, LNB).
-                    case "$4": case "$5": case "$7": case "$8": case "$22": case "$23":
-                    case "$40": case "$41": case "$42": case "$43": case "$44": case "$86":
+                    case "$7": constI[receiver] = v; break;
+                    case "$8": constQ[receiver] = v; break;
+                    case "$40": { int x; if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out x)) list.Add(s => s.Dstatus = x); } break;
+                    case "$41": { int x; if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out x)) list.Add(s => s.Ldi = x); } break;
+                    case "$42": { int x; if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out x)) list.Add(s => s.Tmg = x); } break;
+                    case "$43": { int x; if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out x)) list.Add(s => s.Agc1 = x); } break;
+                    case "$44": { int x; if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out x)) list.Add(s => s.Agc2 = x); } break;
+                    case "$86": list.Add(s => s.Lnb = v); break;
+                    // Known but not used (power readings).
+                    case "$4": case "$5": case "$22": case "$23":
                         break;
                     default:
                         if (unknownLogged != null && unknownLogged.Add(code))
@@ -496,12 +526,40 @@ namespace OpenTuner.Linux.Core
                 }
             }
 
+            foreach (var kv in constI)
+            {
+                string q;
+                if (!constQ.TryGetValue(kv.Key, out q)) continue;
+                var points = ParseConstellation(kv.Value, q);
+                if (points != null) pending[kv.Key].Add(s => s.Constellation = points);
+            }
+
             foreach (var kv in pending)
             {
                 var actions = kv.Value;
                 result.Add(new KeyValuePair<int, Action<ReceiverStatus>>(kv.Key, s => { foreach (var a in actions) a(s); }));
             }
             return result;
+        }
+
+        /// <summary>$7 / $8: hex bytes (I and Q), e.g. "0AF3..." -> [n,2] signed-byte pairs.</summary>
+        public static byte[,] ParseConstellation(string i, string q)
+        {
+            if (string.IsNullOrEmpty(i) || string.IsNullOrEmpty(q)) return null;
+            i = i.Trim(); q = q.Trim();
+            int n = Math.Min(i.Length, q.Length) / 2;
+            if (n == 0) return null;
+            var points = new byte[n, 2];
+            for (int k = 0; k < n; k++)
+            {
+                byte bi, bq;
+                if (!byte.TryParse(i.Substring(k * 2, 2), NumberStyles.HexNumber, null, out bi) ||
+                    !byte.TryParse(q.Substring(k * 2, 2), NumberStyles.HexNumber, null, out bq))
+                    return null;
+                points[k, 0] = bi;
+                points[k, 1] = bq;
+            }
+            return points;
         }
 
         /// <summary>Firmware variants use several labels; same rules as the Windows parser.</summary>
@@ -513,6 +571,105 @@ namespace OpenTuner.Linux.Core
             if (c == "HEADER") return 1;
             if (c == "SEARCH" || c == "SEARCHING" || c == "LOST") return 0;
             return 1;
+        }
+    }
+}
+
+namespace OpenTuner.Linux.Core
+{
+    /// <summary>RF level from the STV6120 AGC, using the MiniTiouner calibration tables (lookups.cs).</summary>
+    public static class RfLevel
+    {
+        public static double FromAgc(int agc1, int agc2)
+        {
+            // As NimThread.get_rf_level: AGC1 is always used (it is unsigned, so ">= 0" always held there).
+            var table = opentuner.lookups.agc1_lookup;
+            int index = table.BinarySearch(Math.Max(0, Math.Min(65535, agc1)));
+            if (index < 0) index = ~index;
+            var levels = opentuner.lookups.rf_power_level;
+            if (index >= levels.Count) index = levels.Count - 1;
+            return levels[Math.Max(0, index)];
+        }
+    }
+
+    /// <summary>
+    /// Measured TS bitrate and null packets for one receiver, from the UDP
+    /// stream itself (1 s samples, 2 minutes of history).
+    /// </summary>
+    public sealed class TsStats
+    {
+        private readonly object _lock = new object();
+        private long _bytes, _packets, _nulls;
+        private DateTime _windowStart = DateTime.UtcNow;
+        private readonly Queue<double> _history = new Queue<double>();
+        private readonly Queue<double> _usefulHistory = new Queue<double>();
+        public const int HistorySeconds = 120;
+
+        public double Kbps { get; private set; }
+        public double UsefulKbps { get; private set; }
+        public double NullPercent { get; private set; } = double.NaN;
+
+        public void Reset()
+        {
+            lock (_lock)
+            {
+                _bytes = _packets = _nulls = 0;
+                _windowStart = DateTime.UtcNow;
+                _history.Clear(); _usefulHistory.Clear();
+                Kbps = UsefulKbps = 0; NullPercent = double.NaN;
+            }
+        }
+
+        public void Add(byte[] data, int length)
+        {
+            lock (_lock)
+            {
+                _bytes += length;
+                // Count 188-byte TS packets and null packets (PID 0x1FFF).
+                for (int i = 0; i + 188 <= length; i += 188)
+                {
+                    if (data[i] != 0x47) continue;
+                    _packets++;
+                    int pid = ((data[i + 1] & 0x1F) << 8) | data[i + 2];
+                    if (pid == 0x1FFF) _nulls++;
+                }
+            }
+        }
+
+        /// <summary>Close the current 1 s window (called once a second by the UI).</summary>
+        public void Tick()
+        {
+            lock (_lock)
+            {
+                double seconds = (DateTime.UtcNow - _windowStart).TotalSeconds;
+                if (seconds < 0.5) return;
+                Kbps = _bytes * 8 / 1000.0 / seconds;
+                NullPercent = _packets > 0 ? 100.0 * _nulls / _packets : double.NaN;
+                UsefulKbps = _packets > 0 ? Kbps * (1 - (double)_nulls / _packets) : Kbps;
+                _history.Enqueue(Kbps); _usefulHistory.Enqueue(UsefulKbps);
+                while (_history.Count > HistorySeconds) _history.Dequeue();
+                while (_usefulHistory.Count > HistorySeconds) _usefulHistory.Dequeue();
+                _bytes = _packets = _nulls = 0;
+                _windowStart = DateTime.UtcNow;
+            }
+        }
+
+        public double[] History() { lock (_lock) return _history.ToArray(); }
+        public double[] UsefulHistory() { lock (_lock) return _usefulHistory.ToArray(); }
+
+        /// <summary>Demo values for screenshots.</summary>
+        public void Demo()
+        {
+            lock (_lock)
+            {
+                var r = new Random(3);
+                for (int i = 0; i < HistorySeconds; i++)
+                {
+                    double t = 420 + 15 * Math.Sin(i / 9.0) + r.Next(-6, 6);
+                    _history.Enqueue(t); _usefulHistory.Enqueue(t * 0.82);
+                }
+                Kbps = 431; UsefulKbps = 353; NullPercent = 18;
+            }
         }
     }
 }

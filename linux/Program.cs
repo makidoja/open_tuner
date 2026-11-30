@@ -94,6 +94,12 @@ namespace OpenTuner.Linux
             Shot(main, "main-idle");
             main.DemoLocked(); Shot(main, "main-locked");
             main.SelectTunerDataForScreenshot(0); Shot(main, "main-tunerdata");
+            main.SelectTabForScreenshot(0, 2); Shot(main, "main-tsinfo");
+            main.DemoIpReceiver();
+            main.SelectTabForScreenshot(0, 3); main.SelectTabForScreenshot(1, 3);
+            for (int i = 0; i < 60; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); System.Threading.Thread.Sleep(16); }
+            Shot(main, "main-signal");
+            main.SelectTabForScreenshot(0, 0); main.SelectTabForScreenshot(1, 0);
             main.ScreenshotFullScreen(1, true); Shot(main, "fullscreen-rxb");
             main.ScreenshotFullScreen(1, false); Shot(main, "main-after-fullscreen");
             main.Width = 1100; main.Height = 760; Shot(main, "main-narrow");
