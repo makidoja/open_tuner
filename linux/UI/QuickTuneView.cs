@@ -273,7 +273,7 @@ namespace OpenTuner.Linux.UI
                     if (s.frequency < 10492.0) continue;
                     double half = Math.Max(0.035, s.sr / 2.0);
                     double x0 = X(s.frequency - half), x1 = X(s.frequency + half);
-                    double y = LevelY(plot, s.fft_strength);
+                    double y = LevelY(plot, s.fft_strength * 255.0);   // detector stores raw / 255
                     bool isHover = hover.HasValue && Math.Abs(hover.Value.frequency - s.frequency) < 1e-6;
                     var box = new Rect(x0, y - 2, Math.Max(3, x1 - x0), plot.Bottom - BandPlanHeight - y + 2);
                     if (isHover) g.FillRectangle(new SolidColorBrush(Color.FromArgb(50, 28, 139, 253)), box);
