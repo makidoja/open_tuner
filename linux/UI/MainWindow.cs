@@ -30,6 +30,38 @@ namespace OpenTuner.Linux.UI
         private readonly DispatcherTimer _timer;
         private readonly bool _demo;
         private int _fullScreenRx = -1;
+        private X11Keys _x11Keys;
+        private DispatcherTimer _fullScreenKeyTimer;
+        private bool _exitKeyWasDown;
+
+        /// <summary>
+        /// In full screen, watch the keyboard state directly: the video window
+        /// can take the key events, so Esc / F11 would otherwise never arrive.
+        /// Waits for the key to be released first, so the F11 that entered full
+        /// screen does not immediately leave it.
+        /// </summary>
+        private void StartFullScreenKeyWatch()
+        {
+            if (_x11Keys == null) _x11Keys = new X11Keys();
+            if (!_x11Keys.Available) return;
+            _exitKeyWasDown = true;
+            if (_fullScreenKeyTimer == null)
+            {
+                _fullScreenKeyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+                _fullScreenKeyTimer.Tick += (s, e) =>
+                {
+                    if (_fullScreenRx < 0) { _fullScreenKeyTimer.Stop(); return; }
+                    bool down = _x11Keys.ExitKeyDown();
+                    if (down && !_exitKeyWasDown)
+                    {
+                        Log.Information("Esc/F11 seen by keyboard polling: leaving full screen");
+                        ExitFullScreen();
+                    }
+                    _exitKeyWasDown = down;
+                };
+            }
+            _fullScreenKeyTimer.Start();
+        }
         private StackPanel _topLeft;
         private Button _settingsButton, _snapshotsButton;
         private TextBlock _brand;
@@ -423,11 +455,13 @@ namespace OpenTuner.Linux.UI
             Activate();
             Focus();
             Log.Information("RX{Rx} full screen (Esc or F11 to exit)", rx + 1);
+            StartFullScreenKeyWatch();
         }
 
         private void ExitFullScreen()
         {
             if (_fullScreenRx < 0) return;
+            _fullScreenKeyTimer?.Stop();
             _panels[_fullScreenRx].SetVideoOnly(false);
             _fullScreenRx = -1;
             foreach (var p in _panels) p.IsVisible = true;
@@ -488,6 +522,7 @@ namespace OpenTuner.Linux.UI
             _spectrum.Stop();
             foreach (var p in _players) p?.Dispose();
             _pico.Dispose();
+            _x11Keys?.Dispose();
         }
 
         // ------------------------------------------------------------------ screenshots
