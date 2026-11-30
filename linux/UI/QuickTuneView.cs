@@ -199,6 +199,17 @@ namespace OpenTuner.Linux.UI
             return best;
         }
 
+        private const long BeaconKHz = 10491500;
+        private const int BeaconSr = 1500;
+
+        private bool IsOnBeacon(Point pt)
+        {
+            var plot = PlotRect;
+            if (!plot.Contains(pt) || pt.Y > plot.Bottom - BandPlanHeight) return false;
+            double mhz = Mhz(pt.X);
+            return mhz >= 10490.75 && mhz <= 10492.25;
+        }
+
         private int ReceiverAt(Point pt)
         {
             var plot = PlotRect;
@@ -223,8 +234,15 @@ namespace OpenTuner.Linux.UI
                 Mhz(pt.X), (char)('A' + ReceiverAt(pt)),
                 sig.HasValue ? string.Format(CultureInfo.InvariantCulture, "signal {0:0.000} MHz {1:0} kS", sig.Value.frequency, sig.Value.sr * 1000) : "no signal here",
                 count);
-            if (!sig.HasValue || sig.Value.frequency < 10492.0) return;   // not the beacon
             int rx = ReceiverAt(pt);
+            // Beacon (QO-100 WB, 10491.500 MHz 1500 kS): clicking anywhere on it
+            // tunes to its standard settings, so you can always get back to it.
+            if ((!sig.HasValue || sig.Value.frequency < 10492.0) && IsOnBeacon(pt))
+            {
+                SignalPicked?.Invoke(rx, BeaconKHz, BeaconSr);
+                return;
+            }
+            if (!sig.HasValue || sig.Value.frequency < 10492.0) return;
             long khz = (long)Math.Round(sig.Value.frequency * 1000.0);
             int sr = (int)Math.Round(sig.Value.sr * 1000.0);
             lock (_detectLock) _detector.set_tuned(sig.Value, rx);
@@ -324,6 +342,26 @@ namespace OpenTuner.Linux.UI
                 g.DrawGeometry(new SolidColorBrush(c), null, head);
                 var lbl = T("RX " + (char)('A' + rx), 9.5, true, c);
                 g.DrawText(lbl, new Point(x + 7, top + 2));
+            }
+
+            // Beacon box (always clickable)
+            if (live)
+            {
+                bool overBeacon = _mouse.X >= 0 && IsOnBeacon(_mouse) && !(SignalAt(_mouse)?.frequency >= 10492.0);
+                var bbox = new Rect(X(10490.75), plot.Top + 4, X(10492.25) - X(10490.75), plot.Bottom - BandPlanHeight - plot.Top - 4);
+                if (overBeacon) g.FillRectangle(new SolidColorBrush(Color.FromArgb(40, 28, 139, 253)), bbox);
+                g.DrawRectangle(new Pen(new SolidColorBrush(Color.FromArgb(overBeacon ? (byte)230 : (byte)90, 28, 139, 253)), 1), bbox);
+                var bl = T("BEACON  10491.500  1500kS", 9.5, true, LTheme.Text);
+                DrawTag(g, bl, new Point(bbox.Center.X - bl.Width / 2, plot.Top + 6));
+                if (overBeacon)
+                {
+                    string text = "Tune RX " + (char)('A' + ReceiverAt(_mouse)) + ":  beacon 10491.500 MHz  1500 kS";
+                    var ft = T(text, 11.5, true, LTheme.Text);
+                    double x = Math.Min(Math.Max(plot.Left, _mouse.X + 12), plot.Right - ft.Width - 8);
+                    var box = new Rect(x, Math.Max(plot.Top + 2, _mouse.Y - 26), ft.Width + 8, ft.Height + 4);
+                    g.FillRectangle(new SolidColorBrush(Color.FromArgb(225, 13, 28, 45)), box);
+                    g.DrawText(ft, new Point(box.X + 4, box.Y + 2));
+                }
             }
 
             // Hover tooltip
