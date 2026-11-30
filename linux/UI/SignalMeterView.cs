@@ -220,8 +220,10 @@ namespace OpenTuner.Linux.UI
             }
             Rect box;
             bool showBox = ConstellationBox(out box);
-            double right = showBox ? box.Left - 8 : Bounds.Width - 6;
-            var area = new Rect(4, 4, Math.Max(20, right - 4), Math.Max(20, Bounds.Height - 8));
+            double boxLeft = showBox && _ipMode && _points.Count == 0
+                ? Bounds.Width - 6 - Math.Min(170, Math.Max(box.Width, Bounds.Width * 0.24)) : box.Left;
+            double right = showBox ? boxLeft - 8 : Bounds.Width - 6;
+            var area = new Rect(22, 4, Math.Max(20, right - 40), Math.Max(20, Bounds.Height - 8));
 
             double nameH = T("Ag", 11, false, Muted).Height;
             double ledSize = 26;
@@ -258,7 +260,11 @@ namespace OpenTuner.Linux.UI
 
             if (showBox)
             {
-                if (_ipMode && _points.Count == 0) DrawIpSummary(g, box);
+                if (_ipMode && _points.Count == 0)
+                {
+                    double w = Math.Min(170, Math.Max(box.Width, Bounds.Width * 0.24));
+                    DrawIpSummary(g, new Rect(Bounds.Width - w - 6, box.Top, w, box.Height));
+                }
                 else DrawConstellation(g, box);
             }
         }
@@ -311,11 +317,14 @@ namespace OpenTuner.Linux.UI
                 double inner = arcR - zone - (t % 5 == 0 ? size / 10 : size / 18);
                 g.DrawLine(tick, On(c, a, inner), On(c, a, arcR - zone));
             }
-            var e0 = T(ends[index, 0], fs - 1, false, Muted);
-            var e1 = T(ends[index, 1], fs - 1, false, Muted);
-            var p0 = On(c, Angle(0), arcR * 0.62); var p1 = On(c, Angle(1), arcR * 0.62);
-            g.DrawText(e0, new Point(p0.X - e0.Width / 2, p0.Y - e0.Height / 2));
-            g.DrawText(e1, new Point(p1.X - e1.Width / 2, p1.Y - e1.Height / 2));
+            if (size >= 84)
+            {
+                var e0 = T(ends[index, 0], fs - 1, false, Muted);
+                var e1 = T(ends[index, 1], fs - 1, false, Muted);
+                var p0 = On(c, Angle(0), arcR * 0.62); var p1 = On(c, Angle(1), arcR * 0.62);
+                g.DrawText(e0, new Point(p0.X - e0.Width / 2, p0.Y - e0.Height / 2));
+                g.DrawText(e1, new Point(p1.X - e1.Width / 2, p1.Y - e1.Height / 2));
+            }
 
             if (_peak[index] > 0.005)
             {
@@ -385,15 +394,17 @@ namespace OpenTuner.Linux.UI
         {
             g.FillRectangle(LTheme.B(Face), box);
             g.DrawRectangle(new Pen(LTheme.B(Grid), 1), box);
-            double y = box.Top + 8;
+            double y = box.Top + 6;
+            double fs = box.Height < 110 ? 10 : 11;
+            using var clip = g.PushClip(box.Deflate(2));
             for (int i = 0; i < _ipLines.Length; i++)
             {
-                var ft = T(_ipLines[i], 11, i == 0, i == 0 ? LTheme.Text : Muted);
-                if (y + ft.Height > box.Bottom - 22) break;
+                var ft = T(_ipLines[i], fs, i == 0, i == 0 ? LTheme.Text : Muted);
+                if (y + ft.Height > box.Bottom - 16) break;
                 g.DrawText(ft, new Point(box.Left + Math.Max(4, (box.Width - ft.Width) / 2), y));
                 y += ft.Height + 3;
             }
-            var foot = T("No constellation from this receiver", 9.5, false, Muted);
+            var foot = T("No constellation over IP", 9, false, Muted);
             g.DrawText(foot, new Point(box.Left + Math.Max(2, (box.Width - foot.Width) / 2), box.Bottom - foot.Height - 5));
         }
     }

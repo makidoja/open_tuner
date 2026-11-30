@@ -37,7 +37,9 @@ namespace OpenTuner.Linux.UI
         public override void Render(DrawingContext g)
         {
             g.FillRectangle(LTheme.B(Color.FromRgb(10, 23, 38)), new Rect(Bounds.Size));
-            double textW = Math.Min(270, Bounds.Width * 0.42);
+            double fs = Math.Max(8.5, Math.Min(11.5, (Bounds.Height - 10) / 7 / 1.45));
+            double labelW = T("Video / audio", fs, false, LTheme.Muted).Width + 10;
+            double textW = Math.Min(labelW + 150, Bounds.Width * 0.45);
             var graph = new Rect(textW + 16, 8, Math.Max(40, Bounds.Width - textW - 26), Math.Max(30, Bounds.Height - 30));
 
             // ---- text column
@@ -51,15 +53,16 @@ namespace OpenTuner.Linux.UI
                 { "Video / audio", Or(_st.VideoType) + " / " + Or(_st.AudioType) },
                 { "TS to", string.IsNullOrEmpty(_st.TsAddress) ? "—" : _st.TsAddress + ":" + _st.TsPort }
             };
-            double y = 8;
+            double y = 6;
+            using (g.PushClip(new Rect(0, 0, textW + 8, Bounds.Height)))
             for (int i = 0; i < rows.GetLength(0); i++)
             {
-                var label = T(rows[i, 0], 11.5, false, LTheme.Muted);
-                var value = T(rows[i, 1], 11.5, true, LTheme.Text);
+                var label = T(rows[i, 0], fs, false, LTheme.Muted);
+                var value = T(rows[i, 1], fs, true, LTheme.Text);
                 if (y + label.Height > Bounds.Height) break;
                 g.DrawText(label, new Point(10, y));
-                g.DrawText(value, new Point(112, y));
-                y += label.Height + 3;
+                g.DrawText(value, new Point(10 + labelW, y));
+                y += label.Height + 1;
             }
 
             // ---- graph
