@@ -163,6 +163,8 @@ namespace OpenTuner.Linux.UI
             _snapshotsButton = snapshotsButton;
             _brand = brand;
             SizeChanged += (s, e) => FitToWidth(e.NewSize.Width);
+            // Catch Esc / F11 before any control handles them (tunnel), even in full screen.
+            AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
 
             // ---- receiver events (background threads -> UI thread)
             _pico.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => OnStatus(rx, st));
@@ -415,6 +417,11 @@ namespace OpenTuner.Linux.UI
             Grid.SetColumnSpan(_panels[rx], Math.Max(1, _receiversGrid.ColumnDefinitions.Count));
             _panels[rx].Margin = new Thickness(0);
             WindowState = WindowState.FullScreen;
+            // The full-screen button had the focus and is now hidden: give the
+            // window the keyboard so Esc works.
+            Activate();
+            Focus();
+            Log.Information("RX{Rx} full screen (Esc or F11 to exit)", rx + 1);
         }
 
         private void ExitFullScreen()
@@ -429,12 +436,24 @@ namespace OpenTuner.Linux.UI
             _receiversGrid.Margin = new Thickness(10, 10, 10, 0);
             LayoutReceivers();
             WindowState = _stateBeforeFull == WindowState.FullScreen ? WindowState.Normal : _stateBeforeFull;
+            Log.Information("Full screen closed");
         }
 
-        protected override void OnKeyDown(KeyEventArgs e)
+        private void OnWindowKey(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape && _fullScreenRx >= 0) { ExitFullScreen(); e.Handled = true; return; }
-            base.OnKeyDown(e);
+            if (_fullScreenRx >= 0 && (e.Key == Key.Escape || e.Key == Key.F11))
+            {
+                ExitFullScreen();
+                e.Handled = true;
+            }
+            else if (_fullScreenRx < 0 && e.Key == Key.F11)
+            {
+                // F11: full screen for the first receiver that is playing (RX A otherwise).
+                int rx = 0;
+                for (int i = 0; i < _settings.Receivers; i++) if (_players[i] != null && _players[i].Playing) { rx = i; break; }
+                ToggleFullScreen(rx);
+                e.Handled = true;
+            }
         }
 
         // ------------------------------------------------------------------ helpers

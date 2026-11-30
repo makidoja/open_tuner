@@ -37,7 +37,10 @@ namespace OpenTuner.Linux.Player
                 {
                     RegisterLibVlcResolver();
                     LibVLCSharp.Shared.Core.Initialize();   // finds the system libvlc (apt install vlc)
-                    _libVlc = new LibVLC("--no-osd", "--no-video-title-show", "--ts-trust-pcr", "--network-caching=300");
+                    // No keyboard/mouse handling in VLC's own video window, so Esc and
+                    // clicks reach OpenTuner (VLC otherwise swallows them).
+                    _libVlc = new LibVLC("--no-osd", "--no-video-title-show", "--ts-trust-pcr", "--network-caching=300",
+                        "--no-keyboard-events", "--no-mouse-events");
                     Log.Information("VLC {Version} loaded", _libVlc.Version);
                 }
             }

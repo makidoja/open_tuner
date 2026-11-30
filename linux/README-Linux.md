@@ -51,7 +51,7 @@ For example with ufw: `sudo ufw allow 9901,9941:9942,9997/udp`.
 - **Quick Tune**: click a signal on the BATC spectrum; the top half tunes
   RX A, the bottom half RX B. The band plan segments are shown along the
   bottom.
-- **Full screen**: the corner button on a receiver; **Esc** to exit.
+- **Full screen**: the corner button on a receiver (or **F11**); **Esc** or **F11** to exit.
 
 Settings: `~/.config/opentuner-m0cke/settings.json`
 Logs: `~/.local/share/opentuner-m0cke/logs/`

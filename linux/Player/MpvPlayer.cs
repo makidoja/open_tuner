@@ -62,6 +62,7 @@ namespace OpenTuner.Linux.Player
             Opt("osc", "no");
             Opt("input-default-bindings", "no");
             Opt("input-vo-keyboard", "no");
+            Opt("input-cursor", "no");          // leave mouse and keys to OpenTuner
             Opt("cache", "no");
             Opt("demuxer-lavf-probe-info", "nostreams");
             Opt("audio-buffer", "0.2");
