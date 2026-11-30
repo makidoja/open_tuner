@@ -61,8 +61,8 @@ namespace OpenTuner.Linux.UI
             _volume.PropertyChanged += (s, e) => { if (e.Property == RangeBase.ValueProperty) VolumeChanged?.Invoke(Rx, (int)_volume.Value); };
             _snapshot = LTheme.Button("SNAPSHOT");
             _snapshot.Click += (s, e) => SnapshotRequested?.Invoke(Rx);
-            _full = LTheme.Button("⛶");
-            _full.FontSize = 15;
+            _full = LTheme.Button("");
+            _full.Content = FullScreenIcon();
             _full.MinWidth = 36;
             ToolTip.SetTip(_full, "Full screen (Esc to exit)");
             _full.Click += (s, e) => FullScreenRequested?.Invoke(Rx);
@@ -94,8 +94,8 @@ namespace OpenTuner.Linux.UI
             Place(current, _marginText, 2, 0); Place(current, _marginBar, 2, 1);
 
             // ---- Tuner Data tab
-            _data1 = new TextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Text), LineHeight = 16 };
-            _data2 = new TextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Text), LineHeight = 16 };
+            _data1 = new TextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Text), LineHeight = 16, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0) };
+            _data2 = new TextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Text), LineHeight = 16, TextTrimming = TextTrimming.CharacterEllipsis };
             var data = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), Margin = new Thickness(10, 6) };
             Place(data, _data1, 0, 0); Place(data, _data2, 0, 1);
 
@@ -149,13 +149,33 @@ namespace OpenTuner.Linux.UI
 
         private bool _updating;
 
+        /// <summary>Four corner brackets (the font has no full-screen glyph).</summary>
+        private static Control FullScreenIcon()
+        {
+            var geo = Geometry.Parse("M0,5 L0,0 L5,0 M9,0 L14,0 L14,5 M14,9 L14,14 L9,14 M5,14 L0,14 L0,9");
+            return new Avalonia.Controls.Shapes.Path
+            {
+                Data = geo, Stroke = LTheme.B(LTheme.Text), StrokeThickness = 2,
+                Width = 14, Height = 14, Stretch = Stretch.None,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        /// <summary>Narrow panels: shorter volume slider so the lock badge and callsign fit.</summary>
+        public void SetCompact(bool compact)
+        {
+            _volume.Width = compact ? 64 : 100;
+            _lockBadge.MinWidth = compact ? 72 : 86;
+            _snapshot.Content = compact ? "SNAP" : "SNAPSHOT";
+        }
+
         private static TextBlock Tab(string text) { return new TextBlock { Text = text, FontSize = 12.5 }; }
         private static void Add(Grid g, Control c, int col) { Grid.SetColumn(c, col); g.Children.Add(c); }
         private static void Place(Grid g, Control c, int row, int col) { Grid.SetRow(c, row); Grid.SetColumn(c, col); g.Children.Add(c); }
 
         private static ProgressBar Bar(Color c)
         {
-            return new ProgressBar { Minimum = 0, Maximum = 100, Height = 14, Foreground = LTheme.B(c), Background = LTheme.B(LTheme.Surface2), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+            return new ProgressBar { Minimum = 0, Maximum = 100, Height = 14, MinWidth = 0, MinHeight = 0, Foreground = LTheme.B(c), Background = LTheme.B(LTheme.Surface2), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
         }
 
         public void SetPlayerView(Control view)

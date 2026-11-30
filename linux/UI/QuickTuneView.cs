@@ -247,27 +247,28 @@ namespace OpenTuner.Linux.UI
                 g.DrawText(lbl, new Point(x - lbl.Width / 2, Bounds.Height - 15));
             }
 
-            // RX split line (top half RX A, bottom half RX B)
-            if (_receivers == 2)
-            {
-                double ySplit = plot.Top + (plot.Height - BandPlanHeight) / 2;
-                g.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(50, 142, 165, 190)), 1, DashStyle.Dash),
-                    new Point(plot.Left, ySplit), new Point(plot.Right, ySplit));
-                g.DrawText(T("RX A", 9, true, Color.FromArgb(150, 142, 165, 190)), new Point(plot.Left + 4, plot.Top + 2));
-                g.DrawText(T("RX B", 9, true, Color.FromArgb(150, 142, 165, 190)), new Point(plot.Left + 4, ySplit + 2));
-            }
-
             bool live = fft != null && (DateTime.Now - last).TotalSeconds < 10;
             if (live) DrawTrace(g, plot, fft);
             else g.DrawText(T(_status ?? "BATC wideband spectrum - waiting for data...", 12, true, LTheme.Muted),
                 new Point(plot.Left + 50, plot.Top + 8));
+
+            // RX split line (top half RX A, bottom half RX B), drawn over the trace
+            if (_receivers == 2)
+            {
+                double ySplit = plot.Top + (plot.Height - BandPlanHeight) / 2;
+                g.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(70, 142, 165, 190)), 1, DashStyle.Dash),
+                    new Point(plot.Left, ySplit), new Point(plot.Right, ySplit));
+                DrawTag(g, "RX A", new Point(plot.Left + 3, plot.Top + 2));
+                DrawTag(g, "RX B", new Point(plot.Left + 3, ySplit + 2));
+            }
 
             DrawBandPlan(g, plot);
 
             if (live)
             {
                 var hover = SignalAt(_mouse);
-                foreach (var s in sigs)
+                double lastLabelRight = double.MinValue;
+                foreach (var s in sigs.OrderBy(x => x.frequency))
                 {
                     if (s.frequency < 10492.0) continue;
                     double half = Math.Max(0.035, s.sr / 2.0);
@@ -282,8 +283,19 @@ namespace OpenTuner.Linux.UI
                         s.frequency.ToString("0.000", CultureInfo.InvariantCulture) + "  " +
                         (s.sr * 1000).ToString("0", CultureInfo.InvariantCulture) + "kS";
                     var ft = T(label, 9.5, true, LTheme.Text);
-                    if (ft.Width <= box.Width + 30)
-                        g.DrawText(ft, new Point(Math.Max(plot.Left, Math.Min(plot.Right - ft.Width, box.Center.X - ft.Width / 2)), Math.Max(plot.Top, y - 15)));
+                    double lx = Math.Max(plot.Left, Math.Min(plot.Right - ft.Width, box.Center.X - ft.Width / 2));
+                    double ly = Math.Max(plot.Top, y - 15);
+                    if (lx < lastLabelRight + 4)
+                    {
+                        // Crowded: fall back to frequency only, else skip.
+                        ft = T(s.frequency.ToString("0.00", CultureInfo.InvariantCulture), 9, true, LTheme.Text);
+                        lx = Math.Max(plot.Left, Math.Min(plot.Right - ft.Width, box.Center.X - ft.Width / 2));
+                    }
+                    if (lx >= lastLabelRight + 4)
+                    {
+                        DrawTag(g, ft, new Point(lx, ly));
+                        lastLabelRight = lx + ft.Width;
+                    }
                 }
             }
 
@@ -324,6 +336,18 @@ namespace OpenTuner.Linux.UI
                     g.DrawText(ft, new Point(box.X + 4, box.Y + 2));
                 }
             }
+        }
+
+        private static void DrawTag(DrawingContext g, string text, Point at)
+        {
+            DrawTag(g, T(text, 9, true, Color.FromArgb(210, 190, 205, 220)), at);
+        }
+
+        /// <summary>Text on a dark backing so it reads over the trace.</summary>
+        private static void DrawTag(DrawingContext g, FormattedText ft, Point at)
+        {
+            g.FillRectangle(new SolidColorBrush(Color.FromArgb(170, 4, 10, 18)), new Rect(at.X - 2, at.Y, ft.Width + 4, ft.Height));
+            g.DrawText(ft, at);
         }
 
         /// <summary>Band plan sections: a labelled strip along the bottom, with dashed edges.</summary>

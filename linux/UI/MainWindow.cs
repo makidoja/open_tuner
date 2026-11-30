@@ -30,6 +30,26 @@ namespace OpenTuner.Linux.UI
         private readonly DispatcherTimer _timer;
         private readonly bool _demo;
         private int _fullScreenRx = -1;
+        private StackPanel _topLeft;
+        private Button _settingsButton, _snapshotsButton;
+        private TextBlock _brand;
+
+        /// <summary>
+        /// Narrow windows (small screens, high scaling): hide the hardware
+        /// label, shorten labels and narrow the LNB boxes so nothing hides
+        /// behind HELP / CONNECT; compact receiver headers.
+        /// </summary>
+        private void FitToWidth(double width)
+        {
+            bool narrow = width < 1350, tight = width < 1150;
+            _hw.IsVisible = !narrow;
+            _brand.IsVisible = !tight;
+            _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
+            _spectrumCheck.Content = narrow ? "QO-100" : "QO-100 spectrum";
+            _lnbA.Width = _lnbB.Width = narrow ? 128 : 150;
+            double panel = width / Math.Max(1, _settings.Receivers);
+            foreach (var p in _panels) p.SetCompact(panel < 700);
+        }
         private WindowState _stateBeforeFull;
 
         public MainWindow() : this(false) { }
@@ -134,6 +154,11 @@ namespace OpenTuner.Linux.UI
             LayoutReceivers();
             ShowSpectrum(_settings.ShowSpectrum);
             CreatePlayers();
+            _topLeft = left;
+            _settingsButton = settingsButton;
+            _snapshotsButton = snapshotsButton;
+            _brand = brand;
+            SizeChanged += (s, e) => FitToWidth(e.NewSize.Width);
 
             // ---- receiver events (background threads -> UI thread)
             _pico.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => OnStatus(rx, st));
