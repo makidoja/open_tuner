@@ -14,7 +14,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyDescription("Modern DATV receiver frontend for Minitiouner, PicoTuner and compatible variants")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("ZR6TG / M0CKE")]
-[assembly: AssemblyProduct("OpenTuner (M0CKE) V1.6.3 Beta 2")]
+[assembly: AssemblyProduct("OpenTuner (M0CKE) V1.6.3 Beta 3")]
 [assembly: AssemblyCopyright("Copyright ©  2023 - Tom Van den Bon")]
 [assembly: AssemblyTrademark("Open Tuner")]
 [assembly: AssemblyCulture("")]
