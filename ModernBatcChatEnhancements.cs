@@ -62,7 +62,9 @@ namespace opentuner
 
             string nick = nickLabel.Text;
             if (string.IsNullOrWhiteSpace(nick)) nick = "NONICK";
-            nickLabel.Text = nick.Trim().ToUpperInvariant();
+            // Keep the user's own capitalisation: this label is also the nick
+            // that is sent to the chat and saved in the settings.
+            nickLabel.Text = nick.Trim();
 
             if (status.Items["ModernBatcNickCaption"] == null)
             {

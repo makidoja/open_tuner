@@ -1450,6 +1450,53 @@ namespace opentuner
             }
         }
 
+        // ---- CONNECT pulse: a gentle glow while the receiver is ready but not
+        // connected, so it is obvious CONNECT still needs pressing. Purely
+        // visual; the button state itself is still driven by the hardware.
+        private Timer connectPulseTimer;
+
+        private void UpdateConnectPulse(bool on)
+        {
+            if (on)
+            {
+                if (connectPulseTimer == null)
+                {
+                    connectPulseTimer = new Timer { Interval = 50 };
+                    connectPulseTimer.Tick += delegate { PulseConnectButton(); };
+                }
+                if (!connectPulseTimer.Enabled) connectPulseTimer.Start();
+            }
+            else if (connectPulseTimer != null && connectPulseTimer.Enabled)
+            {
+                connectPulseTimer.Stop();
+            }
+        }
+
+        private void PulseConnectButton()
+        {
+            if (connectButton == null || connectButton.IsDisposed || renderedButtonState != ReceiverButtonState.Ready)
+            {
+                if (connectPulseTimer != null) connectPulseTimer.Stop();
+                return;
+            }
+            double phase = (Environment.TickCount & int.MaxValue) % 1600 / 1600.0;
+            double k = 0.5 - 0.5 * Math.Cos(phase * 2 * Math.PI);     // 0..1..0 every 1.6 s
+            Color glow = BlendColour(Accent, Color.FromArgb(130, 205, 255), k * 0.75);
+            connectButton.BackColor = glow;
+            connectButton.FlatAppearance.MouseOverBackColor = glow;
+            connectButton.FlatAppearance.MouseDownBackColor = glow;
+            connectButton.FlatAppearance.BorderColor = BlendColour(Accent, Color.White, k * 0.7);
+        }
+
+        private static Color BlendColour(Color a, Color b, double t)
+        {
+            t = Math.Max(0, Math.Min(1, t));
+            return Color.FromArgb(
+                (int)(a.R + (b.R - a.R) * t),
+                (int)(a.G + (b.G - a.G) * t),
+                (int)(a.B + (b.B - a.B) * t));
+        }
+
         private void RefreshConnectionState()
         {
             // RESET is a short safety cooldown, not a discovery lock. A missed
@@ -1521,6 +1568,7 @@ namespace opentuner
                 Serilog.Log.Information("[CONNECT-STATE] {Old} -> {New}; host={Host}; probe={Probe}; live={Live}",
                     previous, desired, picoProbeHost, picoProbeAvailable, live);
             }
+            UpdateConnectPulse(desired == ReceiverButtonState.Ready);
             if (connectButton != null)
                 connectButton.Cursor = connectButtonAllowed ? Cursors.Hand : Cursors.Default;
 

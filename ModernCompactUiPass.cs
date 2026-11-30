@@ -45,6 +45,14 @@ namespace opentuner
             if (videoHosts != null) TightenTunerCards(videoHosts);
 
             ConfigureSpectrum(nativeSpectrum);
+
+            // Restore the QO-100 spectrum as it was when OpenTuner was closed.
+            if (backend.BackendShowQo100Spectrum && header != null)
+            {
+                Control[] found = header.Controls.Find("ModernQo100Check", true);
+                CheckBox qo100 = found.Length > 0 ? found[0] as CheckBox : null;
+                if (qo100 != null && !qo100.Checked) qo100.Checked = true;
+            }
         }
 
         private static void HideLeftNavigation(Form form)
@@ -166,7 +174,11 @@ namespace opentuner
                 Margin = new Padding(10, 7, 0, 0),
                 Cursor = Cursors.Hand
             };
-            qo100.CheckedChanged += delegate { SetSpectrumVisible(qo100.Checked); };
+            qo100.CheckedChanged += delegate
+            {
+                SetSpectrumVisible(qo100.Checked);
+                backend.BackendShowQo100Spectrum = qo100.Checked;   // remembered for next start
+            };
             left.Controls.Add(qo100);
 
             // Keep HELP adjacent to CONNECTED, independent of left toolbar content.

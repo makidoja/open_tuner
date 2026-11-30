@@ -28,6 +28,19 @@ namespace opentuner
             catch { }
         }
 
+        // ---- sticky QO-100 spectrum (modern window) ----
+
+        public bool BackendShowQo100Spectrum
+        {
+            get { return _settings != null && _settings.show_qo100_spectrum; }
+            set
+            {
+                if (_settings == null || _settings.show_qo100_spectrum == value) return;
+                _settings.show_qo100_spectrum = value;
+                try { _settingsManager.SaveSettings(_settings); } catch { }
+            }
+        }
+
         // ---- sticky mute / volume (modern window) ----
 
         public bool BackendRememberAudio

@@ -29,6 +29,8 @@ namespace opentuner
         // Modern window: start each receiver with the mute / volume it had when the
         // app was closed (takes precedence over mute_at_startup).
         public bool remember_audio = true;
+        // Modern window: QO-100 spectrum shown when the app was last closed.
+        public bool show_qo100_spectrum = false;
         public bool[] audio_muted = { false, false, false, false };
         public int[] audio_volume = { 60, 60, 60, 60 };
 
