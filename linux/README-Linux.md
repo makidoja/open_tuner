@@ -11,7 +11,7 @@ PicoTuner and MiniTiouner support will follow.
 1. Install a video player library (VLC is used by default; MPV adds H.266):
 
    ```
-   sudo apt install vlc libvlc-dev      # VLC
+   sudo apt install vlc                  # VLC
    sudo apt install libmpv2              # MPV (optional)
    ```
 

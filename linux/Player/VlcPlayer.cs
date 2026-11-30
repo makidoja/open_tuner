@@ -35,12 +35,53 @@ namespace OpenTuner.Linux.Player
             {
                 if (_libVlc == null)
                 {
+                    RegisterLibVlcResolver();
                     LibVLCSharp.Shared.Core.Initialize();   // finds the system libvlc (apt install vlc)
                     _libVlc = new LibVLC("--no-osd", "--no-video-title-show", "--ts-trust-pcr", "--network-caching=300");
                     Log.Information("VLC {Version} loaded", _libVlc.Version);
                 }
             }
             _view = new VideoView();
+        }
+
+        private static bool _resolverSet;
+
+        /// <summary>
+        /// LibVLCSharp asks for "libvlc", which only exists as libvlc.so when the
+        /// developer package (libvlc-dev) is installed. Distributions ship the
+        /// runtime as libvlc.so.5 (libvlccore.so.9), so map the names ourselves.
+        /// </summary>
+        private static void RegisterLibVlcResolver()
+        {
+            if (_resolverSet) return;
+            _resolverSet = true;
+            try
+            {
+                NativeLibrary.SetDllImportResolver(typeof(LibVLC).Assembly, (name, assembly, path) =>
+                {
+                    string[] candidates;
+                    if (name.IndexOf("vlccore", StringComparison.OrdinalIgnoreCase) >= 0)
+                        candidates = new[] { "libvlccore.so.9", "libvlccore.so" };
+                    else if (name.IndexOf("vlc", StringComparison.OrdinalIgnoreCase) >= 0)
+                        candidates = new[] { "libvlc.so.5", "libvlc.so" };
+                    else
+                        return IntPtr.Zero;
+                    foreach (string c in candidates)
+                    {
+                        IntPtr handle;
+                        if (NativeLibrary.TryLoad(c, out handle))
+                        {
+                            Log.Information("VLC library: {Lib}", c);
+                            return handle;
+                        }
+                    }
+                    return IntPtr.Zero;   // default search, then a clear error
+                });
+            }
+            catch (InvalidOperationException)
+            {
+                // A resolver was already set for this assembly.
+            }
         }
 
         public void Play(TsPipe pipe)

@@ -36,7 +36,8 @@ namespace OpenTuner.Linux.Player
             catch (Exception ex)
             {
                 Serilog.Log.Error(ex, "VLC could not start");
-                return new NullPlayer(ex.GetBaseException().Message);
+                return new NullPlayer("No video player library found.\n\nInstall VLC:  sudo apt install vlc\n" +
+                    "or MPV:  sudo apt install libmpv2  (then choose MPV in SETTINGS)\n\nDetails are in the log.");
             }
         }
     }
@@ -51,6 +52,8 @@ namespace OpenTuner.Linux.Player
             {
                 Text = reason ?? "",
                 Foreground = Avalonia.Media.Brushes.Gray,
+                FontSize = 14,
+                TextAlignment = Avalonia.Media.TextAlignment.Center,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
