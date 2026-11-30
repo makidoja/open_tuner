@@ -136,6 +136,7 @@ namespace OpenTuner.Linux.UI
                 p.MuteChanged += (r, m) => { _settings.Muted[r] = m; _players[r]?.SetMute(m); };
                 p.SnapshotRequested += r => Snapshot(r);
                 p.FullScreenRequested += r => ToggleFullScreen(r);
+                p.ExitFullScreenRequested += r => ExitFullScreen();
                 p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
                 p.OffsetChanged += (r, lo) => _settings.OffsetKHz[r] = lo;
             }
@@ -441,6 +442,8 @@ namespace OpenTuner.Linux.UI
 
         private void OnWindowKey(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Escape || e.Key == Key.F11)
+                Log.Information("Key {Key} (full screen RX {Rx})", e.Key, _fullScreenRx + 1);
             if (_fullScreenRx >= 0 && (e.Key == Key.Escape || e.Key == Key.F11))
             {
                 ExitFullScreen();

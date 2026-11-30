@@ -38,6 +38,8 @@ namespace OpenTuner.Linux.UI
         private readonly Border _videoHost;
         private bool _muted;
 
+        public event Action<int> ExitFullScreenRequested;
+        private readonly Border _exitStrip;
         public Control Header { get; }
         public Control Bottom { get; }
         public Border VideoArea => _videoHost;
@@ -138,7 +140,21 @@ namespace OpenTuner.Linux.UI
             Place(bottom, tabsBorder, 0, 0); Place(bottom, tuneBorder, 0, 1);
             Bottom = bottom;
 
+            // Shown only in full screen, above the video: a way out with the mouse
+            // (the native video window can take the keyboard on some desktops).
+            var exitButton = LTheme.Button("✕  EXIT FULL SCREEN  (Esc / F11)");
+            exitButton.Height = 26; exitButton.FontSize = 11.5;
+            exitButton.Click += (s, e) => ExitFullScreenRequested?.Invoke(Rx);
+            _exitStrip = new Border
+            {
+                Child = exitButton, IsVisible = false, Background = Brushes.Black,
+                Padding = new Thickness(0, 2), HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            exitButton.HorizontalAlignment = HorizontalAlignment.Center;
+
             var root = new DockPanel();
+            DockPanel.SetDock(_exitStrip, Dock.Top);
+            root.Children.Add(_exitStrip);
             DockPanel.SetDock(header, Dock.Top);
             DockPanel.SetDock(bottom, Dock.Bottom);
             root.Children.Add(header);
@@ -272,6 +288,7 @@ namespace OpenTuner.Linux.UI
         {
             Header.IsVisible = !on;
             Bottom.IsVisible = !on;
+            _exitStrip.IsVisible = on;
             Padding = on ? new Thickness(0) : new Thickness(10, 8, 10, 10);
             CornerRadius = on ? new CornerRadius(0) : new CornerRadius(4);
         }

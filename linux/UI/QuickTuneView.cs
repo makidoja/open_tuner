@@ -217,6 +217,12 @@ namespace OpenTuner.Linux.UI
             if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
             var pt = e.GetPosition(this);
             var sig = SignalAt(pt);
+            int count;
+            lock (_sync) count = _signals.Count;
+            Serilog.Log.Information("Quick Tune click at {Mhz:0.000} MHz, RX {Rx}: {Hit} ({Count} signals detected)",
+                Mhz(pt.X), (char)('A' + ReceiverAt(pt)),
+                sig.HasValue ? string.Format(CultureInfo.InvariantCulture, "signal {0:0.000} MHz {1:0} kS", sig.Value.frequency, sig.Value.sr * 1000) : "no signal here",
+                count);
             if (!sig.HasValue || sig.Value.frequency < 10492.0) return;   // not the beacon
             int rx = ReceiverAt(pt);
             long khz = (long)Math.Round(sig.Value.frequency * 1000.0);
