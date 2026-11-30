@@ -219,7 +219,7 @@ namespace OpenTuner.Linux.UI
             _service.Text = locked ? (st.Service ?? "").Trim() : connected ? "Waiting" : "";
 
             _bigFreq.Text = st.FrequencyKHz > 0 ? (st.FrequencyKHz / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + " MHz" : "— MHz";
-            double mer, margin;
+            double mer = 0, margin = 0;
             bool hasMer = locked && double.TryParse(st.Mer, NumberStyles.Float, CultureInfo.InvariantCulture, out mer);
             bool hasMargin = locked && double.TryParse(st.Margin, NumberStyles.Float, CultureInfo.InvariantCulture, out margin);
             if (!hasMer) mer = 0;
