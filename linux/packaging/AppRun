@@ -1,0 +1,4 @@
+#!/bin/sh
+# OpenTuner (M0CKE) AppImage entry point. Video uses the system VLC / libmpv.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/lib/opentuner/opentuner" "$@"

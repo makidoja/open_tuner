@@ -1,0 +1,130 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Avalonia.Controls;
+using LibVLCSharp.Avalonia;
+using LibVLCSharp.Shared;
+using OpenTuner.Linux.Core;
+using Serilog;
+
+namespace OpenTuner.Linux.Player
+{
+    /// <summary>VLC (system libvlc) in an Avalonia VideoView, fed from a TsPipe.</summary>
+    public sealed class VlcPlayer : IVideoPlayer
+    {
+        private static LibVLC _libVlc;
+        private static readonly object InitLock = new object();
+
+        private readonly int _rx;
+        private readonly VideoView _view;
+        private MediaPlayer _player;
+        private Media _media;
+        private PipeInput _input;
+        private int _volume = 70;
+        private bool _mute;
+
+        public Control View => _view;
+        public string Name => "VLC";
+        public bool Playing { get; private set; }
+
+        public VlcPlayer(int rx)
+        {
+            _rx = rx;
+            lock (InitLock)
+            {
+                if (_libVlc == null)
+                {
+                    LibVLCSharp.Shared.Core.Initialize();   // finds the system libvlc (apt install vlc)
+                    _libVlc = new LibVLC("--no-osd", "--no-video-title-show", "--ts-trust-pcr", "--network-caching=300");
+                    Log.Information("VLC {Version} loaded", _libVlc.Version);
+                }
+            }
+            _view = new VideoView();
+        }
+
+        public void Play(TsPipe pipe)
+        {
+            Stop();
+            _input = new PipeInput(pipe);
+            _media = new Media(_libVlc, _input);
+            _player = new MediaPlayer(_media);
+            _player.Volume = _volume;
+            _player.Mute = _mute;
+            _view.MediaPlayer = _player;
+            _player.Play();
+            Playing = true;
+            Log.Information("RX{Rx} VLC: play", _rx + 1);
+        }
+
+        public void Stop()
+        {
+            if (!Playing && _player == null) return;
+            Playing = false;
+            var player = _player; var media = _media; var input = _input;
+            _player = null; _media = null; _input = null;
+            input?.End();
+            _view.MediaPlayer = null;
+            // libvlc stop can block while the input thread unwinds: do it off the UI thread.
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { player?.Stop(); } catch { }
+                try { player?.Dispose(); } catch { }
+                try { media?.Dispose(); } catch { }
+                try { input?.Dispose(); } catch { }
+            });
+            Log.Information("RX{Rx} VLC: stop", _rx + 1);
+        }
+
+        public void SetVolume(int volume)
+        {
+            _volume = Math.Max(0, Math.Min(100, volume));
+            if (_player != null) _player.Volume = _volume;
+        }
+
+        public void SetMute(bool mute)
+        {
+            _mute = mute;
+            if (_player != null) _player.Mute = mute;
+        }
+
+        public string Snapshot(string folder, string baseName)
+        {
+            if (_player == null || !Playing) return null;
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, baseName + ".png");
+            return _player.TakeSnapshot(0, path, 0, 0) ? path : null;
+        }
+
+        public void Dispose() { Stop(); }
+
+        /// <summary>Feeds VLC from the pipe; blocks while there is no data (live stream).</summary>
+        private sealed class PipeInput : MediaInput
+        {
+            private readonly TsPipe _pipe;
+            private volatile bool _end;
+            private byte[] _buf = new byte[65536];
+
+            public PipeInput(TsPipe pipe) { _pipe = pipe; CanSeek = false; }
+            public void End() { _end = true; }
+
+            public override bool Open(out ulong size) { size = ulong.MaxValue; return true; }
+            public override void Close() { }
+            public override bool Seek(ulong offset) { return false; }
+
+            public override int Read(IntPtr buf, uint len)
+            {
+                int want = (int)Math.Min(len, (uint)_buf.Length);
+                while (!_end)
+                {
+                    int n = _pipe.Read(_buf, 0, want, 200);
+                    if (n < 0) return 0;          // pipe closed: end of stream
+                    if (n == 0) continue;         // no data yet / flushed: keep waiting
+                    Marshal.Copy(_buf, 0, buf, n);
+                    return n;
+                }
+                return 0;
+            }
+        }
+    }
+}

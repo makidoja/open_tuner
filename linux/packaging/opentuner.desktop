@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OpenTuner (M0CKE)
+Comment=DATV receiver for PicoTuner and WinterHill
+Exec=opentuner
+Icon=opentuner
+Categories=AudioVideo;Video;HamRadio;
+Terminal=false

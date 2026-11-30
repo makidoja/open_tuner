@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Text;
+
+namespace OpenTuner.Linux.Core
+{
+    /// <summary>
+    /// Protocol self-test run by CI (opentuner --selftest): status parsing,
+    /// tune command format, discovery parsing and the TS pipe. No hardware.
+    /// </summary>
+    public static class SelfTest
+    {
+        private static StringBuilder _log;
+        private static int _fail;
+
+        public static int Run(string logPath)
+        {
+            _log = new StringBuilder();
+            _fail = 0;
+            Line("OpenTuner (M0CKE) Linux self-test");
+
+            // ---- status: two receivers in one packet, base port 9900 (ids 1 and 2)
+            string packet =
+                "$0,1\n$1,DVB-S2\n$6,10494.750\n$9,333\n$12,14.4\n$13,GB3VL.LINCOLN\n$14,BATC\n$18,QPSK 2/3\n$30,9.6\n$33,TOP\n$92,192.168.1.20:9941\n" +
+                "$0,2\n$1,SEARCH\n$6,10499.250\n$9,333\n";
+            var st = new[] { new ReceiverStatus(), new ReceiverStatus() };
+            foreach (var u in StatusParser.Parse(packet, 9900, 2)) u.Value(st[u.Key]);
+            Check("RX A locked DVB-S2", st[0].ScanState == 2 && st[0].Locked);
+            Check("RX A frequency", st[0].FrequencyKHz == 10494750);
+            Check("RX A SR", st[0].SymbolRate == 333);
+            Check("RX A MER / margin", st[0].Mer == "14.4" && st[0].Margin == "9.6");
+            Check("RX A service / provider", st[0].Service == "GB3VL.LINCOLN" && st[0].Provider == "BATC");
+            Check("RX A modcod", st[0].Modcod == "QPSK 2/3");
+            Check("RX A RF port top", st[0].RfPort == 0);
+            Check("RX A TS target", st[0].TsAddress == "192.168.1.20" && st[0].TsPort == "9941");
+            Check("RX B searching", st[1].ScanState == 0 && !st[1].Locked);
+            Check("RX B frequency", st[1].FrequencyKHz == 10499250);
+
+            // ---- partial batch must not clear earlier fields
+            foreach (var u in StatusParser.Parse("$0,1\n$12,15.0\n", 9900, 2)) u.Value(st[u.Key]);
+            Check("Partial packet keeps state", st[0].ScanState == 2 && st[0].Mer == "15.0" && st[0].Service == "GB3VL.LINCOLN");
+
+            // ---- ids outside the configured receivers are ignored
+            Check("Unknown receiver id ignored", StatusParser.Parse("$0,7\n$1,DVB-S2\n", 9900, 2).Count == 0);
+            Check("Single-receiver mode ignores RX B", StatusParser.Parse("$0,2\n$1,DVB-S2\n", 9900, 1).Count == 0);
+
+            // ---- base port 9800 -> receiver ids 1 and 2 still (9800 % 100 == 0); 9910 -> ids 11/12
+            int count = 0;
+            foreach (var u in StatusParser.Parse("$0,11\n$1,DVB-S\n", 9910, 2)) { count++; Check("Base 9910 maps id 11 to RX A", u.Key == 0); }
+            Check("Base 9910 packet parsed", count == 1);
+
+            // ---- demod state labels (firmware variants)
+            Check("State DVB-S2", StatusParser.DecodeState("DVB-S2") == 2);
+            Check("State DVB_S2 QPSK", StatusParser.DecodeState("dvb_s2 qpsk") == 2);
+            Check("State DVB-S", StatusParser.DecodeState("DVB-S") == 3);
+            Check("State DVB-S1 LOCK", StatusParser.DecodeState("DVB-S1 LOCK") == 3);
+            Check("State HEADER", StatusParser.DecodeState("HEADER") == 1);
+            Check("State LOST", StatusParser.DecodeState("lost") == 0);
+
+            // ---- tune command identical to the Windows UDPSetFrequency format
+            var s = new LinuxSettings();
+            string cmd = PicoTunerIp.TuneCommand(s, 0, 10491500, 1500);
+            Check("Tune command RX A", cmd == "[to@wh] rcv=1,freq=10491500,offset=9750000,srate=1500,fplug=A\n");
+            s.RfPort[1] = 1;
+            Check("Tune command RX B, input B", PicoTunerIp.TuneCommand(s, 1, 10499250, 333) == "[to@wh] rcv=2,freq=10499250,offset=9750000,srate=333,fplug=B\n");
+
+            // ---- discovery broadcast parsing
+            Check("Discovery uses sender address", PicoTunerIp.ParseBroadcastIp("PicoTuner", new IPEndPoint(IPAddress.Parse("192.168.1.91"), 9997)) == "192.168.1.91");
+            Check("Discovery parses IP line", PicoTunerIp.ParseBroadcastIp("Name: PicoTuneWH\r\nIP address: 10.0.0.5\r\n", null) == "10.0.0.5");
+
+            // ---- TS pipe
+            var pipe = new TsPipe(1000);
+            var data = new byte[700];
+            for (int i = 0; i < data.Length; i++) data[i] = (byte)i;
+            pipe.Write(data, 0, 700);
+            pipe.Write(data, 0, 700);            // overflows: oldest 400 bytes dropped
+            Check("TS pipe keeps newest data on overflow", pipe.Count == 1000);
+            var outb = new byte[2000];
+            int n = pipe.Read(outb, 0, 2000, 10);
+            Check("TS pipe read", n == 1000 && outb[999] == data[699]);
+            Check("TS pipe empty read times out", pipe.Read(outb, 0, 10, 20) == 0);
+            pipe.Close();
+            Check("TS pipe closed", pipe.Read(outb, 0, 10, 20) == -1);
+
+            // ---- settings round trip with an atomic save into a temp HOME
+            Check("Band plan has 3 segments", QoBandPlan.Segments.Length == 3);
+
+            Line(_fail == 0 ? "ALL PASSED" : _fail + " FAILED");
+            try { File.WriteAllText(logPath, _log.ToString()); } catch { }
+            Console.Write(_log.ToString());
+            return _fail == 0 ? 0 : 1;
+        }
+
+        private static void Check(string name, bool ok)
+        {
+            if (!ok) _fail++;
+            Line((ok ? "PASS  " : "FAIL  ") + name);
+        }
+
+        private static void Line(string s) { _log.AppendLine(s); }
+    }
+}

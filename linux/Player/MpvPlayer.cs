@@ -1,0 +1,251 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Platform;
+using OpenTuner.Linux.Core;
+using Serilog;
+
+namespace OpenTuner.Linux.Player
+{
+    /// <summary>
+    /// MPV (system libmpv, apt install libmpv2) drawing into a native X11
+    /// child window. The TS is fed through mpv's stream callbacks
+    /// ("otts://"), the same way the Windows MPV player does. Plays
+    /// H.264, H.265 and (with FFmpeg 7.1+) H.266.
+    /// </summary>
+    public sealed class MpvPlayer : IVideoPlayer
+    {
+        private readonly int _rx;
+        private readonly MpvHost _host;
+        private IntPtr _mpv;
+        private TsPipe _pipe;
+        private volatile bool _end;
+        private int _volume = 70;
+        private bool _mute;
+        private readonly byte[] _buf = new byte[65536];
+
+        // Delegates must stay referenced while mpv can call them.
+        private readonly Mpv.OpenFn _openFn;
+        private readonly Mpv.ReadFn _readFn;
+        private readonly Mpv.CloseFn _closeFn;
+        private readonly Mpv.CancelFn _cancelFn;
+
+        public Control View => _host;
+        public string Name => "MPV";
+        public bool Playing { get; private set; }
+
+        public MpvPlayer(int rx)
+        {
+            _rx = rx;
+            Mpv.EnsureLoaded();   // throws if libmpv is missing -> caller falls back to VLC
+            _host = new MpvHost(this);
+            _openFn = OnOpen;
+            _readFn = OnRead;
+            _closeFn = c => { };
+            _cancelFn = c => { _end = true; };
+        }
+
+        /// <summary>Called when the X11 child window exists: create mpv bound to it.</summary>
+        internal void Attach(IntPtr window)
+        {
+            if (_mpv != IntPtr.Zero) return;
+            Mpv.UseCNumericLocale();
+            _mpv = Mpv.mpv_create();
+            if (_mpv == IntPtr.Zero) { Log.Error("RX{Rx} MPV: mpv_create failed", _rx + 1); return; }
+            long wid = window.ToInt64();
+            Mpv.mpv_set_option(_mpv, "wid", Mpv.FormatInt64, ref wid);
+            Opt("hwdec", "auto-safe");
+            Opt("keep-open", "always");
+            Opt("idle", "yes");
+            Opt("osc", "no");
+            Opt("input-default-bindings", "no");
+            Opt("input-vo-keyboard", "no");
+            Opt("cache", "no");
+            Opt("demuxer-lavf-probe-info", "nostreams");
+            Opt("audio-buffer", "0.2");
+            int err = Mpv.mpv_initialize(_mpv);
+            if (err < 0) { Log.Error("RX{Rx} MPV: initialise failed ({Err})", _rx + 1, err); return; }
+            Mpv.mpv_stream_cb_add_ro(_mpv, "otts", IntPtr.Zero, _openFn);
+            SetVolume(_volume);
+            SetMute(_mute);
+            Log.Information("RX{Rx} MPV: ready (window 0x{Wid:X})", _rx + 1, wid);
+            if (_pipe != null && Playing) Command("loadfile", "otts://rx" + (_rx + 1));
+        }
+
+        private void Opt(string name, string value) { Mpv.mpv_set_option_string(_mpv, name, value); }
+
+        private void Command(params string[] args)
+        {
+            if (_mpv == IntPtr.Zero) return;
+            var ptrs = new IntPtr[args.Length + 1];
+            try
+            {
+                for (int i = 0; i < args.Length; i++) ptrs[i] = Mpv.Utf8(args[i]);
+                Mpv.mpv_command(_mpv, ptrs);
+            }
+            finally
+            {
+                for (int i = 0; i < args.Length; i++) if (ptrs[i] != IntPtr.Zero) Marshal.FreeHGlobal(ptrs[i]);
+            }
+        }
+
+        public void Play(TsPipe pipe)
+        {
+            _pipe = pipe;
+            _end = false;
+            Playing = true;
+            Command("loadfile", "otts://rx" + (_rx + 1));   // no-op until the window exists
+            Log.Information("RX{Rx} MPV: play", _rx + 1);
+        }
+
+        public void Stop()
+        {
+            if (!Playing) return;
+            Playing = false;
+            _end = true;
+            Command("stop");
+            Log.Information("RX{Rx} MPV: stop", _rx + 1);
+        }
+
+        public void SetVolume(int volume)
+        {
+            _volume = Math.Max(0, Math.Min(100, volume));
+            if (_mpv != IntPtr.Zero) Mpv.mpv_set_property_string(_mpv, "volume", _volume.ToString());
+        }
+
+        public void SetMute(bool mute)
+        {
+            _mute = mute;
+            if (_mpv != IntPtr.Zero) Mpv.mpv_set_property_string(_mpv, "mute", mute ? "yes" : "no");
+        }
+
+        public string Snapshot(string folder, string baseName)
+        {
+            if (_mpv == IntPtr.Zero || !Playing) return null;
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, baseName + ".png");
+            Command("screenshot-to-file", path, "video");
+            return path;
+        }
+
+        public void Dispose()
+        {
+            Stop();
+            if (_mpv != IntPtr.Zero)
+            {
+                var h = _mpv; _mpv = IntPtr.Zero;
+                try { Mpv.mpv_terminate_destroy(h); } catch { }
+            }
+        }
+
+        // ---- stream callbacks (called on mpv's demuxer thread)
+
+        private int OnOpen(IntPtr userData, IntPtr uri, ref Mpv.StreamCbInfo info)
+        {
+            _end = false;
+            info.Cookie = IntPtr.Zero;
+            info.Read = Marshal.GetFunctionPointerForDelegate(_readFn);
+            info.Seek = IntPtr.Zero;
+            info.Size = IntPtr.Zero;
+            info.Close = Marshal.GetFunctionPointerForDelegate(_closeFn);
+            info.Cancel = Marshal.GetFunctionPointerForDelegate(_cancelFn);
+            return 0;
+        }
+
+        private long OnRead(IntPtr cookie, IntPtr buf, ulong nbytes)
+        {
+            var pipe = _pipe;
+            if (pipe == null) return 0;
+            int want = (int)Math.Min(nbytes, (ulong)_buf.Length);
+            while (!_end)
+            {
+                int n = pipe.Read(_buf, 0, want, 200);
+                if (n < 0) return 0;
+                if (n == 0) continue;
+                Marshal.Copy(_buf, 0, buf, n);
+                return n;
+            }
+            return 0;
+        }
+
+        /// <summary>Native child window for mpv to draw into.</summary>
+        private sealed class MpvHost : NativeControlHost
+        {
+            private readonly MpvPlayer _owner;
+            public MpvHost(MpvPlayer owner) { _owner = owner; }
+
+            protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
+            {
+                var handle = base.CreateNativeControlCore(parent);
+                _owner.Attach(handle.Handle);
+                return handle;
+            }
+        }
+    }
+
+    /// <summary>Minimal libmpv interop (libmpv.so.2).</summary>
+    internal static class Mpv
+    {
+        private const string Lib = "libmpv.so.2";
+        public const int FormatInt64 = 4;
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate int OpenFn(IntPtr userData, IntPtr uri, ref StreamCbInfo info);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate long ReadFn(IntPtr cookie, IntPtr buf, ulong nbytes);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void CloseFn(IntPtr cookie);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void CancelFn(IntPtr cookie);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StreamCbInfo
+        {
+            public IntPtr Cookie;
+            public IntPtr Read;
+            public IntPtr Seek;
+            public IntPtr Size;
+            public IntPtr Close;
+            public IntPtr Cancel;
+        }
+
+        [DllImport(Lib)] public static extern IntPtr mpv_create();
+        [DllImport(Lib)] public static extern int mpv_initialize(IntPtr ctx);
+        [DllImport(Lib)] public static extern void mpv_terminate_destroy(IntPtr ctx);
+        [DllImport(Lib)] public static extern int mpv_set_option(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int format, ref long data);
+        [DllImport(Lib)] public static extern int mpv_set_option_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string data);
+        [DllImport(Lib)] public static extern int mpv_set_property_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string data);
+        [DllImport(Lib)] public static extern int mpv_command(IntPtr ctx, IntPtr[] args);
+        [DllImport(Lib)] public static extern int mpv_stream_cb_add_ro(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string protocol, IntPtr userData, OpenFn open);
+        [DllImport(Lib)] public static extern ulong mpv_client_api_version();
+
+        [DllImport("libc", EntryPoint = "setlocale")]
+        private static extern IntPtr setlocale(int category, string locale);
+        private const int LC_NUMERIC = 1;
+
+        /// <summary>libmpv refuses to start unless LC_NUMERIC is "C".</summary>
+        public static void UseCNumericLocale()
+        {
+            try { setlocale(LC_NUMERIC, "C"); } catch { }
+        }
+
+        private static bool _checked;
+        public static void EnsureLoaded()
+        {
+            if (_checked) return;
+            ulong v = mpv_client_api_version();   // DllNotFoundException if libmpv is not installed
+            Log.Information("libmpv client API {Major}.{Minor}", v >> 16, v & 0xFFFF);
+            _checked = true;
+        }
+
+        public static IntPtr Utf8(string s)
+        {
+            byte[] b = Encoding.UTF8.GetBytes(s + "\0");
+            IntPtr p = Marshal.AllocHGlobal(b.Length);
+            Marshal.Copy(b, 0, p, b.Length);
+            return p;
+        }
+    }
+}

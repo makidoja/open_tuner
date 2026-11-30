@@ -1,0 +1,113 @@
+name: Linux build
+
+# OpenTuner (M0CKE) for Linux: self-contained .NET 8 Avalonia app,
+# protocol self-test, headless screenshots, AppImage and tarball.
+
+on:
+  push:
+    branches: [ linux-desktop ]
+    paths:
+      - 'linux/**'
+      - 'ExtraFeatures/BATCSpectrum/signal.cs'
+      - '.github/workflows/build-linux.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends file desktop-file-utils
+
+      - name: Version
+        id: ver
+        run: |
+          v=$(grep -oP '(?<=<InformationalVersion>)[^<]+' linux/OpenTuner.Linux.csproj)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Version $v"
+
+      - name: App (self-contained .NET 8, linux-x64)
+        run: |
+          dotnet publish linux/OpenTuner.Linux.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=false -o out-linux
+          cp linux/README-Linux.md out-linux/ 2>/dev/null || true
+          ls -la out-linux | head -50
+
+      - name: Self-test (protocol, no hardware)
+        run: |
+          set +e
+          ./out-linux/opentuner --selftest selftest.log
+          code=$?
+          cat selftest.log
+          exit $code
+
+      - name: Screenshots (headless render)
+        run: |
+          ./out-linux/opentuner --screenshot shots
+          ls -la shots
+
+      - name: AppImage and tarball
+        run: |
+          v=${{ steps.ver.outputs.version }}
+          mkdir -p AppDir/usr/lib/opentuner AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp -a out-linux/. AppDir/usr/lib/opentuner/
+          cp linux/packaging/AppRun AppDir/AppRun
+          chmod +x AppDir/AppRun
+          cp linux/packaging/opentuner.desktop AppDir/opentuner.desktop
+          cp linux/packaging/opentuner.desktop AppDir/usr/share/applications/
+          cp linux/packaging/opentuner.png AppDir/opentuner.png
+          cp linux/packaging/opentuner.png AppDir/usr/share/icons/hicolor/256x256/apps/opentuner.png
+          desktop-file-validate AppDir/opentuner.desktop
+          chmod -R a+rX AppDir
+          curl -sL --fail --retry 5 -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "OpenTuner-M0CKE-$v-x86_64.AppImage"
+          tar -czf "OpenTuner-M0CKE-$v-linux-x64.tar.gz" -C out-linux --transform "s,^\.,opentuner-$v," .
+          ls -la *.AppImage *.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opentuner-linux
+          path: |
+            *.AppImage
+            *.tar.gz
+            selftest.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-screenshots
+          path: shots/*.png
+
+      - name: Publish screenshots to the ci-screenshots-linux branch
+        if: ${{ inputs.release_tag == '' }}
+        run: |
+          cd shots
+          git init -q -b ci-screenshots-linux
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add *.png
+          git commit -qm "Linux screenshots for ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots-linux
+
+      - name: Attach to release
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.release_tag }}" *.AppImage *.tar.gz --clobber --repo "$GITHUB_REPOSITORY"

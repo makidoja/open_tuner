@@ -1,0 +1,122 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Headless;
+using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using OpenTuner.Linux.Core;
+using OpenTuner.Linux.UI;
+using Serilog;
+
+namespace OpenTuner.Linux
+{
+    public static class Program
+    {
+        public static string Version
+        {
+            get
+            {
+                var a = Assembly.GetEntryAssembly() ?? typeof(Program).Assembly;
+                var v = a.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+                string s = v != null ? v.InformationalVersion : "0.0.0";
+                int plus = s.IndexOf('+');
+                return plus > 0 ? s.Substring(0, plus) : s;
+            }
+        }
+
+        public static string LogFolder =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "opentuner-m0cke", "logs");
+
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            // opentuner --selftest [log]     : protocol parser tests (no display needed)
+            // opentuner --screenshot <dir>   : render the windows headless to PNG files (CI)
+            if (args.Length > 0 && args[0] == "--selftest")
+                return SelfTest.Run(args.Length > 1 ? args[1] : "selftest.log");
+            if (args.Length > 1 && args[0] == "--screenshot")
+                return Screenshots(args[1]);
+
+            Directory.CreateDirectory(LogFolder);
+            Log.Logger = new LoggerConfiguration()
+                .MinimumLevel.Information()
+                .WriteTo.File(Path.Combine(LogFolder, "opentuner_.txt"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 10)
+                .WriteTo.Console()
+                .CreateLogger();
+            Log.Information("OpenTuner (M0CKE) {Version} for Linux starting on {Os}", Version, Environment.OSVersion);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception");
+
+            try
+            {
+                BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            }
+            catch (Exception ex)
+            {
+                Log.Fatal(ex, "OpenTuner stopped");
+                return 1;
+            }
+            finally
+            {
+                Log.CloseAndFlush();
+            }
+            return 0;
+        }
+
+        public static AppBuilder BuildAvaloniaApp()
+        {
+            return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
+        }
+
+        private static int Screenshots(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            AppBuilder.Configure<App>()
+                .UseSkia()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .WithInterFont()
+                .SetupWithoutStarting();
+
+            void Shot(Window w, string name)
+            {
+                w.Show();
+                for (int i = 0; i < 20; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); }
+                var frame = w.CaptureRenderedFrame();
+                if (frame != null) frame.Save(Path.Combine(dir, name + ".png"));
+                Console.WriteLine("screenshot " + name + (frame != null ? " OK" : " FAILED"));
+            }
+
+            var main = new MainWindow(demo: true) { Width = 1500, Height = 900 };
+            Shot(main, "main-idle");
+            main.DemoLocked(); Shot(main, "main-locked");
+            main.SelectTunerDataForScreenshot(0); Shot(main, "main-tunerdata");
+            main.Width = 1100; main.Height = 760; Shot(main, "main-narrow");
+            var settings = new SettingsWindow(new LinuxSettings());
+            Shot(settings, "settings");
+            return 0;
+        }
+    }
+
+    public sealed class App : Application
+    {
+        public override void Initialize()
+        {
+            RequestedThemeVariant = ThemeVariant.Dark;
+            var fluent = new FluentTheme();
+            fluent.Palettes[ThemeVariant.Dark] = LTheme.Palette();
+            Styles.Add(fluent);
+            LTheme.AddStyles(Styles);
+        }
+
+        public override void OnFrameworkInitializationCompleted()
+        {
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                desktop.MainWindow = new MainWindow();
+            base.OnFrameworkInitializationCompleted();
+        }
+    }
+}

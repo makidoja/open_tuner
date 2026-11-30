@@ -1,0 +1,449 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using OpenTuner.Linux.Core;
+using OpenTuner.Linux.Player;
+using Serilog;
+
+namespace OpenTuner.Linux.UI
+{
+    public sealed class MainWindow : Window
+    {
+        private readonly LinuxSettings _settings;
+        private readonly PicoTunerIp _pico = new PicoTunerIp();
+        private readonly ReceiverPanel[] _panels = new ReceiverPanel[2];
+        private readonly IVideoPlayer[] _players = new IVideoPlayer[2];
+        private readonly QuickTuneView _spectrum = new QuickTuneView();
+        private readonly Border _spectrumCard, _topBar, _statusBar;
+        private readonly Grid _receiversGrid;
+        private readonly Button _connect;
+        private readonly ComboBox _lnbA, _lnbB;
+        private readonly TextBlock _hw, _statusText;
+        private readonly CheckBox _spectrumCheck;
+        private readonly DispatcherTimer _timer;
+        private readonly bool _demo;
+        private int _fullScreenRx = -1;
+        private WindowState _stateBeforeFull;
+
+        public MainWindow() : this(false) { }
+
+        public MainWindow(bool demo)
+        {
+            _demo = demo;
+            _settings = demo ? new LinuxSettings() : LinuxSettings.Load();
+            Title = "OpenTuner (M0CKE) " + Program.Version + " - Linux";
+            Icon = LTheme.AppIcon();
+            Background = LTheme.B(LTheme.Bg);
+            Width = _settings.WindowWidth;
+            Height = _settings.WindowHeight;
+            MinWidth = 900;
+            MinHeight = 600;
+
+            // ---- top bar
+            var brand = new TextBlock { Text = "OpenTuner", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 18, 0) };
+            var settingsButton = TopButton("SETTINGS");
+            settingsButton.Click += async (s, e) =>
+            {
+                var w = new SettingsWindow(_settings);
+                if (await w.ShowDialog<bool>(this)) ApplySettingsChange();
+            };
+            var snapshotsButton = TopButton("SNAPSHOTS");
+            snapshotsButton.Click += (s, e) => OpenFolder(SnapshotFolder);
+            _spectrumCheck = new CheckBox { Content = "QO-100 spectrum", IsChecked = _settings.ShowSpectrum, Foreground = LTheme.B(LTheme.Text), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0) };
+            _spectrumCheck.IsCheckedChanged += (s, e) => ShowSpectrum(_spectrumCheck.IsChecked == true);
+            _hw = new TextBlock { FontSize = 12.5, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
+            _lnbA = LnbCombo("LNB A"); _lnbB = LnbCombo("LNB B");
+            _lnbA.SelectedIndex = LnbIndex(_settings.LnbVoltage[0]);
+            _lnbB.SelectedIndex = LnbIndex(_settings.LnbVoltage[1]);
+            _lnbA.SelectionChanged += (s, e) => SetLnb(0, _lnbA.SelectedIndex);
+            _lnbB.SelectionChanged += (s, e) => SetLnb(1, _lnbB.SelectedIndex);
+            var help = TopButton("HELP");
+            help.Click += (s, e) => OpenUrl("https://github.com/makidoja/open_tuner#linux");
+            _connect = LTheme.Button("CONNECT", true);
+            _connect.MinWidth = 150; _connect.Height = 34; _connect.FontSize = 13;
+            _connect.Click += (s, e) => ToggleConnection();
+
+            var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            left.Children.Add(brand);
+            left.Children.Add(settingsButton);
+            left.Children.Add(snapshotsButton);
+            left.Children.Add(_spectrumCheck);
+            left.Children.Add(_hw);
+            left.Children.Add(_lnbA);
+            left.Children.Add(_lnbB);
+            var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            right.Children.Add(help);
+            right.Children.Add(_connect);
+            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 40 };
+            top.Children.Add(left);
+            Grid.SetColumn(right, 1); top.Children.Add(right);
+            _topBar = LTheme.Card(top, new Thickness(12, 6));
+            _topBar.Margin = new Thickness(10, 10, 10, 0);
+
+            // ---- spectrum
+            _spectrum.Height = 150;
+            _spectrum.SignalPicked += (rx, khz, sr) => TuneFromSpectrum(rx, khz, sr);
+            var specTitle = new TextBlock { Text = "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
+            var specStack = new DockPanel();
+            DockPanel.SetDock(specTitle, Dock.Top);
+            specStack.Children.Add(specTitle);
+            specStack.Children.Add(_spectrum);
+            _spectrumCard = LTheme.Card(specStack, new Thickness(10, 6, 10, 8));
+            _spectrumCard.Margin = new Thickness(10, 10, 10, 0);
+
+            // ---- receivers
+            _receiversGrid = new Grid { Margin = new Thickness(10, 10, 10, 0) };
+            for (int rx = 0; rx < 2; rx++)
+            {
+                var p = new ReceiverPanel(rx);
+                _panels[rx] = p;
+                p.LoadTuning(_settings.FrequencyKHz[rx], _settings.SymbolRate[rx], _settings.OffsetKHz[rx], _settings.RfPort[rx]);
+                p.SetVolume(_settings.Volume[rx]);
+                p.SetMuted(_settings.RememberMute && _settings.Muted[rx], false);
+                p.TuneRequested += (r, khz, sr) => Tune(r, khz, sr);
+                p.VolumeChanged += (r, v) => { _settings.Volume[r] = v; _players[r]?.SetVolume(v); };
+                p.MuteChanged += (r, m) => { _settings.Muted[r] = m; _players[r]?.SetMute(m); };
+                p.SnapshotRequested += r => Snapshot(r);
+                p.FullScreenRequested += r => ToggleFullScreen(r);
+                p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
+                p.OffsetChanged += (r, lo) => _settings.OffsetKHz[r] = lo;
+            }
+
+            // ---- status bar
+            _statusText = new TextBlock { FontSize = 12, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center };
+            _statusBar = LTheme.Card(_statusText, new Thickness(12, 6));
+            _statusBar.Margin = new Thickness(10, 10, 10, 10);
+
+            var root = new DockPanel();
+            DockPanel.SetDock(_topBar, Dock.Top);
+            DockPanel.SetDock(_spectrumCard, Dock.Top);
+            DockPanel.SetDock(_statusBar, Dock.Bottom);
+            root.Children.Add(_topBar);
+            root.Children.Add(_spectrumCard);
+            root.Children.Add(_statusBar);
+            root.Children.Add(_receiversGrid);
+            Content = root;
+
+            LayoutReceivers();
+            ShowSpectrum(_settings.ShowSpectrum);
+            CreatePlayers();
+
+            // ---- receiver events (background threads -> UI thread)
+            _pico.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => OnStatus(rx, st));
+            _pico.LockChanged += (rx, locked) => Dispatcher.UIThread.Post(() => OnLock(rx, locked));
+            _pico.HostLearned += ip => Dispatcher.UIThread.Post(() => { _settings.Host = ip; UpdateHardwareLabel(); });
+
+            _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _timer.Tick += (s, e) => RefreshConnectionState();
+
+            if (!_demo)
+            {
+                _pico.StartDiscovery();
+                _timer.Start();
+                if (_settings.AutoConnect) Dispatcher.UIThread.Post(ToggleConnection, DispatcherPriority.Background);
+            }
+            UpdateHardwareLabel();
+            RefreshConnectionState();
+            for (int rx = 0; rx < 2; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
+            _statusText.Text = "OpenTuner (M0CKE) for Linux  •  Receiver: PicoTuner / WinterHill (IP)  •  Player: " + _settings.Player +
+                "  •  Log: " + Program.LogFolder;
+        }
+
+        // ------------------------------------------------------------------ layout
+
+        private Button TopButton(string text)
+        {
+            var b = LTheme.Button(text);
+            b.Height = 32; b.MinWidth = 90; b.FontSize = 12;
+            b.VerticalAlignment = VerticalAlignment.Center;
+            return b;
+        }
+
+        private static ComboBox LnbCombo(string name)
+        {
+            var c = LTheme.Combo();
+            c.Width = 150; c.Height = 32; c.FontSize = 12;
+            c.Items.Add(name + ": OFF");
+            c.Items.Add(name + ": 13 V (V)");
+            c.Items.Add(name + ": 18 V (H)");
+            return c;
+        }
+
+        private static int LnbIndex(int volts) { return volts == 13 ? 1 : volts == 18 ? 2 : 0; }
+
+        private void LayoutReceivers()
+        {
+            _receiversGrid.Children.Clear();
+            _receiversGrid.ColumnDefinitions.Clear();
+            int n = _settings.Receivers;
+            for (int i = 0; i < n; i++)
+            {
+                _receiversGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+                var p = _panels[i];
+                p.Margin = new Thickness(i == 0 ? 0 : 5, 0, i == n - 1 ? 0 : 5, 0);
+                Grid.SetColumn(p, i);
+                _receiversGrid.Children.Add(p);
+            }
+            _spectrum.Receivers = n;
+            _lnbB.IsVisible = true;
+        }
+
+        private void ShowSpectrum(bool on)
+        {
+            _settings.ShowSpectrum = on;
+            _spectrumCard.IsVisible = on && _fullScreenRx < 0;
+            if (_demo) { _spectrum.ShowDemo(); return; }
+            if (on) _spectrum.Start(); else _spectrum.Stop();
+        }
+
+        private void CreatePlayers()
+        {
+            for (int rx = 0; rx < 2; rx++)
+            {
+                _players[rx]?.Dispose();
+                _players[rx] = _demo ? new NullPlayer("") : Players.Create(_settings.Player, rx);
+                _players[rx].SetVolume(_settings.Volume[rx]);
+                _players[rx].SetMute(_panels[rx].Muted);
+                _panels[rx].SetPlayerView(_players[rx].View);
+            }
+        }
+
+        private void UpdateHardwareLabel()
+        {
+            _hw.Text = "HW: PicoTuner " + (string.IsNullOrWhiteSpace(_pico.Host) ? _settings.Host : _pico.Host);
+        }
+
+        // ------------------------------------------------------------------ connection
+
+        private void ToggleConnection()
+        {
+            if (_pico.Running)
+            {
+                for (int rx = 0; rx < 2; rx++) _players[rx]?.Stop();
+                _pico.Stop();
+                _settings.Save();
+            }
+            else
+            {
+                try
+                {
+                    _pico.Start(_settings);
+                    Log.Information("Connected to PicoTuner/WinterHill at {Host}, base port {Port}", _pico.Host, _settings.BasePort);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Connect failed");
+                    _pico.Stop();
+                    _statusText.Text = "Could not connect: " + ex.Message;
+                }
+            }
+            RefreshConnectionState();
+        }
+
+        /// <summary>CONNECT: grey while no receiver has been heard, blue when one is, green when status is flowing.</summary>
+        private void RefreshConnectionState()
+        {
+            if (_pico.Running)
+            {
+                bool live = _pico.Live || _demo;
+                _connect.Content = live ? "CONNECTED" : "CONNECTING";
+                LTheme.Paint(_connect, live ? LTheme.GreenFill : Color.FromRgb(90, 70, 20), live ? LTheme.GreenBorder : LTheme.Amber);
+                for (int rx = 0; rx < _settings.Receivers && !_demo; rx++)
+                    if (!live) _panels[rx].ShowStatus(_pico.GetStatus(rx), false);
+            }
+            else
+            {
+                bool seen = _pico.Seen;
+                _connect.Content = "CONNECT";
+                LTheme.Paint(_connect, seen ? LTheme.Accent : LTheme.Grey, seen ? LTheme.Accent : LTheme.GreyBorder);
+                ToolTip.SetTip(_connect, seen ? "PicoTuner found on the network" : "No PicoTuner broadcast heard yet; you can still connect to the address in SETTINGS");
+            }
+            _connect.Foreground = LTheme.B(LTheme.Text);
+        }
+
+        private void OnStatus(int rx, ReceiverStatus st)
+        {
+            if (rx < 0 || rx >= _settings.Receivers) return;
+            _panels[rx].ShowStatus(st, true);
+            _spectrum.SetReceiver(rx, st.FrequencyKHz / 1000.0, st.Locked, st.Service);
+        }
+
+        private void OnLock(int rx, bool locked)
+        {
+            if (rx < 0 || rx >= _settings.Receivers || _players[rx] == null) return;
+            if (locked)
+            {
+                _players[rx].SetVolume(_settings.Volume[rx]);
+                _players[rx].SetMute(_panels[rx].Muted);
+                _players[rx].Play(_pico.Pipes[rx]);
+            }
+            else _players[rx].Stop();
+        }
+
+        private void Tune(int rx, long downlinkKHz, int sr)
+        {
+            _settings.FrequencyKHz[rx] = downlinkKHz;
+            _settings.SymbolRate[rx] = sr;
+            _panels[rx].LoadTuning(downlinkKHz, sr, _settings.OffsetKHz[rx], _settings.RfPort[rx]);
+            if (_pico.Running) _pico.Tune(rx, downlinkKHz, sr);
+            _spectrum.SetReceiver(rx, downlinkKHz / 1000.0, false, "");
+        }
+
+        private void TuneFromSpectrum(int rx, long khz, int sr)
+        {
+            // Snap to the nearest standard symbol rate, as the Windows Quick Tune does.
+            int best = sr;
+            int bestDelta = int.MaxValue;
+            foreach (int s in ReceiverPanel.SymbolRates)
+            {
+                int d = Math.Abs(s - sr);
+                if (d < bestDelta) { best = s; bestDelta = d; }
+            }
+            Log.Information("Quick Tune RX{Rx}: {Freq} kHz, {Sr} kS (detected {Detected})", rx + 1, khz, best, sr);
+            Tune(rx, khz, best);
+        }
+
+        private void SetLnb(int input, int index)
+        {
+            int volts = index == 1 ? 13 : index == 2 ? 18 : 0;
+            _settings.LnbVoltage[input] = volts;
+            if (_pico.Running) _pico.SetLnbVoltage(input, volts);
+        }
+
+        private void ApplySettingsChange()
+        {
+            _settings.Save();
+            bool wasRunning = _pico.Running;
+            if (wasRunning) ToggleConnection();
+            LayoutReceivers();
+            CreatePlayers();
+            UpdateHardwareLabel();
+            _statusText.Text = "Settings saved  •  Player: " + _settings.Player + "  •  Log: " + Program.LogFolder;
+            if (wasRunning) ToggleConnection();
+        }
+
+        // ------------------------------------------------------------------ snapshot / full screen
+
+        private string SnapshotFolder =>
+            !string.IsNullOrWhiteSpace(_settings.MediaPath) ? _settings.MediaPath :
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "OpenTuner");
+
+        private void Snapshot(int rx)
+        {
+            string name = "RX" + (char)('A' + rx) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+            string path = _players[rx]?.Snapshot(SnapshotFolder, name);
+            _statusText.Text = path != null ? "Snapshot saved: " + path : "Snapshot: nothing playing on RX " + (char)('A' + rx);
+        }
+
+        private void ToggleFullScreen(int rx)
+        {
+            if (_fullScreenRx >= 0) { ExitFullScreen(); return; }
+            _fullScreenRx = rx;
+            _stateBeforeFull = WindowState;
+            _topBar.IsVisible = false;
+            _spectrumCard.IsVisible = false;
+            _statusBar.IsVisible = false;
+            for (int i = 0; i < _settings.Receivers; i++) _panels[i].IsVisible = i == rx;
+            _panels[rx].SetVideoOnly(true);
+            _receiversGrid.Margin = new Thickness(0);
+            _receiversGrid.ColumnDefinitions.Clear();
+            Grid.SetColumn(_panels[rx], 0);
+            _panels[rx].Margin = new Thickness(0);
+            WindowState = WindowState.FullScreen;
+        }
+
+        private void ExitFullScreen()
+        {
+            if (_fullScreenRx < 0) return;
+            _panels[_fullScreenRx].SetVideoOnly(false);
+            _fullScreenRx = -1;
+            foreach (var p in _panels) p.IsVisible = true;
+            _topBar.IsVisible = true;
+            _statusBar.IsVisible = true;
+            _spectrumCard.IsVisible = _settings.ShowSpectrum;
+            _receiversGrid.Margin = new Thickness(10, 10, 10, 0);
+            LayoutReceivers();
+            WindowState = _stateBeforeFull == WindowState.FullScreen ? WindowState.Normal : _stateBeforeFull;
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape && _fullScreenRx >= 0) { ExitFullScreen(); e.Handled = true; return; }
+            base.OnKeyDown(e);
+        }
+
+        // ------------------------------------------------------------------ helpers
+
+        private static void OpenUrl(string url)
+        {
+            try { Process.Start(new ProcessStartInfo("xdg-open", url) { UseShellExecute = false }); }
+            catch (Exception ex) { Log.Warning(ex, "Could not open " + url); }
+        }
+
+        private static void OpenFolder(string folder)
+        {
+            try { Directory.CreateDirectory(folder); OpenUrl(folder); }
+            catch (Exception ex) { Log.Warning(ex, "Could not open " + folder); }
+        }
+
+        protected override void OnClosing(WindowClosingEventArgs e)
+        {
+            base.OnClosing(e);
+            if (_demo) return;
+            if (WindowState == WindowState.Normal)
+            {
+                _settings.WindowWidth = (int)Width;
+                _settings.WindowHeight = (int)Height;
+            }
+            if (!_settings.RememberMute) for (int i = 0; i < 4; i++) _settings.Muted[i] = false;
+            _settings.Save();
+            _timer.Stop();
+            _spectrum.Stop();
+            foreach (var p in _players) p?.Dispose();
+            _pico.Dispose();
+        }
+
+        // ------------------------------------------------------------------ screenshots
+
+        /// <summary>Demo content for the CI screenshots (no hardware, no network).</summary>
+        public void DemoLocked()
+        {
+            var a = new ReceiverStatus
+            {
+                ScanState = 2, FrequencyKHz = 10494750, SymbolRate = 333, Mer = "14.4", Margin = "9.6",
+                Service = "GB3VL.LINCOLN", Provider = "BATC", Modcod = "QPSK 2/3", VideoType = "H.265", AudioType = "AAC",
+                Frame = "Short", Pilots = "On", NullPercent = "12", RfPort = 0, TsAddress = "192.168.1.20", TsPort = "9941"
+            };
+            var b = new ReceiverStatus { ScanState = 0, FrequencyKHz = 10499250, SymbolRate = 333 };
+            OnStatus(0, a);
+            OnStatus(1, b);
+            _panels[0].LoadTuning(a.FrequencyKHz, a.SymbolRate, 9750000, 0);
+            _panels[1].LoadTuning(b.FrequencyKHz, b.SymbolRate, 9750000, 0);
+            _connect.Content = "CONNECTED";
+            LTheme.Paint(_connect, LTheme.GreenFill, LTheme.GreenBorder);
+            _hw.Text = "HW: PicoTuner 192.168.1.91";
+        }
+
+        public void SelectTunerDataForScreenshot(int rx)
+        {
+            var tabs = FindTabs(_panels[rx]);
+            if (tabs != null) tabs.SelectedIndex = 1;
+        }
+
+        private static TabControl FindTabs(Control c)
+        {
+            if (c is TabControl t) return t;
+            if (c is Decorator d && d.Child is Control dc) return FindTabs(dc);
+            if (c is Panel p) foreach (var ch in p.Children) { var r = FindTabs(ch); if (r != null) return r; }
+            if (c is ContentControl cc && cc.Content is Control ccc) return FindTabs(ccc);
+            return null;
+        }
+    }
+}

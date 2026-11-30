@@ -1,0 +1,118 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace OpenTuner.Linux.Core
+{
+    /// <summary>
+    /// Settings for the Linux version, saved as JSON in
+    /// ~/.config/opentuner-m0cke/settings.json.
+    /// </summary>
+    public sealed class LinuxSettings
+    {
+        // ---- PicoTuner / WinterHill over IP
+        public string Host { get; set; } = "192.168.1.91";
+        public int BasePort { get; set; } = 9900;
+        public int Receivers { get; set; } = 2;
+        /// <summary>Learn the PicoTuner address from its UDP 9997 broadcasts and status packets.</summary>
+        public bool AutoDiscover { get; set; } = true;
+        /// <summary>This PC's address for the TS; empty = pick the one on the receiver's subnet.</summary>
+        public string LocalIp { get; set; } = "";
+
+        // ---- per receiver (index 0 = RX A)
+        public long[] FrequencyKHz { get; set; } = { 10491500, 10491500, 10491500, 10491500 };
+        public int[] SymbolRate { get; set; } = { 1500, 1500, 1500, 1500 };
+        public long[] OffsetKHz { get; set; } = { 9750000, 9750000, 9750000, 9750000 };
+        public int[] RfPort { get; set; } = { 0, 0, 0, 0 };          // 0 = A (top), 1 = B
+        public int[] Volume { get; set; } = { 70, 70, 70, 70 };
+        public bool[] Muted { get; set; } = { false, false, false, false };
+
+        // ---- LNB supply per input (0 = off, 13 = vertical, 18 = horizontal)
+        public int[] LnbVoltage { get; set; } = { 0, 0 };
+
+        // ---- app
+        /// <summary>"VLC" or "MPV".</summary>
+        public string Player { get; set; } = "VLC";
+        /// <summary>Restore each receiver's mute state when OpenTuner starts.</summary>
+        public bool RememberMute { get; set; } = true;
+        public bool ShowSpectrum { get; set; } = true;
+        public bool AutoConnect { get; set; } = false;
+        public string MediaPath { get; set; } = "";
+        public int WindowWidth { get; set; } = 1500;
+        public int WindowHeight { get; set; } = 900;
+
+        [JsonIgnore]
+        public static string Folder =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "opentuner-m0cke");
+
+        [JsonIgnore]
+        public static string FilePath => Path.Combine(Folder, "settings.json");
+
+        private static readonly JsonSerializerOptions Json = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
+        };
+
+        public static LinuxSettings Load()
+        {
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    var s = JsonSerializer.Deserialize<LinuxSettings>(File.ReadAllText(FilePath), Json);
+                    if (s != null) { s.Normalise(); return s; }
+                }
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "Settings could not be read; using defaults");
+            }
+            var d = new LinuxSettings();
+            d.Normalise();
+            return d;
+        }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                string tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+                File.Move(tmp, FilePath, true);   // atomic replace: no half-written file on a crash
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "Settings could not be saved");
+            }
+        }
+
+        /// <summary>Keep arrays the right length after loading an older or edited file.</summary>
+        private void Normalise()
+        {
+            FrequencyKHz = Fit(FrequencyKHz, 4, 10491500L);
+            SymbolRate = Fit(SymbolRate, 4, 1500);
+            OffsetKHz = Fit(OffsetKHz, 4, 9750000L);
+            RfPort = Fit(RfPort, 4, 0);
+            Volume = Fit(Volume, 4, 70);
+            Muted = Fit(Muted, 4, false);
+            LnbVoltage = Fit(LnbVoltage, 2, 0);
+            if (Receivers != 1 && Receivers != 2) Receivers = 2;
+            if (BasePort < 1024 || BasePort > 65000) BasePort = 9900;
+            if (Player != "VLC" && Player != "MPV") Player = "VLC";
+            if (Host == null) Host = "";
+            if (LocalIp == null) LocalIp = "";
+            if (MediaPath == null) MediaPath = "";
+        }
+
+        private static T[] Fit<T>(T[] a, int n, T fill)
+        {
+            var r = new T[n];
+            for (int i = 0; i < n; i++) r[i] = a != null && i < a.Length ? a[i] : fill;
+            return r;
+        }
+    }
+}
