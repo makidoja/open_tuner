@@ -20,7 +20,12 @@ namespace opentuner.MediaSources.WinterHill
         private void WSSetTS(int device)
         {
             string wh_command = ("U" + (device + 1).ToString() + "," + _LocalIp.ToString());
-            Log.Debug(wh_command);
+            if (controlWS == null || !controlWS.IsAlive)
+            {
+                Log.Warning("WinterHill: cannot send '{Cmd}', the control connection is not open", wh_command);
+                return;
+            }
+            Log.Information("WinterHill: control command '{Cmd}' (send RX{Rx} TS to {Ip})", wh_command, device + 1, _LocalIp);
             controlWS.Send(wh_command);
         }
 
@@ -112,7 +117,41 @@ namespace opentuner.MediaSources.WinterHill
         private void Monitorws_OnMessage(object sender, MessageEventArgs e)
         {
             monitorMessage mm = JsonConvert.DeserializeObject<monitorMessage>(e.Data);
+            FeedSignalTabFromWebSocket(mm);
             UpdateInfo(mm);
+        }
+
+        private bool wsSignalFeedLogged;
+
+        // BATC Winter Hill over WebSocket: give the Signal tab the lock state,
+        // MER, margin and stream details (the UDP mode already does this).
+        // The WebSocket status has no AGC, lock-detector or constellation
+        // data, so the tab shows its IP-mode panel.
+        private void FeedSignalTabFromWebSocket(monitorMessage mm)
+        {
+            if (mm == null || mm.rx == null) return;
+            try
+            {
+                for (int c = 0; c < mm.rx.Length - 1 && c < 4; c++)
+                {
+                    ReceiverMessage rx = mm.rx[c + 1];
+                    if (rx == null || rx.rx == 99) continue;
+                    ModernTunerDiagnostics.UpdateIpStatus(c, rx.scanstate,
+                        string.IsNullOrEmpty(rx.mer) ? null : rx.mer,
+                        string.IsNullOrEmpty(rx.dbmargin) ? null : rx.dbmargin,
+                        string.IsNullOrEmpty(rx.modcod) ? null : rx.modcod,
+                        null, null, rx.video_type, rx.audio_type, null);
+                }
+                if (!wsSignalFeedLogged)
+                {
+                    wsSignalFeedLogged = true;
+                    Log.Information("WinterHill (WebSocket): Signal tab fed from monitor status, {Count} receivers", mm.rx.Length - 1);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "WinterHill (WebSocket): Signal tab feed failed");
+            }
         }
 
         public void DisconnectWebsockets()

@@ -45,7 +45,9 @@ namespace opentuner.MediaSources.WinterHill
                 return;
             }
 
-            Log.Information("WinterHill: sending RX" + (device + 1) + " TS to " + _LocalIp);
+            Log.Information("WinterHill: sending RX" + (device + 1) + " TS to " + _LocalIp +
+                " (mode " + (hw_device == 1 ? "WebSocket" : hw_device == 3 ? "Winter Hill UDP" : "PicoTuner UDP") +
+                ", this PC's addresses: " + string.Join(", ", _detectedIps) + ")");
 
             if (hw_device == 1)
                 WSSetTS(device);
