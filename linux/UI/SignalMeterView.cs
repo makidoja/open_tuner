@@ -91,7 +91,7 @@ namespace OpenTuner.Linux.UI
             _timingLed = st.TimingLock;
             _fullLed = st.FullLock;
             bool locked = st.Locked;
-            double mer;
+            double mer = 0;
             bool hasMer = locked && double.TryParse(st.Mer, NumberStyles.Float, CultureInfo.InvariantCulture, out mer);
             if (!hasMer) mer = 0;
 
