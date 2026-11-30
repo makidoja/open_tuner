@@ -65,6 +65,10 @@ namespace OpenTuner.Linux.UI
             Height = _settings.WindowHeight;
             MinWidth = 900;
             MinHeight = 600;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            // The saved / default size can be larger than a small screen, which
+            // put the title bar off the top edge: fit to the screen on open.
+            Opened += (s, e) => FitToScreen();
 
             // ---- top bar
             var brand = new TextBlock { Text = "OpenTuner", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 18, 0) };
@@ -182,6 +186,31 @@ namespace OpenTuner.Linux.UI
         }
 
         // ------------------------------------------------------------------ layout
+
+        private void FitToScreen()
+        {
+            try
+            {
+                var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+                if (screen == null) return;
+                double scale = screen.Scaling <= 0 ? 1 : screen.Scaling;
+                var area = screen.WorkingArea;                       // physical pixels
+                double maxW = area.Width / scale, maxH = area.Height / scale;
+                if (Width <= maxW && Height <= maxH) return;
+                MinWidth = Math.Min(MinWidth, maxW);
+                MinHeight = Math.Min(MinHeight, maxH);
+                if (Width > maxW * 0.98 || Height > maxH * 0.98)
+                {
+                    Width = Math.Min(Width, maxW);
+                    Height = Math.Min(Height, maxH);
+                    WindowState = WindowState.Maximized;
+                }
+                Position = new PixelPoint(area.X + (int)Math.Max(0, (area.Width - Width * scale) / 2),
+                                          area.Y + (int)Math.Max(0, (area.Height - Height * scale) / 2));
+                Log.Information("Window fitted to screen {W}x{H} (scale {Scale})", (int)maxW, (int)maxH, scale);
+            }
+            catch (Exception ex) { Log.Warning(ex, "Could not fit window to screen"); }
+        }
 
         private Button TopButton(string text)
         {
