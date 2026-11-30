@@ -145,6 +145,7 @@ namespace opentuner
                 using (Font f = new Font("Segoe UI Semibold", 9f))
                 using (Brush b = new SolidBrush(Muted))
                     g.DrawString("BATC wideband spectrum — connecting…", f, b, plot.Left + 10, plot.Top + 10);
+                DrawBandPlan(g, plot);
                 DrawReceiverSplit(g, plot);
                 DrawAxis(g, plot);
                 return;
@@ -152,6 +153,7 @@ namespace opentuner
 
             DrawGrid(g, plot);
             DrawSpectrum(g, plot, localFft);
+            DrawBandPlan(g, plot);
             DrawSignals(g, plot, localSignals);
             DrawReceiverSplit(g, plot);
             DrawTunedMarkers(g, plot);
@@ -185,6 +187,45 @@ namespace opentuner
                 detector.set_num_rx_scan(receiverCount);
             }
             Invalidate();
+        }
+
+        // QO-100 WB band plan V3 (BATC / AMSAT-DL, Feb 2021) sections, downlink MHz.
+        private const int BandStripHeight = 13;
+        private static readonly double[] BandEdges = { 10490.5, 10492.5, 10497.0, 10499.5 };
+        private static readonly string[] BandNames = { "BEACON", "WIDE & NARROW DATV  (1 MS – 500 kS)", "NARROW DATV  (333 kS and below)" };
+        private static readonly string[] BandShortNames = { "BCN", "WIDE & NARROW", "NARROW" };
+        private static readonly Color[] BandColours = { Color.FromArgb(150, 150, 160), Color.FromArgb(28, 139, 253), Color.FromArgb(40, 222, 126) };
+
+        // Section edges through the plot and a labelled strip along its bottom.
+        private void DrawBandPlan(Graphics g, Rectangle plot)
+        {
+            int top = plot.Bottom - BandStripHeight;
+            using (Pen edge = new Pen(Color.FromArgb(110, 142, 165, 190), 1f) { DashStyle = DashStyle.Dash })
+            using (Font f = new Font("Segoe UI Semibold", 7f))
+            using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+            using (Brush text = new SolidBrush(Color.FromArgb(235, 242, 247, 252)))
+            {
+                for (int i = 0; i < BandNames.Length; i++)
+                {
+                    float x0 = Math.Max(plot.Left, MhzToX(plot, BandEdges[i]));
+                    float x1 = Math.Min(plot.Right, MhzToX(plot, BandEdges[i + 1]));
+                    if (x1 - x0 < 4) continue;
+                    Color c = BandColours[i];
+                    using (Brush fill = new SolidBrush(Color.FromArgb(55, c)))
+                        g.FillRectangle(fill, x0 + 1, top, x1 - x0 - 2, BandStripHeight);
+                    using (Pen line = new Pen(Color.FromArgb(200, c), 2f))
+                        g.DrawLine(line, x0 + 1, top, x1 - 1, top);
+                    if (i > 0)
+                        g.DrawLine(edge, x0, plot.Top, x0, plot.Bottom);
+                    string name = g.MeasureString(BandNames[i], f).Width <= x1 - x0 - 4 ? BandNames[i] : BandShortNames[i];
+                    g.DrawString(name, f, text, new RectangleF(x0 + 2, top, x1 - x0 - 4, BandStripHeight), sf);
+                }
+            }
+        }
+
+        private static float MhzToX(Rectangle plot, double mhz)
+        {
+            return plot.Left + (float)((mhz - StartMHz) / SpanMHz * plot.Width);
         }
 
         private void DrawReceiverSplit(Graphics g, Rectangle plot)
@@ -297,7 +338,7 @@ namespace opentuner
                     {
                         if (bottomLeft < bottomRight[row] + 3 || bottomLeft + bottomSize.Width > plot.Right) continue;
                         g.DrawString(bottom, labelFont, labelBrush, bottomLeft,
-                            plot.Bottom - 3 - (row + 1) * bottomSize.Height + row);
+                            plot.Bottom - BandStripHeight - 3 - (row + 1) * bottomSize.Height + row);
                         bottomRight[row] = bottomLeft + bottomSize.Width;
                         break;
                     }

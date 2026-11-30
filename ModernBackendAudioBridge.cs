@@ -13,12 +13,12 @@ namespace opentuner
         public void BackendSetVolume(int tuner, int volume)
         {
             volume = Math.Max(0, Math.Min(100, volume));
+            RememberAudio(tuner, volume);
 
-            WinterHillSource winterHill = videoSource as WinterHillSource;
-            if (winterHill != null)
+            if (videoSource != null)
             {
-                winterHill.ModernSetVolume(tuner, volume);
-                return;
+                try { videoSource.ModernApplyVolume(tuner, volume); } catch { }
+                if (videoSource is WinterHillSource) return;
             }
 
             if (_mediaPlayers == null || tuner < 0 || tuner >= _mediaPlayers.Count || _mediaPlayers[tuner] == null)
@@ -26,6 +26,49 @@ namespace opentuner
 
             try { _mediaPlayers[tuner].SetVolume(volume); }
             catch { }
+        }
+
+        // ---- sticky mute / volume (modern window) ----
+
+        public bool BackendRememberAudio
+        {
+            get { return _settings != null && _settings.remember_audio; }
+        }
+
+        public bool BackendMuteAtStartup
+        {
+            get { return _settings != null && _settings.mute_at_startup; }
+        }
+
+        public bool BackendRememberedMuted(int tuner)
+        {
+            return _settings != null && _settings.audio_muted != null && tuner >= 0 &&
+                tuner < _settings.audio_muted.Length && _settings.audio_muted[tuner];
+        }
+
+        public int BackendRememberedVolume(int tuner)
+        {
+            if (_settings == null || _settings.audio_volume == null || tuner < 0 || tuner >= _settings.audio_volume.Length)
+                return 60;
+            int v = _settings.audio_volume[tuner];
+            return v > 0 && v <= 100 ? v : 60;
+        }
+
+        private void RememberAudio(int tuner, int volume)
+        {
+            if (_settings == null || tuner < 0 || tuner > 3) return;
+            if (_settings.audio_muted == null || _settings.audio_muted.Length < 4) _settings.audio_muted = new bool[] { false, false, false, false };
+            if (_settings.audio_volume == null || _settings.audio_volume.Length < 4) _settings.audio_volume = new int[] { 60, 60, 60, 60 };
+
+            bool mute = volume <= 0;
+            bool changed = _settings.audio_muted[tuner] != mute;
+            _settings.audio_muted[tuner] = mute;
+            if (!mute) _settings.audio_volume[tuner] = volume;
+
+            // Save straight away on mute / unmute so it survives a crash;
+            // volume moves are saved when the app closes.
+            if (changed && _settings.remember_audio)
+                try { _settingsManager.SaveSettings(_settings); } catch { }
         }
 
         public int BackendGetVolume(int tuner)

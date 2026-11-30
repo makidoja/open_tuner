@@ -68,6 +68,10 @@ namespace opentuner.MediaSources
         // Optional: sources whose receiver sends the TS to a chosen IP address
         // (Winter Hill / PicoTuner over IP). The modern UI offers these on the
         // SOURCE SETTINGS menu.
+        // Modern window volume (0 = muted): updates the source's own remembered
+        // mute / volume as well as the player.
+        public virtual void ModernApplyVolume(int device, int volume) { }
+
         public virtual bool SupportsTsRedirect => false;
         public virtual string LocalTsAddress => "";
         public virtual IList<string> LocalTsAddressChoices => new List<string>();

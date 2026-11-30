@@ -12,6 +12,8 @@ namespace opentuner
 {
     public partial class settingsForm : Form
     {
+        private CheckBox checkBoxRememberAudio;
+
         MainSettings _settings;
 
         public settingsForm(ref MainSettings settings)
@@ -46,6 +48,19 @@ namespace opentuner
             txtVideoPath.Text = _settings.media_video_path;
 
             checkBoxMuted.Checked = _settings.mute_at_startup;
+
+            // Sticky mute / volume (modern window). Shares the audio group box.
+            checkBoxMuted.Location = new System.Drawing.Point(checkBoxMuted.Left, 22);
+            checkBoxRememberAudio = new CheckBox
+            {
+                Text = "Remember mute and volume per receiver",
+                AutoSize = true,
+                Location = new System.Drawing.Point(checkBoxMuted.Left, 48),
+                Checked = _settings.remember_audio
+            };
+            checkBoxMuted.Parent.Controls.Add(checkBoxRememberAudio);
+            checkBoxMuted.Enabled = !checkBoxRememberAudio.Checked;
+            checkBoxRememberAudio.CheckedChanged += delegate { checkBoxMuted.Enabled = !checkBoxRememberAudio.Checked; };
 
             Shown += delegate
             {
@@ -140,6 +155,7 @@ namespace opentuner
             _settings.media_video_path = txtVideoPath.Text;
             _settings.default_source = comboDefaultSource.SelectedIndex;
             _settings.mute_at_startup = checkBoxMuted.Checked;
+            if (checkBoxRememberAudio != null) _settings.remember_audio = checkBoxRememberAudio.Checked;
 
             this.DialogResult = DialogResult.OK;
             Close();

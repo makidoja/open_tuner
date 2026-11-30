@@ -26,6 +26,11 @@ namespace opentuner
 
         public int default_source = 0;
         public bool mute_at_startup = true;
+        // Modern window: start each receiver with the mute / volume it had when the
+        // app was closed (takes precedence over mute_at_startup).
+        public bool remember_audio = true;
+        public bool[] audio_muted = { false, false, false, false };
+        public int[] audio_volume = { 60, 60, 60, 60 };
 
         public bool auto_connect = false;
 

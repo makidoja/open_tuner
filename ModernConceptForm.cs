@@ -806,9 +806,21 @@ namespace opentuner
             ApplyReceiverCount();
             if (!audioInitialised)
             {
-                for (int i = 0; i < visibleTuners; i++) { backend.BackendEnsureAudible(i); int v = backend.BackendGetVolume(i); if (v <= 0) v = 60; volumeBars[i].Value = Math.Max(0, Math.Min(100, v)); savedVolume[i] = volumeBars[i].Value; }
+                for (int i = 0; i < visibleTuners; i++) RestoreStartupAudio(i);
                 audioInitialised = true;
             }
+        }
+
+        // Start a receiver muted or at its remembered volume: "Remember mute and
+        // volume" restores how it was left; otherwise "Mute at Startup" decides.
+        private void RestoreStartupAudio(int i)
+        {
+            int v = backend.BackendRememberedVolume(i);
+            bool mute = backend.BackendRememberAudio ? backend.BackendRememberedMuted(i) : backend.BackendMuteAtStartup;
+            backend.BackendSetVolume(i, mute ? 0 : v);
+            volumeBars[i].Value = mute ? 0 : Math.Max(0, Math.Min(100, v));
+            savedVolume[i] = v;
+            muteButtons[i].Text = mute ? "UNMUTE" : "MUTE";
         }
 
         private bool SelectedSourceIsLongmynd()
