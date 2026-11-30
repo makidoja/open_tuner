@@ -94,6 +94,8 @@ namespace OpenTuner.Linux
             Shot(main, "main-idle");
             main.DemoLocked(); Shot(main, "main-locked");
             main.SelectTunerDataForScreenshot(0); Shot(main, "main-tunerdata");
+            main.ScreenshotFullScreen(1, true); Shot(main, "fullscreen-rxb");
+            main.ScreenshotFullScreen(1, false); Shot(main, "main-after-fullscreen");
             main.Width = 1100; main.Height = 760; Shot(main, "main-narrow");
             var settings = new SettingsWindow(new LinuxSettings());
             Shot(settings, "settings");

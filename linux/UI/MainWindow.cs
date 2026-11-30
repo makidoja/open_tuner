@@ -236,6 +236,7 @@ namespace OpenTuner.Linux.UI
         {
             _receiversGrid.Children.Clear();
             _receiversGrid.ColumnDefinitions.Clear();
+            foreach (var panel in _panels) { Grid.SetColumn(panel, 0); Grid.SetColumnSpan(panel, 1); }
             int n = _settings.Receivers;
             for (int i = 0; i < n; i++)
             {
@@ -243,6 +244,7 @@ namespace OpenTuner.Linux.UI
                 var p = _panels[i];
                 p.Margin = new Thickness(i == 0 ? 0 : 5, 0, i == n - 1 ? 0 : 5, 0);
                 Grid.SetColumn(p, i);
+                Grid.SetColumnSpan(p, 1);
                 _receiversGrid.Children.Add(p);
             }
             _spectrum.Receivers = n;
@@ -407,8 +409,10 @@ namespace OpenTuner.Linux.UI
             for (int i = 0; i < _settings.Receivers; i++) _panels[i].IsVisible = i == rx;
             _panels[rx].SetVideoOnly(true);
             _receiversGrid.Margin = new Thickness(0);
-            _receiversGrid.ColumnDefinitions.Clear();
+            // Keep the column definitions (the hidden panel still refers to its
+            // column); the full-screen panel spans all of them.
             Grid.SetColumn(_panels[rx], 0);
+            Grid.SetColumnSpan(_panels[rx], Math.Max(1, _receiversGrid.ColumnDefinitions.Count));
             _panels[rx].Margin = new Thickness(0);
             WindowState = WindowState.FullScreen;
         }
@@ -483,6 +487,11 @@ namespace OpenTuner.Linux.UI
             _connect.Content = "CONNECTED";
             LTheme.Paint(_connect, LTheme.GreenFill, LTheme.GreenBorder);
             _hw.Text = "HW: PicoTuner 192.168.1.91";
+        }
+
+        public void ScreenshotFullScreen(int rx, bool on)
+        {
+            if (on) ToggleFullScreen(rx); else ExitFullScreen();
         }
 
         public void SelectTunerDataForScreenshot(int rx)
