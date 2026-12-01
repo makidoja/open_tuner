@@ -181,6 +181,13 @@ namespace OpenTuner.Linux.UI
             };
         }
 
+        /// <summary>Four receivers (2 x 2): shorter tabs / tune box so the video keeps its share.</summary>
+        public void SetQuad(bool quad)
+        {
+            ((Grid)Bottom).Height = quad ? 156 : 172;
+            _videoHost.MinHeight = quad ? 60 : 120;
+        }
+
         /// <summary>Narrow panels: shorter volume slider so the lock badge and callsign fit.</summary>
         public void SetCompact(bool compact)
         {

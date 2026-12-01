@@ -40,27 +40,27 @@ namespace OpenTuner.Linux.UI
         private string _status = "BATC wideband spectrum - connecting...";
         private Point _mouse = new Point(-1, -1);
         private int _receivers = 2;
-        private readonly double[] _rxMHz = { double.NaN, double.NaN };
-        private readonly bool[] _rxLocked = new bool[2];
-        private readonly string[] _rxName = { "", "" };
+        private readonly double[] _rxMHz = { double.NaN, double.NaN, double.NaN, double.NaN };
+        private readonly bool[] _rxLocked = new bool[4];
+        private readonly string[] _rxName = { "", "", "", "" };
 
-        private static readonly Color[] RxColour = { Color.FromRgb(40, 222, 126), Color.FromRgb(240, 200, 40) };
+        private static readonly Color[] RxColour = { Color.FromRgb(40, 222, 126), Color.FromRgb(240, 200, 40), Color.FromRgb(90, 190, 255), Color.FromRgb(240, 120, 200) };
 
         public QuickTuneView()
         {
             Cursor = new Cursor(StandardCursorType.Hand);
             _detector = new opentuner.signal(_detectLock);
-            _detector.set_num_rx(2);
-            _detector.set_num_rx_scan(2);
+            _detector.set_num_rx(4);
+            _detector.set_num_rx_scan(4);
             _detector.set_avoidbeacon(true);
             _detector.debug += s => { };
         }
 
-        public int Receivers { get => _receivers; set { _receivers = Math.Max(1, Math.Min(2, value)); InvalidateVisual(); } }
+        public int Receivers { get => _receivers; set { _receivers = Math.Max(1, Math.Min(4, value)); InvalidateVisual(); } }
 
         public void SetReceiver(int rx, double downlinkMHz, bool locked, string name)
         {
-            if (rx < 0 || rx > 1) return;
+            if (rx < 0 || rx > 3) return;
             _rxMHz[rx] = downlinkMHz;
             _rxLocked[rx] = locked;
             _rxName[rx] = name ?? "";
@@ -276,14 +276,17 @@ namespace OpenTuner.Linux.UI
             else g.DrawText(T(_status ?? "BATC wideband spectrum - waiting for data...", 12, true, LTheme.Muted),
                 new Point(plot.Left + 50, plot.Top + 8));
 
-            // RX split line (top half RX A, bottom half RX B), drawn over the trace
-            if (_receivers == 2)
+            // RX rows (2: top half A, bottom half B; 4: rows A-D), drawn over the trace
+            if (_receivers > 1)
             {
-                double ySplit = plot.Top + (plot.Height - BandPlanHeight) / 2;
-                g.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(70, 142, 165, 190)), 1, DashStyle.Dash),
-                    new Point(plot.Left, ySplit), new Point(plot.Right, ySplit));
-                DrawTag(g, "RX A", new Point(plot.Left + 3, plot.Top + 2));
-                DrawTag(g, "RX B", new Point(plot.Left + 3, ySplit + 2));
+                double rowH = (plot.Height - BandPlanHeight) / _receivers;
+                var split = new Pen(new SolidColorBrush(Color.FromArgb(70, 142, 165, 190)), 1, DashStyle.Dash);
+                for (int r = 0; r < _receivers; r++)
+                {
+                    double y = plot.Top + r * rowH;
+                    if (r > 0) g.DrawLine(split, new Point(plot.Left, y), new Point(plot.Right, y));
+                    DrawTag(g, "RX " + (char)('A' + r), new Point(plot.Left + 3, y + 2));
+                }
             }
 
             DrawBandPlan(g, plot);
@@ -329,7 +332,7 @@ namespace OpenTuner.Linux.UI
                 if (double.IsNaN(_rxMHz[rx]) || _rxMHz[rx] < StartMHz || _rxMHz[rx] > StartMHz + SpanMHz) continue;
                 double x = X(_rxMHz[rx]);
                 Color c = _rxLocked[rx] ? RxColour[rx] : Color.FromArgb(160, RxColour[rx].R, RxColour[rx].G, RxColour[rx].B);
-                double top = _receivers == 2 && rx == 1 ? plot.Top + (plot.Height - BandPlanHeight) / 2 + 2 : plot.Top + 2;
+                double top = plot.Top + rx * (plot.Height - BandPlanHeight) / _receivers + 2;
                 g.DrawLine(new Pen(new SolidColorBrush(c), 1.5), new Point(x, top + 10), new Point(x, plot.Bottom - BandPlanHeight));
                 var head = new StreamGeometry();
                 using (var ctx = head.Open())

@@ -18,13 +18,14 @@ namespace OpenTuner.Linux.UI
     {
         private readonly LinuxSettings _settings;
         private readonly PicoTunerIp _pico = new PicoTunerIp();
-        private readonly ReceiverPanel[] _panels = new ReceiverPanel[2];
-        private readonly IVideoPlayer[] _players = new IVideoPlayer[2];
+        private readonly ReceiverPanel[] _panels = new ReceiverPanel[4];
+        private readonly IVideoPlayer[] _players = new IVideoPlayer[4];
         private readonly QuickTuneView _spectrum = new QuickTuneView();
         private readonly Border _spectrumCard, _topBar, _statusBar;
         private readonly Grid _receiversGrid;
         private readonly Button _connect;
-        private readonly ComboBox _lnbA, _lnbB;
+        private readonly ComboBox _lnbA, _lnbB, _lnbC, _lnbD;
+        private TextBlock _specTitle;
         private readonly TextBlock _hw, _statusText;
         private readonly CheckBox _spectrumCheck;
         private readonly DispatcherTimer _timer, _tsTimer;
@@ -73,13 +74,16 @@ namespace OpenTuner.Linux.UI
         /// </summary>
         private void FitToWidth(double width)
         {
+            if (_brand == null) return;   // still building the window
             bool narrow = width < 1350, tight = width < 1150;
             _hw.IsVisible = !narrow;
             _brand.IsVisible = !tight;
             _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
             _spectrumCheck.Content = narrow ? "QO-100" : "QO-100 spectrum";
-            _lnbA.Width = _lnbB.Width = narrow ? 128 : 150;
-            double panel = width / Math.Max(1, _settings.Receivers);
+            bool four = _settings.ActiveReceivers == 4;
+            _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = four ? (narrow ? 112 : 128) : narrow ? 128 : 150;
+            if (four && width < 1500) _hw.IsVisible = false;
+            double panel = width / (four ? 2 : Math.Max(1, _settings.ActiveReceivers));
             foreach (var p in _panels) p.SetCompact(panel < 700);
         }
         private WindowState _stateBeforeFull;
@@ -120,6 +124,12 @@ namespace OpenTuner.Linux.UI
             _lnbB.SelectedIndex = LnbIndex(_settings.LnbVoltage[1]);
             _lnbA.SelectionChanged += (s, e) => SetLnb(0, _lnbA.SelectedIndex);
             _lnbB.SelectionChanged += (s, e) => SetLnb(1, _lnbB.SelectedIndex);
+            // Second PicoTuner: its inputs A/B are LNB C/D here.
+            _lnbC = LnbCombo("LNB C"); _lnbD = LnbCombo("LNB D");
+            _lnbC.SelectedIndex = LnbIndex(_settings.LnbVoltage[2]);
+            _lnbD.SelectedIndex = LnbIndex(_settings.LnbVoltage[3]);
+            _lnbC.SelectionChanged += (s, e) => SetLnb(2, _lnbC.SelectedIndex);
+            _lnbD.SelectionChanged += (s, e) => SetLnb(3, _lnbD.SelectedIndex);
             var help = TopButton("HELP");
             help.Click += (s, e) => OpenUrl("https://github.com/makidoja/open_tuner#linux");
             _connect = LTheme.Button("CONNECT", true);
@@ -134,6 +144,8 @@ namespace OpenTuner.Linux.UI
             left.Children.Add(_hw);
             left.Children.Add(_lnbA);
             left.Children.Add(_lnbB);
+            left.Children.Add(_lnbC);
+            left.Children.Add(_lnbD);
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             right.Children.Add(help);
             right.Children.Add(_connect);
@@ -146,7 +158,7 @@ namespace OpenTuner.Linux.UI
             // ---- spectrum
             _spectrum.Height = 150;
             _spectrum.SignalPicked += (rx, khz, sr) => TuneFromSpectrum(rx, khz, sr);
-            var specTitle = new TextBlock { Text = "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
+            var specTitle = _specTitle = new TextBlock { Text = "BATC WIDEBAND QUICK TUNE", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
             var specStack = new DockPanel();
             DockPanel.SetDock(specTitle, Dock.Top);
             specStack.Children.Add(specTitle);
@@ -156,7 +168,7 @@ namespace OpenTuner.Linux.UI
 
             // ---- receivers
             _receiversGrid = new Grid { Margin = new Thickness(10, 10, 10, 0) };
-            for (int rx = 0; rx < 2; rx++)
+            for (int rx = 0; rx < 4; rx++)
             {
                 var p = new ReceiverPanel(rx);
                 _panels[rx] = p;
@@ -202,14 +214,18 @@ namespace OpenTuner.Linux.UI
             // ---- receiver events (background threads -> UI thread)
             _pico.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => OnStatus(rx, st));
             _pico.LockChanged += (rx, locked) => Dispatcher.UIThread.Post(() => OnLock(rx, locked));
-            _pico.HostLearned += ip => Dispatcher.UIThread.Post(() => { _settings.Host = ip; UpdateHardwareLabel(); });
+            _pico.HostLearned += (unit, ip) => Dispatcher.UIThread.Post(() =>
+            {
+                if (unit == 1) _settings.SecondHost = ip; else _settings.Host = ip;
+                UpdateHardwareLabel();
+            });
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _timer.Tick += (s, e) => RefreshConnectionState();
             _tsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _tsTimer.Tick += (s, e) =>
             {
-                for (int rx = 0; rx < _settings.Receivers && rx < 2; rx++)
+                for (int rx = 0; rx < _settings.ActiveReceivers; rx++)
                 {
                     _pico.Stats[rx].Tick();
                     _panels[rx].ShowTsStats(_pico.Stats[rx]);
@@ -225,7 +241,7 @@ namespace OpenTuner.Linux.UI
             }
             UpdateHardwareLabel();
             RefreshConnectionState();
-            for (int rx = 0; rx < 2; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
+            for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
             _statusText.Text = "OpenTuner (M0CKE) for Linux  •  Receiver: PicoTuner / WinterHill (IP)  •  Player: " + _settings.Player +
                 "  •  Log: " + Program.LogFolder;
         }
@@ -281,19 +297,29 @@ namespace OpenTuner.Linux.UI
         {
             _receiversGrid.Children.Clear();
             _receiversGrid.ColumnDefinitions.Clear();
-            foreach (var panel in _panels) { Grid.SetColumn(panel, 0); Grid.SetColumnSpan(panel, 1); }
-            int n = _settings.Receivers;
+            _receiversGrid.RowDefinitions.Clear();
+            foreach (var panel in _panels) { Grid.SetColumn(panel, 0); Grid.SetColumnSpan(panel, 1); Grid.SetRow(panel, 0); Grid.SetRowSpan(panel, 1); }
+            int n = _settings.ActiveReceivers;
+            // 1 or 2 receivers side by side; 4 (two PicoTuners) as a 2 x 2 grid: A B / C D.
+            int cols = n == 4 ? 2 : n, rows = n == 4 ? 2 : 1;
+            for (int c = 0; c < cols; c++) _receiversGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            for (int r = 0; r < rows; r++) _receiversGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
             for (int i = 0; i < n; i++)
             {
-                _receiversGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+                int c = i % cols, r = i / cols;
                 var p = _panels[i];
-                p.Margin = new Thickness(i == 0 ? 0 : 5, 0, i == n - 1 ? 0 : 5, 0);
-                Grid.SetColumn(p, i);
-                Grid.SetColumnSpan(p, 1);
+                p.Margin = new Thickness(c == 0 ? 0 : 5, r == 0 ? 0 : 5, c == cols - 1 ? 0 : 5, r == rows - 1 ? 0 : 5);
+                Grid.SetColumn(p, c);
+                Grid.SetRow(p, r);
                 _receiversGrid.Children.Add(p);
+                p.SetQuad(n == 4);
             }
             _spectrum.Receivers = n;
-            _lnbB.IsVisible = true;
+            _lnbC.IsVisible = _lnbD.IsVisible = n == 4;
+            _specTitle.Text = n == 4 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
+                : n == 2 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B"
+                : "BATC WIDEBAND QUICK TUNE  •  click a signal to tune";
+            FitToWidth(Bounds.Width > 0 ? Bounds.Width : Width);
         }
 
         private void ShowSpectrum(bool on)
@@ -306,9 +332,11 @@ namespace OpenTuner.Linux.UI
 
         private void CreatePlayers()
         {
-            for (int rx = 0; rx < 2; rx++)
+            for (int rx = 0; rx < 4; rx++)
             {
                 _players[rx]?.Dispose();
+                _players[rx] = null;
+                if (rx >= _settings.ActiveReceivers) continue;
                 _players[rx] = _demo ? new NullPlayer("") : Players.Create(_settings.Player, rx);
                 _players[rx].SetVolume(_settings.Volume[rx]);
                 _players[rx].SetMute(_panels[rx].Muted);
@@ -318,7 +346,13 @@ namespace OpenTuner.Linux.UI
 
         private void UpdateHardwareLabel()
         {
-            _hw.Text = "HW: PicoTuner " + (string.IsNullOrWhiteSpace(_pico.Host) ? _settings.Host : _pico.Host);
+            string first = string.IsNullOrWhiteSpace(_pico.Host) ? _settings.Host : _pico.Host;
+            if (_settings.SecondPicoTuner)
+            {
+                string second = string.IsNullOrWhiteSpace(_pico.HostOf(1)) ? _settings.SecondHost : _pico.HostOf(1);
+                _hw.Text = "HW: PicoTuner " + first + " + " + (string.IsNullOrWhiteSpace(second) ? "?" : second);
+            }
+            else _hw.Text = "HW: PicoTuner " + first;
         }
 
         // ------------------------------------------------------------------ connection
@@ -327,7 +361,7 @@ namespace OpenTuner.Linux.UI
         {
             if (_pico.Running)
             {
-                for (int rx = 0; rx < 2; rx++) _players[rx]?.Stop();
+                for (int rx = 0; rx < 4; rx++) _players[rx]?.Stop();
                 _pico.Stop();
                 _settings.Save();
             }
@@ -336,7 +370,11 @@ namespace OpenTuner.Linux.UI
                 try
                 {
                     _pico.Start(_settings);
-                    Log.Information("Connected to PicoTuner/WinterHill at {Host}, base port {Port}", _pico.Host, _settings.BasePort);
+                    if (_settings.SecondPicoTuner)
+                        Log.Information("Connected to two PicoTuners: {Host} base {Port} (RX A/B), {Host2} base {Port2} (RX C/D)",
+                            _pico.Host, _settings.BasePort, _pico.HostOf(1), _settings.SecondBasePort);
+                    else
+                        Log.Information("Connected to PicoTuner/WinterHill at {Host}, base port {Port}", _pico.Host, _settings.BasePort);
                 }
                 catch (Exception ex)
                 {
@@ -356,7 +394,7 @@ namespace OpenTuner.Linux.UI
                 bool live = _pico.Live || _demo;
                 _connect.Content = live ? "CONNECTED" : "CONNECTING";
                 LTheme.Paint(_connect, live ? LTheme.GreenFill : Color.FromRgb(90, 70, 20), live ? LTheme.GreenBorder : LTheme.Amber);
-                for (int rx = 0; rx < _settings.Receivers && !_demo; rx++)
+                for (int rx = 0; rx < _settings.ActiveReceivers && !_demo; rx++)
                     if (!live) _panels[rx].ShowStatus(_pico.GetStatus(rx), false);
             }
             else
@@ -371,14 +409,14 @@ namespace OpenTuner.Linux.UI
 
         private void OnStatus(int rx, ReceiverStatus st)
         {
-            if (rx < 0 || rx >= _settings.Receivers) return;
+            if (rx < 0 || rx >= _settings.ActiveReceivers) return;
             _panels[rx].ShowStatus(st, true);
             _spectrum.SetReceiver(rx, st.FrequencyKHz / 1000.0, st.Locked, st.Service);
         }
 
         private void OnLock(int rx, bool locked)
         {
-            if (rx < 0 || rx >= _settings.Receivers || _players[rx] == null) return;
+            if (rx < 0 || rx >= _settings.ActiveReceivers || _players[rx] == null) return;
             if (locked)
             {
                 _players[rx].SetVolume(_settings.Volume[rx]);
@@ -451,13 +489,15 @@ namespace OpenTuner.Linux.UI
             _topBar.IsVisible = false;
             _spectrumCard.IsVisible = false;
             _statusBar.IsVisible = false;
-            for (int i = 0; i < _settings.Receivers; i++) _panels[i].IsVisible = i == rx;
+            for (int i = 0; i < _settings.ActiveReceivers; i++) _panels[i].IsVisible = i == rx;
             _panels[rx].SetVideoOnly(true);
             _receiversGrid.Margin = new Thickness(0);
             // Keep the column definitions (the hidden panel still refers to its
             // column); the full-screen panel spans all of them.
             Grid.SetColumn(_panels[rx], 0);
+            Grid.SetRow(_panels[rx], 0);
             Grid.SetColumnSpan(_panels[rx], Math.Max(1, _receiversGrid.ColumnDefinitions.Count));
+            Grid.SetRowSpan(_panels[rx], Math.Max(1, _receiversGrid.RowDefinitions.Count));
             _panels[rx].Margin = new Thickness(0);
             WindowState = WindowState.FullScreen;
             // The full-screen button had the focus and is now hidden: give the
@@ -475,6 +515,7 @@ namespace OpenTuner.Linux.UI
             _panels[_fullScreenRx].SetVideoOnly(false);
             _fullScreenRx = -1;
             foreach (var p in _panels) p.IsVisible = true;
+            for (int i = 0; i < 4; i++) _panels[i].SetQuad(_settings.ActiveReceivers == 4);
             _topBar.IsVisible = true;
             _statusBar.IsVisible = true;
             _spectrumCard.IsVisible = _settings.ShowSpectrum;
@@ -497,7 +538,7 @@ namespace OpenTuner.Linux.UI
             {
                 // F11: full screen for the first receiver that is playing (RX A otherwise).
                 int rx = 0;
-                for (int i = 0; i < _settings.Receivers; i++) if (_players[i] != null && _players[i].Playing) { rx = i; break; }
+                for (int i = 0; i < _settings.ActiveReceivers; i++) if (_players[i] != null && _players[i].Playing) { rx = i; break; }
                 ToggleFullScreen(rx);
                 e.Handled = true;
             }
@@ -580,6 +621,26 @@ namespace OpenTuner.Linux.UI
         {
             var tabs = FindTabs(_panels[rx]);
             if (tabs != null) tabs.SelectedIndex = index;
+        }
+
+        /// <summary>Two PicoTuners: four receivers, C locked, D searching.</summary>
+        public void DemoQuad()
+        {
+            _settings.SecondPicoTuner = true;
+            _settings.SecondHost = "192.168.1.92";
+            LayoutReceivers();
+            CreatePlayers();
+            DemoLocked();
+            var c = new ReceiverStatus
+            {
+                ScanState = 2, FrequencyKHz = 10496250, SymbolRate = 333, Mer = "11.2", Margin = "6.4",
+                Service = "GB3HV", Provider = "BATC", Modcod = "QPSK 3/4", VideoType = "H.264", AudioType = "MPA"
+            };
+            OnStatus(2, c);
+            OnStatus(3, new ReceiverStatus { ScanState = 0, FrequencyKHz = 10498750, SymbolRate = 250 });
+            _panels[2].LoadTuning(c.FrequencyKHz, c.SymbolRate, 9750000, 0);
+            _panels[3].LoadTuning(10498750, 250, 9750000, 1);
+            UpdateHardwareLabel();
         }
 
         /// <summary>RX B as a standard-firmware / Winter Hill receiver (IP-mode Signal tab).</summary>

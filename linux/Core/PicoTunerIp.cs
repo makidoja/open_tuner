@@ -93,31 +93,46 @@ namespace OpenTuner.Linux.Core
     {
         public event Action<int, ReceiverStatus> StatusChanged;
         public event Action<int, bool> LockChanged;
-        public event Action<string> HostLearned;
+        /// <summary>(unit, address): unit 0 = first PicoTuner, 1 = second.</summary>
+        public event Action<int, string> HostLearned;
 
-        public readonly TsPipe[] Pipes = { new TsPipe(), new TsPipe() };
-        public readonly TsStats[] Stats = { new TsStats(), new TsStats() };
-        private readonly ReceiverStatus[] _status = { new ReceiverStatus(), new ReceiverStatus() };
-        private readonly long[] _pendingKHz = new long[2];
+        public const int MaxReceivers = 4;
+        public readonly TsPipe[] Pipes = { new TsPipe(), new TsPipe(), new TsPipe(), new TsPipe() };
+        public readonly TsStats[] Stats = { new TsStats(), new TsStats(), new TsStats(), new TsStats() };
+        private readonly ReceiverStatus[] _status = { new ReceiverStatus(), new ReceiverStatus(), new ReceiverStatus(), new ReceiverStatus() };
+        private readonly long[] _pendingKHz = new long[MaxReceivers];
 
+        // Unit 0 = first PicoTuner / WinterHill (RX A, B), unit 1 = second PicoTuner (RX C, D).
         private LinuxSettings _s;
-        private string _host = "";
-        private UdpClient _statusSock, _discoverSock;
-        private readonly UdpClient[] _tsSock = new UdpClient[2];
+        private readonly string[] _host = { "", "" };
+        private readonly UdpClient[] _statusSock = new UdpClient[2];
+        private UdpClient _discoverSock;
+        private readonly UdpClient[] _tsSock = new UdpClient[MaxReceivers];
         private readonly UdpClient _cmdSock = new UdpClient();
         private CancellationTokenSource _cts;
-        private long _lastStatusTicks, _lastBroadcastTicks;
+        private readonly long[] _lastStatusTicks = new long[2];
+        private long _lastBroadcastTicks;
         private readonly HashSet<string> _unknownLogged = new HashSet<string>();
 
         public bool Running { get; private set; }
-        public string Host => _host;
-        public int Receivers => _s == null ? 2 : _s.Receivers;
+        public string Host => _host[0];
+        public string HostOf(int unit) { return _host[unit]; }
+        public int Receivers => _s == null ? 2 : _s.ActiveReceivers;
+        public bool Dual => _s != null && _s.SecondPicoTuner;
 
         /// <summary>A PicoTuner broadcast was heard recently (it is powered and on the network).</summary>
-        public bool Seen => Ago(_lastBroadcastTicks) < 10 || Ago(_lastStatusTicks) < 10;
+        public bool Seen => Ago(_lastBroadcastTicks) < 10 || UnitLive(0, 10) || UnitLive(1, 10);
 
-        /// <summary>Status packets are arriving: the receiver is talking to this PC.</summary>
-        public bool Live => Ago(_lastStatusTicks) < 4;
+        /// <summary>Status packets are arriving: the receiver(s) are talking to this PC.</summary>
+        public bool Live => UnitLive(0, 4) || UnitLive(1, 4);
+
+        /// <summary>Status arriving from this unit within the last <paramref name="seconds"/>.</summary>
+        public bool UnitLive(int unit, double seconds = 4) { return Ago(_lastStatusTicks[unit]) < seconds; }
+
+        // ---- receiver -> unit mapping (same as the Windows dual PicoTuner support)
+        public static int UnitOf(LinuxSettings s, int rx) { return s.SecondPicoTuner && rx >= 2 ? 1 : 0; }
+        public static int LocalOf(LinuxSettings s, int rx) { return s.SecondPicoTuner ? rx % 2 : rx; }
+        public static int BasePortOf(LinuxSettings s, int unit) { return unit == 1 ? s.SecondBasePort : s.BasePort; }
 
         private static double Ago(long ticks)
         {
@@ -164,11 +179,27 @@ namespace OpenTuner.Linux.Core
                 catch (SocketException) { return; }
                 Interlocked.Exchange(ref _lastBroadcastTicks, DateTime.UtcNow.Ticks);
                 string ip = ParseBroadcastIp(Encoding.ASCII.GetString(r.Buffer), r.RemoteEndPoint);
-                if (ip != null && _s != null && _s.AutoDiscover && ip != _host)
+                if (ip == null || _s == null || !_s.AutoDiscover || ip == _host[0] || ip == _host[1]) continue;
+                if (!Dual)
                 {
-                    _host = ip;
+                    _host[0] = ip;
                     Log.Information("PicoTuner discovered at " + ip);
-                    HostLearned?.Invoke(ip);
+                    HostLearned?.Invoke(0, ip);
+                }
+                else if (string.IsNullOrWhiteSpace(_host[1]) && !string.IsNullOrWhiteSpace(_host[0]) && UnitLive(0))
+                {
+                    // Two PicoTuners broadcast on the same port: a new address,
+                    // once the first unit is talking, is the second one.
+                    _host[1] = ip;
+                    _s.SecondHost = ip;
+                    Log.Information("Second PicoTuner discovered at " + ip);
+                    HostLearned?.Invoke(1, ip);
+                }
+                else if (!UnitLive(0) && ip != _s.SecondHost)
+                {
+                    _host[0] = ip;
+                    Log.Information("PicoTuner discovered at " + ip);
+                    HostLearned?.Invoke(0, ip);
                 }
             }
         }
@@ -197,32 +228,51 @@ namespace OpenTuner.Linux.Core
         {
             if (Running) return;
             _s = settings;
-            if (string.IsNullOrWhiteSpace(_host) || !_s.AutoDiscover) _host = _s.Host;
+            if (string.IsNullOrWhiteSpace(_host[0]) || !_s.AutoDiscover || _host[0] == _host[1]) _host[0] = _s.Host;
+            _host[1] = _s.SecondHost ?? "";
+            if (Dual && !LinuxSettings.BasePortsCompatible(_s.BasePort, _s.SecondBasePort))
+                throw new InvalidOperationException("the second PicoTuner's base port must be at least 100 away from " + _s.BasePort);
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
-
-            _statusSock = Bind(_s.BasePort + 1);
-            Task.Run(() => StatusLoop(_statusSock, token));
-            Log.Information("PicoTuner status: listening on UDP {Port}", _s.BasePort + 1);
-
-            for (int rx = 0; rx < _s.Receivers; rx++)
+            int units = Dual ? 2 : 1;
+            try
             {
-                Pipes[rx].Reopen();
-                Stats[rx].Reset();
-                lock (_status) _status[rx] = new ReceiverStatus();
-                _tsSock[rx] = Bind(_s.BasePort + 41 + rx);
-                int r = rx;
-                Task.Run(() => TsLoop(r, _tsSock[r], token));
-                Log.Information("RX{Rx} TS: listening on UDP {Port}", rx + 1, _s.BasePort + 41 + rx);
+                for (int unit = 0; unit < units; unit++)
+                {
+                    int statusPort = BasePortOf(_s, unit) + 1;
+                    _statusSock[unit] = Bind(statusPort);
+                    int u = unit;
+                    Task.Run(() => StatusLoop(u, _statusSock[u], token));
+                    Log.Information("PicoTuner {Unit} status: listening on UDP {Port} (control {Host})", unit + 1, statusPort,
+                        string.IsNullOrWhiteSpace(_host[unit]) ? "address not known yet" : _host[unit]);
+                }
+
+                for (int rx = 0; rx < _s.ActiveReceivers; rx++)
+                {
+                    Pipes[rx].Reopen();
+                    Stats[rx].Reset();
+                    lock (_status) _status[rx] = new ReceiverStatus();
+                    int tsPort = BasePortOf(_s, UnitOf(_s, rx)) + 41 + LocalOf(_s, rx);
+                    _tsSock[rx] = Bind(tsPort);
+                    int r = rx;
+                    Task.Run(() => TsLoop(r, _tsSock[r], token));
+                    Log.Information("RX{Rx} TS: listening on UDP {Port}", rx + 1, tsPort);
+                }
+            }
+            catch
+            {
+                Running = true;   // let Stop close what was opened
+                Stop();
+                throw;
             }
             Running = true;
 
             // The PicoTuner sends each TS to whoever tuned it last, so tune
             // from this PC straight away; then restore the LNB supplies.
-            for (int rx = 0; rx < _s.Receivers; rx++)
+            for (int rx = 0; rx < _s.ActiveReceivers; rx++)
                 Tune(rx, _s.FrequencyKHz[rx], _s.SymbolRate[rx]);
-            SetLnbVoltage(0, _s.LnbVoltage[0]);
-            SetLnbVoltage(1, _s.LnbVoltage[1]);
+            for (int input = 0; input < (Dual ? 4 : 2); input++)
+                SetLnbVoltage(input, _s.LnbVoltage[input]);
         }
 
         public void Stop()
@@ -230,15 +280,18 @@ namespace OpenTuner.Linux.Core
             if (!Running) return;
             Running = false;
             try { _cts?.Cancel(); } catch { }
-            try { _statusSock?.Close(); } catch { }
-            _statusSock = null;
-            for (int rx = 0; rx < 2; rx++)
+            for (int unit = 0; unit < 2; unit++)
+            {
+                try { _statusSock[unit]?.Close(); } catch { }
+                _statusSock[unit] = null;
+                Interlocked.Exchange(ref _lastStatusTicks[unit], 0);
+            }
+            for (int rx = 0; rx < MaxReceivers; rx++)
             {
                 try { _tsSock[rx]?.Close(); } catch { }
                 _tsSock[rx] = null;
                 Pipes[rx].Close();
             }
-            Interlocked.Exchange(ref _lastStatusTicks, 0);
             Log.Information("PicoTuner: disconnected");
         }
 
@@ -275,7 +328,7 @@ namespace OpenTuner.Linux.Core
             }
         }
 
-        private async Task StatusLoop(UdpClient sock, CancellationToken token)
+        private async Task StatusLoop(int unit, UdpClient sock, CancellationToken token)
         {
             while (!token.IsCancellationRequested)
             {
@@ -287,27 +340,30 @@ namespace OpenTuner.Linux.Core
 
                 // Learn the receiver's real address from live status, so tune
                 // commands never go to a stale saved address.
+                // Each unit has its own status port, so the port says which one sent it.
                 string sender = r.RemoteEndPoint.Address.ToString();
-                if (_s.AutoDiscover && sender != _host)
+                if ((_s.AutoDiscover || string.IsNullOrWhiteSpace(_host[unit])) && sender != _host[unit])
                 {
-                    _host = sender;
-                    Log.Information("PicoTuner control address learned from status packets: " + sender);
-                    HostLearned?.Invoke(sender);
+                    _host[unit] = sender;
+                    if (unit == 1) _s.SecondHost = sender;
+                    Log.Information("PicoTuner {Unit} control address learned from status packets: {Sender}", unit + 1, sender);
+                    HostLearned?.Invoke(unit, sender);
                 }
-                Interlocked.Exchange(ref _lastStatusTicks, DateTime.UtcNow.Ticks);
+                Interlocked.Exchange(ref _lastStatusTicks[unit], DateTime.UtcNow.Ticks);
 
-                try { ApplyStatusPacket(Encoding.ASCII.GetString(r.Buffer)); }
+                try { ApplyStatusPacket(Encoding.ASCII.GetString(r.Buffer), unit); }
                 catch (Exception ex) { Log.Warning(ex, "Ignoring invalid status packet"); }
             }
         }
 
         /// <summary>Parse one status packet (may hold several receivers) and raise events.</summary>
-        public void ApplyStatusPacket(string data)
+        public void ApplyStatusPacket(string data, int unit = 0)
         {
-            var updates = StatusParser.Parse(data, _s.BasePort, _s.Receivers, _unknownLogged);
+            int unitReceivers = Dual ? 2 : _s.Receivers;
+            var updates = StatusParser.Parse(data, BasePortOf(_s, unit), unitReceivers, _unknownLogged);
             foreach (var u in updates)
             {
-                int rx = u.Key;
+                int rx = (Dual ? unit * 2 : 0) + u.Key;
                 bool lockedBefore, lockedAfter;
                 ReceiverStatus snapshot;
                 lock (_status)
@@ -343,7 +399,7 @@ namespace OpenTuner.Linux.Core
         /// <summary>Tune a receiver. <paramref name="downlinkKHz"/> includes the LNB offset (e.g. 10491500).</summary>
         public void Tune(int rx, long downlinkKHz, int symbolRate)
         {
-            if (_s == null || rx < 0 || rx >= _s.Receivers || downlinkKHz <= 0 || symbolRate <= 0) return;
+            if (_s == null || rx < 0 || rx >= _s.ActiveReceivers || downlinkKHz <= 0 || symbolRate <= 0) return;
             _s.FrequencyKHz[rx] = downlinkKHz;
             _s.SymbolRate[rx] = symbolRate;
             _pendingKHz[rx] = downlinkKHz;
@@ -360,13 +416,15 @@ namespace OpenTuner.Linux.Core
             Pipes[rx].Flush();
             if (wasLocked) LockChanged?.Invoke(rx, false);
 
-            Send(_s.BasePort + 21 + rx, TuneCommand(_s, rx, downlinkKHz, symbolRate), "RX" + (rx + 1) + " tune");
+            int unit = UnitOf(_s, rx);
+            Send(unit, BasePortOf(_s, unit) + 21 + LocalOf(_s, rx), TuneCommand(_s, rx, downlinkKHz, symbolRate),
+                "RX" + (char)('A' + rx) + " tune");
         }
 
         /// <summary>WinterHill-format tune command, as the Windows UDPSetFrequency sends it.</summary>
         public static string TuneCommand(LinuxSettings s, int rx, long downlinkKHz, int symbolRate)
         {
-            int receiverId = (s.BasePort % 100) + 1 + rx;
+            int receiverId = (BasePortOf(s, UnitOf(s, rx)) % 100) + 1 + LocalOf(s, rx);
             return "[to@wh] rcv=" + receiverId +
                    ",freq=" + downlinkKHz.ToString(CultureInfo.InvariantCulture) +
                    ",offset=" + s.OffsetKHz[rx].ToString(CultureInfo.InvariantCulture) +
@@ -374,39 +432,50 @@ namespace OpenTuner.Linux.Core
                    ",fplug=" + (s.RfPort[rx] == 0 ? "A" : "B") + "\n";
         }
 
-        /// <summary>LNB supply on input A (0) or B (1): 0 off, 13 vertical, 18 horizontal.</summary>
+        /// <summary>
+        /// LNB supply: inputs 0/1 = A/B on the first PicoTuner, 2/3 = C/D (A/B
+        /// of the second one). 0 off, 13 vertical, 18 horizontal.
+        /// </summary>
         public void SetLnbVoltage(int input, int volts)
         {
-            if (_s == null || input < 0 || input > 1 || (volts != 0 && volts != 13 && volts != 18)) return;
+            int inputs = Dual ? 4 : 2;
+            if (_s == null || input < 0 || input >= inputs || (volts != 0 && volts != 13 && volts != 18)) return;
             _s.LnbVoltage[input] = volts;
-            string state = volts == 0 ? "OFF" : volts == 13 ? "LO" : "HI";
-            Send(_s.BasePort + 21, "[to@wh] " + (input == 0 ? "vgx" : "vgy") + "=" + state, "LNB " + (input == 0 ? "A" : "B"));
+            int unit = input / 2;
+            Send(unit, BasePortOf(_s, unit) + 21, LnbCommand(input % 2, volts), "LNB " + (char)('A' + input));
         }
 
-        /// <summary>Reset the receiver (not a reboot).</summary>
+        public static string LnbCommand(int localInput, int volts)
+        {
+            return "[to@wh] " + (localInput == 0 ? "vgx" : "vgy") + "=" + (volts == 0 ? "OFF" : volts == 13 ? "LO" : "HI");
+        }
+
+        /// <summary>Reset the receiver(s) (not a reboot).</summary>
         public void Reset()
         {
             if (_s == null) return;
-            Send((_s.BasePort / 100) * 100 + 20, "[to@wh] reset=147", "RESET");
+            for (int unit = 0; unit < (Dual ? 2 : 1); unit++)
+                Send(unit, (BasePortOf(_s, unit) / 100) * 100 + 20, "[to@wh] reset=147", "RESET " + (unit + 1));
         }
 
-        private void Send(int port, string text, string what)
+        private void Send(int unit, int port, string text, string what)
         {
             IPAddress address;
-            if (!IPAddress.TryParse(_host, out address))
+            string host = _host[unit];
+            if (!IPAddress.TryParse(host, out address))
             {
-                Log.Warning("{What} not sent: no valid receiver address ('{Host}')", what, _host);
+                Log.Warning("{What} not sent: no valid address for PicoTuner {Unit} ('{Host}')", what, unit + 1, host);
                 return;
             }
             try
             {
                 byte[] payload = Encoding.ASCII.GetBytes(text);
                 _cmdSock.Send(payload, payload.Length, new IPEndPoint(address, port));
-                Log.Information("{What} -> {Host}:{Port}: {Cmd}", what, _host, port, text.TrimEnd('\n'));
+                Log.Information("{What} -> {Host}:{Port}: {Cmd}", what, host, port, text.TrimEnd('\n'));
             }
             catch (Exception ex)
             {
-                Log.Warning(ex, "{What} failed to {Host}:{Port}", what, _host, port);
+                Log.Warning(ex, "{What} failed to {Host}:{Port}", what, host, port);
             }
         }
 

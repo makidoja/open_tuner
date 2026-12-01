@@ -20,6 +20,18 @@ namespace OpenTuner.Linux.Core
         /// <summary>This PC's address for the TS; empty = pick the one on the receiver's subnet.</summary>
         public string LocalIp { get; set; } = "";
 
+        // ---- optional second PicoTuner (Winter Hill mode): RX C and D
+        public bool SecondPicoTuner { get; set; } = false;
+        public string SecondHost { get; set; } = "";
+        public int SecondBasePort { get; set; } = 10000;
+
+        /// <summary>Receivers on screen: 4 with a second PicoTuner, otherwise 1 or 2.</summary>
+        [JsonIgnore]
+        public int ActiveReceivers => SecondPicoTuner ? 4 : Receivers;
+
+        /// <summary>A second unit needs a base port at least 100 away (its ports run base .. base+44).</summary>
+        public static bool BasePortsCompatible(int first, int second) { return Math.Abs(first - second) >= 100; }
+
         // ---- per receiver (index 0 = RX A)
         public long[] FrequencyKHz { get; set; } = { 10491500, 10491500, 10491500, 10491500 };
         public int[] SymbolRate { get; set; } = { 1500, 1500, 1500, 1500 };
@@ -28,8 +40,8 @@ namespace OpenTuner.Linux.Core
         public int[] Volume { get; set; } = { 70, 70, 70, 70 };
         public bool[] Muted { get; set; } = { false, false, false, false };
 
-        // ---- LNB supply per input (0 = off, 13 = vertical, 18 = horizontal)
-        public int[] LnbVoltage { get; set; } = { 0, 0 };
+        // ---- LNB supply per input (0 = off, 13 = vertical, 18 = horizontal); C/D = second PicoTuner
+        public int[] LnbVoltage { get; set; } = { 0, 0, 0, 0 };
 
         // ---- app
         /// <summary>"VLC" or "MPV".</summary>
@@ -99,7 +111,10 @@ namespace OpenTuner.Linux.Core
             RfPort = Fit(RfPort, 4, 0);
             Volume = Fit(Volume, 4, 70);
             Muted = Fit(Muted, 4, false);
-            LnbVoltage = Fit(LnbVoltage, 2, 0);
+            LnbVoltage = Fit(LnbVoltage, 4, 0);
+            if (SecondHost == null) SecondHost = "";
+            if (SecondBasePort < 1024 || SecondBasePort > 65000) SecondBasePort = 10000;
+            if (SecondPicoTuner) Receivers = 2;
             if (Receivers != 1 && Receivers != 2) Receivers = 2;
             if (BasePort < 1024 || BasePort > 65000) BasePort = 9900;
             if (Player != "VLC" && Player != "MPV") Player = "VLC";

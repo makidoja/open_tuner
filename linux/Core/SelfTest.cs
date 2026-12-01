@@ -96,6 +96,18 @@ namespace OpenTuner.Linux.Core
             Check("Constellation 4 points", e.Constellation != null && e.Constellation.GetLength(0) == 4 && (sbyte)e.Constellation[1, 0] == -60);
             Check("RF level in range", e.RfDbm <= -20 && e.RfDbm >= -110);
             Check("Standard firmware is IP mode", !st[0].Enhanced && st[0].CarrierLock && st[0].FullLock);
+            // ---- two PicoTuners (Winter Hill mode): RX C/D on the second unit's ports
+            var dual = new LinuxSettings { BasePort = 9900, SecondPicoTuner = true, SecondBasePort = 10000, Receivers = 2 };
+            Check("Dual: 4 receivers", dual.ActiveReceivers == 4);
+            Check("Dual: RX C is unit 2 local RX 1", PicoTunerIp.UnitOf(dual, 2) == 1 && PicoTunerIp.LocalOf(dual, 2) == 0 && PicoTunerIp.LocalOf(dual, 3) == 1);
+            Check("Dual: RX B stays on unit 1", PicoTunerIp.UnitOf(dual, 1) == 0 && PicoTunerIp.LocalOf(dual, 1) == 1);
+            Check("Dual: RX D tune command", PicoTunerIp.TuneCommand(dual, 3, 10499250, 333).StartsWith("[to@wh] rcv=2,freq=10499250,"));
+            Check("Dual: RX A tune command", PicoTunerIp.TuneCommand(dual, 0, 10494750, 333).StartsWith("[to@wh] rcv=1,"));
+            Check("Dual: base ports 100 apart", LinuxSettings.BasePortsCompatible(9900, 10000) && !LinuxSettings.BasePortsCompatible(9900, 9950));
+            Check("Dual: LNB command", PicoTunerIp.LnbCommand(1, 18) == "[to@wh] vgy=HI");
+            var unit2 = StatusParser.Parse("$0,2\n$1,DVB-S2\n$6,10499.250\n$9,333\n", 10000, 2);
+            Check("Dual: unit 2 status id 2 -> local RX 2", unit2.Count > 0 && unit2.TrueForAll(u => u.Key == 1));
+
             var ts = new TsStats();
             var pkt = new byte[188 * 7];
             for (int i = 0; i < 7; i++) { pkt[i * 188] = 0x47; if (i < 2) { pkt[i * 188 + 1] = 0x1F; pkt[i * 188 + 2] = 0xFF; } }

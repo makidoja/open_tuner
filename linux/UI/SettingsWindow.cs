@@ -12,16 +12,17 @@ namespace OpenTuner.Linux.UI
     public sealed class SettingsWindow : Window
     {
         private readonly LinuxSettings _s;
-        private readonly TextBox _host, _port, _localIp, _media;
+        private readonly TextBox _host, _port, _localIp, _media, _host2, _port2;
+        private readonly TextBlock _error;
         private readonly ComboBox _receivers, _player;
-        private readonly CheckBox _discover, _rememberMute, _autoConnect;
+        private readonly CheckBox _discover, _rememberMute, _autoConnect, _second;
 
         public SettingsWindow(LinuxSettings settings)
         {
             _s = settings;
             Title = "OpenTuner (M0CKE) - Settings";
             Icon = LTheme.AppIcon();
-            Width = 620; Height = 560;
+            Width = 640; Height = 720;
             CanResize = false;
             Background = LTheme.B(LTheme.Bg);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -41,6 +42,30 @@ namespace OpenTuner.Linux.UI
             _localIp = LTheme.TextBox(); _localIp.Text = _s.LocalIp;
             _localIp.Watermark = "automatic: " + string.Join(", ", PicoTunerIp.LocalAddresses(_s.Host));
             receiver.Add("This PC's address (for the TS)", _localIp);
+
+            // ---- second PicoTuner (Winter Hill mode): RX C and D
+            var second = new LTheme.FieldGrid(220);
+            _second = LTheme.Check("Use a second PicoTuner for RX C and D (4 receivers)");
+            _second.IsChecked = _s.SecondPicoTuner;
+            second.Add("", _second);
+            _host2 = LTheme.TextBox(); _host2.Text = _s.SecondHost;
+            _host2.Watermark = "e.g. 192.168.1.92 (found automatically if blank)";
+            second.Add("Second PicoTuner address", _host2);
+            _port2 = LTheme.TextBox(); _port2.Text = _s.SecondBasePort.ToString(CultureInfo.InvariantCulture);
+            second.Add("Second UDP base port", _port2);
+            var secondNote = LTheme.Label("Set the second PicoTuner's own base port to match (default 10000); it must be at least 100 " +
+                "away from the first. Firewall: sudo ufw allow 10001,10041:10042/udp", 11);
+            secondNote.TextWrapping = TextWrapping.Wrap;
+            second.Add("", secondNote, 46);
+            void SyncSecond()
+            {
+                bool on = _second.IsChecked == true;
+                _host2.IsEnabled = _port2.IsEnabled = on;
+                _receivers.IsEnabled = !on;
+                if (on) _receivers.SelectedIndex = 1;
+            }
+            _second.IsCheckedChanged += (s, e) => SyncSecond();
+            SyncSecond();
 
             var app = new LTheme.FieldGrid(220);
             _player = LTheme.Combo();
@@ -73,9 +98,14 @@ namespace OpenTuner.Linux.UI
             var stack = new StackPanel { Spacing = 10 };
             stack.Children.Add(Section("RECEIVER  (PicoTuner / WinterHill over IP)"));
             stack.Children.Add(LTheme.Card(receiver.Grid));
+            stack.Children.Add(Section("SECOND PICOTUNER  (Winter Hill mode, RX C / D)"));
+            stack.Children.Add(LTheme.Card(second.Grid));
             stack.Children.Add(Section("APPLICATION"));
             stack.Children.Add(LTheme.Card(app.Grid));
             stack.Children.Add(note);
+            _error = LTheme.Label("", 12, true, LTheme.Red);
+            _error.TextWrapping = TextWrapping.Wrap;
+            stack.Children.Add(_error);
             stack.Children.Add(buttons);
             Content = new ScrollViewer { Content = stack, Padding = new Thickness(16) };
         }
@@ -90,9 +120,44 @@ namespace OpenTuner.Linux.UI
             int port;
             if (!int.TryParse(_port.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out port) || port < 1024 || port > 65000)
             {
+                _error.Text = "The UDP base port must be a number between 1024 and 65000.";
                 _port.Focus();
                 return false;
             }
+            bool dual = _second.IsChecked == true;
+            int port2 = _s.SecondBasePort;
+            string host2 = (_host2.Text ?? "").Trim();
+            if (dual)
+            {
+                if (!int.TryParse(_port2.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out port2) || port2 < 1024 || port2 > 65000)
+                {
+                    _error.Text = "The second base port must be a number between 1024 and 65000.";
+                    _port2.Focus();
+                    return false;
+                }
+                if (!LinuxSettings.BasePortsCompatible(port, port2))
+                {
+                    _error.Text = "The two base ports must be at least 100 apart (for example 9900 and 10000).";
+                    _port2.Focus();
+                    return false;
+                }
+                System.Net.IPAddress ip;
+                if (host2.Length > 0 && !System.Net.IPAddress.TryParse(host2, out ip))
+                {
+                    _error.Text = "The second PicoTuner address must be an IP address (or blank to find it automatically).";
+                    _host2.Focus();
+                    return false;
+                }
+                if (host2.Length > 0 && host2 == (_host.Text ?? "").Trim())
+                {
+                    _error.Text = "The second PicoTuner needs a different address from the first.";
+                    _host2.Focus();
+                    return false;
+                }
+            }
+            _s.SecondPicoTuner = dual;
+            _s.SecondHost = host2;
+            _s.SecondBasePort = port2;
             _s.Host = (_host.Text ?? "").Trim();
             _s.AutoDiscover = _discover.IsChecked == true;
             _s.BasePort = port;
