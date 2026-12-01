@@ -71,6 +71,8 @@ namespace OpenTuner.Linux.UI
             _mute.MinWidth = 64;
             _mute.Click += (s, e) => SetMuted(!_muted, true);
             _volume = new Slider { Minimum = 0, Maximum = 100, Value = 70, Width = 100, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0) };
+            // The Fluent slider draws its thumb ~8 px below its middle: lift it level with the buttons.
+            _volume.RenderTransform = new Avalonia.Media.TranslateTransform(0, -8);
             _volume.PropertyChanged += (s, e) => { if (e.Property == RangeBase.ValueProperty) VolumeChanged?.Invoke(Rx, (int)_volume.Value); };
             _snapshot = LTheme.Button("SNAPSHOT");
             _snapshot.Click += (s, e) => SnapshotRequested?.Invoke(Rx);
