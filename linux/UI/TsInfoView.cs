@@ -37,12 +37,6 @@ namespace OpenTuner.Linux.UI
         public override void Render(DrawingContext g)
         {
             g.FillRectangle(LTheme.B(Color.FromRgb(10, 23, 38)), new Rect(Bounds.Size));
-            double fs = Math.Max(8.5, Math.Min(11.5, (Bounds.Height - 10) / 7 / 1.45));
-            double labelW = T("Video / audio", fs, false, LTheme.Muted).Width + 10;
-            double textW = Math.Min(labelW + 150, Bounds.Width * 0.45);
-            var graph = new Rect(textW + 16, 8, Math.Max(40, Bounds.Width - textW - 26), Math.Max(30, Bounds.Height - 30));
-
-            // ---- text column
             string[,] rows =
             {
                 { "TS bitrate", _kbps > 0 ? _kbps.ToString("0", CultureInfo.InvariantCulture) + " kb/s" : "—" },
@@ -53,17 +47,69 @@ namespace OpenTuner.Linux.UI
                 { "Video / audio", Or(_st.VideoType) + " / " + Or(_st.AudioType) },
                 { "TS to", string.IsNullOrEmpty(_st.TsAddress) ? "—" : _st.TsAddress + ":" + _st.TsPort }
             };
-            double y = 6;
-            using (g.PushClip(new Rect(0, 0, textW + 8, Bounds.Height)))
-            for (int i = 0; i < rows.GetLength(0); i++)
+            int count = rows.GetLength(0);
+
+            // Wide (1 or 2 receivers): details left, graph right.
+            // Narrow (4 receivers, ~330 px column): details on top, graph underneath.
+            bool stacked = Bounds.Width < 560;
+            double fs = stacked ? 10.5 : Math.Max(8.5, Math.Min(11.5, (Bounds.Height - 10) / 7 / 1.45));
+            double lineH = T("Ag", fs, false, LTheme.Muted).Height + 1;
+            double labelW = T("Video / audio", fs, false, LTheme.Muted).Width + 10;
+            double textW = stacked ? Bounds.Width - 16 : Math.Min(labelW + 170, Bounds.Width * 0.45);
+            // Narrow: a 2 x 2 grid of two-line cells above the graph, as the Windows 4-receiver layout.
+            double textH = stacked ? Math.Min(4 * lineH + 4, Math.Max(0, Bounds.Height - 6)) : Bounds.Height;
+            double keyH = T("Ag", 9.5, true, LTheme.Muted).Height + 4;
+
+            Rect graph;
+            if (stacked)
             {
-                var label = T(rows[i, 0], fs, false, LTheme.Muted);
-                var value = T(rows[i, 1], fs, true, LTheme.Text);
-                if (y + label.Height > Bounds.Height) break;
-                g.DrawText(label, new Point(10, y));
-                g.DrawText(value, new Point(10 + labelW, y));
-                y += label.Height + 1;
+                double top = 6 + textH + 6;
+                double h = Bounds.Height - top - keyH - 4;
+                graph = h >= 40 ? new Rect(8, top, Math.Max(40, Bounds.Width - 16), h) : default(Rect);
             }
+            else graph = new Rect(textW + 16, 8, Math.Max(40, Bounds.Width - textW - 26), Math.Max(30, Bounds.Height - 8 - keyH - 4));
+
+            // ---- details (clipped to their own area so nothing runs under the graph)
+            double y = 6;
+            if (stacked)
+            {
+                string kbps = _kbps > 0 ? _kbps.ToString("0", CultureInfo.InvariantCulture) + " kb/s" : "—";
+                string useful = _kbps > 0 ? _usefulKbps.ToString("0", CultureInfo.InvariantCulture) + " kb/s" : "—";
+                string nulls = double.IsNaN(_nullPct) ? "—" : _nullPct.ToString("0", CultureInfo.InvariantCulture) + " %";
+                string tsTo = string.IsNullOrEmpty(_st.TsAddress) ? "—" : _st.TsAddress + ":" + _st.TsPort;
+                string[,] cells =
+                {
+                    { "TS", kbps, "Null", nulls },
+                    { "No nulls", useful, "TS to", tsTo },
+                    { "Video", Or(_st.VideoType), "Service", Or(_st.Service) },
+                    { "Audio", Or(_st.AudioType), "Provider", Or(_st.Provider) }
+                };
+                double cellW = (Bounds.Width - 16) / 2;
+                double cellLabel = T("Provider", fs, false, LTheme.Muted).Width + 6;
+                for (int c = 0; c < 4; c++)
+                {
+                    double cx = 8 + (c % 2) * cellW, cy = 6 + (c / 2) * (2 * lineH + 2);
+                    using (g.PushClip(new Rect(cx, cy, cellW - 6, 2 * lineH)))
+                    {
+                        for (int line = 0; line < 2; line++)
+                        {
+                            g.DrawText(T(cells[c, line * 2], fs, false, LTheme.Muted), new Point(cx, cy + line * lineH));
+                            g.DrawText(T(cells[c, line * 2 + 1], fs, true, LTheme.Text), new Point(cx + cellLabel, cy + line * lineH));
+                        }
+                    }
+                }
+            }
+            else using (g.PushClip(new Rect(0, 0, 8 + textW, 6 + textH)))
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (y + lineH > 6 + textH + 1) break;
+                    g.DrawText(T(rows[i, 0], fs, false, LTheme.Muted), new Point(8, y));
+                    g.DrawText(T(rows[i, 1], fs, true, LTheme.Text), new Point(8 + labelW, y));
+                    y += lineH;
+                }
+            }
+            if (graph.Width <= 0 || graph.Height <= 0) return;
 
             // ---- graph
             g.FillRectangle(LTheme.B(Color.FromRgb(7, 19, 31)), graph);
@@ -77,16 +123,24 @@ namespace OpenTuner.Linux.UI
                 double gy = graph.Bottom - graph.Height * i / 4;
                 g.DrawLine(grid, new Point(graph.Left, gy), new Point(graph.Right, gy));
                 var l = T((max * i / 4).ToString("0", CultureInfo.InvariantCulture), 9, false, LTheme.Muted);
-                g.DrawText(l, new Point(graph.Left + 3, gy - l.Height));
+                if (graph.Height >= 60 || i == 2) g.DrawText(l, new Point(graph.Left + 3, gy - l.Height));
             }
             Line(g, graph, _total, max, TotalColour);
             Line(g, graph, _useful, max, UsefulColour);
-            var key1 = T("■ TS kb/s", 10, true, TotalColour);
-            var key2 = T("■ without nulls", 10, true, UsefulColour);
-            var span = T("last 2 minutes", 10, false, LTheme.Muted);
-            g.DrawText(key1, new Point(graph.Left, graph.Bottom + 3));
-            g.DrawText(key2, new Point(graph.Left + key1.Width + 12, graph.Bottom + 3));
-            g.DrawText(span, new Point(graph.Right - span.Width, graph.Bottom + 3));
+
+            // ---- key under the graph: drop "last 2 minutes" if it would collide
+            var key1 = T("■ TS kb/s", 9.5, true, TotalColour);
+            var key2 = T("■ without nulls", 9.5, true, UsefulColour);
+            var span = T("last 2 min", 9.5, false, LTheme.Muted);
+            double ky = graph.Bottom + 3;
+            using (g.PushClip(new Rect(0, ky, Bounds.Width, keyH)))
+            {
+                g.DrawText(key1, new Point(graph.Left, ky));
+                double x2 = graph.Left + key1.Width + 10;
+                g.DrawText(key2, new Point(x2, ky));
+                if (x2 + key2.Width + 12 + span.Width <= graph.Right)
+                    g.DrawText(span, new Point(graph.Right - span.Width, ky));
+            }
         }
 
         private static void Line(DrawingContext g, Rect r, double[] data, double max, Color c)

@@ -109,6 +109,10 @@ namespace OpenTuner.Linux
             var quad = new MainWindow(demo: true) { Width = 1920, Height = 1080 };
             quad.DemoQuad(); Shot(quad, "main-quad-1080");
             quad.Width = 1500; quad.Height = 900; Shot(quad, "main-quad-900");
+            quad.Width = 1920; quad.Height = 1080;
+            for (int rx = 0; rx < 4; rx++) quad.SelectTabForScreenshot(rx, 2);
+            Shot(quad, "main-quad-tsinfo");
+            for (int rx = 0; rx < 4; rx++) quad.SelectTabForScreenshot(rx, 0);
             var chatWin = quad.DemoChat(); chatWin.Width = 1400; Shot(chatWin, "chat");
             var settings = new SettingsWindow(new LinuxSettings());
             Shot(settings, "settings");
