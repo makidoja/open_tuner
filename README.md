@@ -6,6 +6,8 @@ OpenTuner M0CKE is an actively developed interface based on the original **[Open
 
 > **Latest release — v1.6.4** ([release notes](RELEASE_NOTES_1.6.4.md)): The features described here are being developed and hardware-tested on the [`connect-state-test` branch](https://github.com/makidoja/open_tuner/tree/connect-state-test). Builds are experimental. The existing `modern-ui` branch is being kept separate during this work.
 
+> **Support OpenTuner (M0CKE):** if it is useful to you, you can support development on Ko-fi: **https://ko-fi.com/m0cke** (also the ♥ DONATE button in the app). Thank you!
+
 ## Highlights
 
 - **One, two, or four receiver views**, including a working 2×2 four-receiver display.

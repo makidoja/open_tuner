@@ -182,13 +182,25 @@ namespace opentuner
             left.Controls.Add(qo100);
 
             // Keep HELP adjacent to CONNECTED, independent of left toolbar content.
-            Panel right = new Panel { Dock = DockStyle.Right, Width = 190, BackColor = Color.Transparent };
+            Panel right = new Panel { Dock = DockStyle.Right, Width = 270, BackColor = Color.Transparent };
             Button help = ToolButton("HELP", delegate { OpenUserManual(); });
             help.Name = "ModernCompactHelpButton";
             help.Dock = DockStyle.Left;
             help.Width = 64;
             help.Margin = new Padding(0);
             right.Controls.Add(help);
+            right.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 6, BackColor = Color.Transparent });
+
+            // Support the project (Ko-fi), left of HELP.
+            Button donate = ToolButton("\u2665 DONATE", delegate { OpenUrl(DonateUrl); });
+            donate.Name = "ModernCompactDonateButton";
+            donate.AutoSize = false;
+            donate.Dock = DockStyle.Left;
+            donate.Width = 80;
+            donate.Margin = new Padding(0);
+            donate.ForeColor = Color.FromArgb(255, 120, 130);
+            new ToolTip().SetToolTip(donate, "Support OpenTuner (M0CKE) development: ko-fi.com/m0cke");
+            right.Controls.Add(donate);
 
             if (connectButton == null)
                 connectButton = ToolButton("CONNECT", delegate { });
@@ -306,6 +318,21 @@ namespace opentuner
                 total += width + c.Margin.Horizontal;
             }
             return total;
+        }
+
+        public const string DonateUrl = "https://ko-fi.com/m0cke";
+
+        private static void OpenUrl(string url)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "Unable to open {Url}", url);
+                MessageBox.Show("Could not open " + url, "OpenTuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
 
         private static void OpenUserManual()
