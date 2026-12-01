@@ -42,6 +42,14 @@ firewall is running, allow these UDP ports in (default base port 9900):
 
 For example with ufw: `sudo ufw allow 9901,9941:9942,9997/udp`.
 
+### Two PicoTuners (4 receivers)
+
+Set the second PicoTuner (Winter Hill mode) to its own base port, at least
+100 away from the first (default 10000). In **Settings**, tick *Use a second
+PicoTuner for RX C and D* and enter its address (or leave it blank to find it
+automatically). RX C/D are the second unit's RX 1/2 and LNB C/D are its
+inputs A/B. Open its ports too: `sudo ufw allow 10001,10041:10042/udp`.
+
 ## Use
 
 - **SETTINGS**: receiver address (found automatically from the PicoTuner's
