@@ -273,6 +273,9 @@ namespace OpenTuner.Linux.UI
                 {
                     Current.Stats[rx].Tick();
                     _panels[rx].ShowTsStats(Current.Stats[rx]);
+                    string size = "", audio = "";
+                    _players[rx]?.MediaInfo(out size, out audio);
+                    _panels[rx].ShowMediaInfo(size, audio);
                 }
             };
 
@@ -810,6 +813,7 @@ namespace OpenTuner.Linux.UI
             var b = new ReceiverStatus { ScanState = 0, FrequencyKHz = 10499250, SymbolRate = 333 };
             Current.Stats[0].Demo();
             _panels[0].ShowTsStats(Current.Stats[0]);
+            _panels[0].ShowMediaInfo("1280 x 720", "48,000 Hz, 2 channels");
             OnStatus(0, a);
             OnStatus(1, b);
             _panels[0].LoadTuning(a.FrequencyKHz, a.SymbolRate, 9750000, 0);
@@ -824,7 +828,7 @@ namespace OpenTuner.Linux.UI
             if (on) ToggleFullScreen(rx); else ExitFullScreen();
         }
 
-        public void SelectTunerDataForScreenshot(int rx) { SelectTabForScreenshot(rx, 1); }
+        public void SelectTunerDataForScreenshot(int rx) { SelectTabForScreenshot(rx, 2); }
 
         public void SelectTabForScreenshot(int rx, int index)
         {

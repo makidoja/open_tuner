@@ -122,6 +122,18 @@ namespace OpenTuner.Linux.Player
             if (_mpv != IntPtr.Zero) Mpv.mpv_set_property_string(_mpv, "mute", mute ? "yes" : "no");
         }
 
+        public void MediaInfo(out string size, out string audio)
+        {
+            size = ""; audio = "";
+            if (_mpv == IntPtr.Zero || !Playing) return;
+            int w, h, rate, ch;
+            if (int.TryParse(Mpv.Get(_mpv, "width"), out w) && int.TryParse(Mpv.Get(_mpv, "height"), out h) && w > 0 && h > 0)
+                size = w + " x " + h;
+            int.TryParse(Mpv.Get(_mpv, "audio-params/channel-count"), out ch);
+            if (int.TryParse(Mpv.Get(_mpv, "audio-params/samplerate"), out rate))
+                audio = VlcPlayer.AudioText(rate, ch);
+        }
+
         public string Snapshot(string folder, string baseName)
         {
             if (_mpv == IntPtr.Zero || !Playing) return null;
@@ -221,6 +233,16 @@ namespace OpenTuner.Linux.Player
         [DllImport(Lib)] public static extern int mpv_command(IntPtr ctx, IntPtr[] args);
         [DllImport(Lib)] public static extern int mpv_stream_cb_add_ro(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string protocol, IntPtr userData, OpenFn open);
         [DllImport(Lib)] public static extern ulong mpv_client_api_version();
+        [DllImport(Lib)] public static extern IntPtr mpv_get_property_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        [DllImport(Lib)] public static extern void mpv_free(IntPtr data);
+
+        public static string Get(IntPtr ctx, string name)
+        {
+            IntPtr p = mpv_get_property_string(ctx, name);
+            if (p == IntPtr.Zero) return "";
+            try { return Marshal.PtrToStringUTF8(p) ?? ""; }
+            finally { mpv_free(p); }
+        }
 
         [DllImport("libc", EntryPoint = "setlocale")]
         private static extern IntPtr setlocale(int category, string locale);

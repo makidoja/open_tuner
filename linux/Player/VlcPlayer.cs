@@ -132,6 +132,35 @@ namespace OpenTuner.Linux.Player
             if (_player != null) _player.Mute = mute;
         }
 
+        public void MediaInfo(out string size, out string audio)
+        {
+            size = ""; audio = "";
+            try
+            {
+                var player = _player;
+                if (player == null || !Playing) return;
+                uint w = 0, h = 0;
+                if (player.Size(0, ref w, ref h) && w > 0 && h > 0)
+                    size = w.ToString(System.Globalization.CultureInfo.InvariantCulture) + " x " + h.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var media = player.Media;
+                if (media == null) return;
+                foreach (var t in media.Tracks)
+                {
+                    if (t.TrackType != TrackType.Audio || t.Data.Audio.Rate == 0) continue;
+                    audio = AudioText((int)t.Data.Audio.Rate, (int)t.Data.Audio.Channels);
+                    break;
+                }
+            }
+            catch { }
+        }
+
+        internal static string AudioText(int rate, int channels)
+        {
+            if (rate <= 0) return "";
+            return rate.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " Hz" +
+                (channels > 0 ? ", " + channels + (channels == 1 ? " channel" : " channels") : "");
+        }
+
         public string Snapshot(string folder, string baseName)
         {
             if (_player == null || !Playing) return null;

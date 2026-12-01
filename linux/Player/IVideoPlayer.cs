@@ -17,6 +17,8 @@ namespace OpenTuner.Linux.Player
         void SetMute(bool mute);
         /// <summary>Save a PNG of the current frame; returns the path or null.</summary>
         string Snapshot(string folder, string baseName);
+        /// <summary>What the decoder reports, for TS Info: picture size ("1280 x 720") and audio ("48,000 Hz, 2 channels"); empty if unknown.</summary>
+        void MediaInfo(out string size, out string audio);
     }
 
     public static class Players
@@ -68,6 +70,7 @@ namespace OpenTuner.Linux.Player
         public void SetVolume(int volume) { }
         public void SetMute(bool mute) { }
         public string Snapshot(string folder, string baseName) { return null; }
+        public void MediaInfo(out string size, out string audio) { size = ""; audio = ""; }
         public void Dispose() { }
     }
 }

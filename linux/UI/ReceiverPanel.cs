@@ -117,8 +117,8 @@ namespace OpenTuner.Linux.UI
                 Items =
                 {
                     new TabItem { Header = Tab("Current"), Content = current },
-                    new TabItem { Header = Tab("Tuner Data"), Content = data },
                     new TabItem { Header = Tab("TS Info"), Content = _tsInfo = new TsInfoView() },
+                    new TabItem { Header = Tab("Tuner Data"), Content = data },
                     new TabItem { Header = Tab("Signal"), Content = _signal = new SignalMeterView(rx) }
                 },
                 Background = LTheme.B(Color.FromRgb(10, 23, 38)),
@@ -409,6 +409,9 @@ namespace OpenTuner.Linux.UI
 
         /// <summary>Once a second: measured TS bitrate for the TS Info tab.</summary>
         public void ShowTsStats(TsStats stats) { _tsInfo.UpdateStats(stats); }
+
+        /// <summary>Picture size / audio format from the player (TS Info).</summary>
+        public void ShowMediaInfo(string size, string audio) { _tsInfo.UpdateMedia(size, audio); }
 
         /// <summary>Full screen: hide everything but the video.</summary>
         public void SetVideoOnly(bool on)

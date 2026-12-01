@@ -97,7 +97,7 @@ namespace OpenTuner.Linux
             Shot(main, "main-idle");
             main.DemoLocked(); Shot(main, "main-locked");
             main.SelectTunerDataForScreenshot(0); Shot(main, "main-tunerdata");
-            main.SelectTabForScreenshot(0, 2); Shot(main, "main-tsinfo");
+            main.SelectTabForScreenshot(0, 1); Shot(main, "main-tsinfo");
             main.DemoIpReceiver();
             main.SelectTabForScreenshot(0, 3); main.SelectTabForScreenshot(1, 3);
             for (int i = 0; i < 60; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); System.Threading.Thread.Sleep(16); }
@@ -110,7 +110,7 @@ namespace OpenTuner.Linux
             quad.DemoQuad(); Shot(quad, "main-quad-1080");
             quad.Width = 1500; quad.Height = 900; Shot(quad, "main-quad-900");
             quad.Width = 1920; quad.Height = 1080;
-            for (int rx = 0; rx < 4; rx++) quad.SelectTabForScreenshot(rx, 2);
+            for (int rx = 0; rx < 4; rx++) quad.SelectTabForScreenshot(rx, 1);
             Shot(quad, "main-quad-tsinfo");
             for (int rx = 0; rx < 4; rx++) quad.SelectTabForScreenshot(rx, 0);
             var chatWin = quad.DemoChat(); chatWin.Width = 1400; Shot(chatWin, "chat");
