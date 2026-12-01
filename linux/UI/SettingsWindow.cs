@@ -54,10 +54,11 @@ namespace OpenTuner.Linux.UI
             // ---- MiniTiouner (USB)
             var usb = new LTheme.FieldGrid(220);
             _usbInterface = LTheme.Combo();
-            _usbInterface.Items.Add("Automatic (PicoTuner, then FTDI module)");
-            _usbInterface.Items.Add("FTDI module (MiniTiouner Express / S / Pro 2 / BATC V2)");
+            _usbInterface.Items.Add("Automatic (PicoTuner, then FTDI)");
+            _usbInterface.Items.Add("FTDI module (Express / S / Pro 2 / V2)");
             _usbInterface.Items.Add("PicoTuner (USB)");
             _usbInterface.SelectedIndex = _s.UsbInterface;
+            _usbInterface.MaxWidth = 380;
             usb.Add("Hardware interface", _usbInterface);
             _usbFound = LTheme.Label("", 12, true, LTheme.Text);
             _usbFound.TextWrapping = TextWrapping.Wrap;
@@ -67,11 +68,11 @@ namespace OpenTuner.Linux.UI
             _usbAccess.TextWrapping = TextWrapping.Wrap;
             _usbAccess.VerticalAlignment = VerticalAlignment.Center;
             usb.Add("USB access", _usbAccess, 40);
-            var detect = LTheme.Button("DETECT"); detect.Width = 90; detect.Height = 30;
+            var detect = LTheme.Button("DETECT"); detect.Width = 80; detect.Height = 30;
             detect.Click += (s, e) => RefreshUsb();
-            var setup = LTheme.Button("SET UP USB ACCESS…"); setup.Width = 170; setup.Height = 30;
+            var setup = LTheme.Button("SET UP ACCESS…"); setup.Width = 130; setup.Height = 30;
             setup.Click += async (s, e) => await SetUpUsbAccess();
-            var copyCmd = LTheme.Button("COPY TERMINAL COMMAND"); copyCmd.Width = 190; copyCmd.Height = 30;
+            var copyCmd = LTheme.Button("COPY COMMAND"); copyCmd.Width = 120; copyCmd.Height = 30;
             copyCmd.Click += async (s, e) =>
             {
                 string m; var found = UsbNimInterface.Detect(_usbInterface.SelectedIndex, out m);
@@ -284,7 +285,7 @@ namespace OpenTuner.Linux.UI
                 return;
             }
             bool ok = UsbAccess.CanOpen(found.Main) && (found.Second == null || UsbAccess.CanOpen(found.Second));
-            _usbAccess.Text = ok ? "OK: this user can open it." : "Needs a one-time setup so this user can open it: press SET UP USB ACCESS.";
+            _usbAccess.Text = ok ? "OK: this user can open it." : "Needs a one-time setup so this user can open it: press SET UP ACCESS.";
             _usbAccess.Foreground = LTheme.B(ok ? LTheme.Green : LTheme.Amber);
         }
 

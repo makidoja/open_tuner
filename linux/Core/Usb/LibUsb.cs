@@ -113,7 +113,7 @@ namespace OpenTuner.Linux.Core.Usb
                     int r = libusb_open(dev, out handle);
                     if (r == 0) return handle;
                     error = r == ErrorAccess
-                        ? "no permission to open the USB device (run the one-time USB setup: see Settings > MiniTiouner)"
+                        ? "no permission to open the USB device (SETTINGS > MiniTiouner > SET UP ACCESS, then replug it)"
                         : Error(r);
                     return IntPtr.Zero;
                 }

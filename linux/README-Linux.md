@@ -51,8 +51,8 @@ running its USB firmware.
    is *Automatic* (PicoTuner first, then the FTDI module), or choose one.
    *Found* shows what is plugged in.
 2. **USB access (once):** Linux only lets programs open USB devices once a
-   rule allows it. Press **SET UP USB ACCESS…** (asks for your password), or
-   **COPY TERMINAL COMMAND** and paste it into a terminal. Then unplug the
+   rule allows it. Press **SET UP ACCESS…** (asks for your password), or
+   **COPY COMMAND** and paste it into a terminal. Then unplug the
    MiniTiouner and plug it back in.
 3. **Default tuner settings**, as in the Windows MiniTiouner settings: start
    frequency and symbol rate, LNB LO for RX A and RX B, RF inputs (both on A,
