@@ -98,3 +98,8 @@ inputs A/B. Open its ports too: `sudo ufw allow 10001,10041:10042/udp`.
 Settings: `~/.config/opentuner-m0cke/settings.json`
 Logs: `~/.local/share/opentuner-m0cke/logs/`
 Snapshots: `~/Pictures/OpenTuner/` (can be changed in SETTINGS)
+
+## Support
+
+If OpenTuner is useful to you, you can support its development on Ko-fi:
+**https://ko-fi.com/m0cke** (also the **♥ DONATE** button in the app). Thank you!

@@ -78,6 +78,8 @@ namespace OpenTuner.Linux.UI
         private StackPanel _topLeft;
         private Button _settingsButton, _snapshotsButton, _chatButton;
         private ChatWindow _chat;
+        private Button _donate;
+        public const string DonateUrl = "https://ko-fi.com/m0cke";
         private TextBlock _brand;
 
         /// <summary>
@@ -93,6 +95,7 @@ namespace OpenTuner.Linux.UI
             _brand.IsVisible = !tight;
             _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
+            _donate.Content = narrow ? "♥" : "♥ DONATE";
             _spectrumCheck.Content = narrow ? "QO-100" : "QO-100 spectrum";
             bool four = _settings.ActiveReceivers == 4;
             _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = four ? (narrow ? 112 : 128) : narrow ? 128 : 150;
@@ -153,6 +156,11 @@ namespace OpenTuner.Linux.UI
             _lnbD.SelectedIndex = LnbIndex(_settings.LnbVoltage[3]);
             _lnbC.SelectionChanged += (s, e) => SetLnb(2, _lnbC.SelectedIndex);
             _lnbD.SelectionChanged += (s, e) => SetLnb(3, _lnbD.SelectedIndex);
+            // Support the project (Ko-fi).
+            _donate = TopButton("♥ DONATE");
+            _donate.Foreground = LTheme.B(Color.FromRgb(255, 120, 130));
+            ToolTip.SetTip(_donate, "Support OpenTuner (M0CKE) development: ko-fi.com/m0cke");
+            _donate.Click += (s, e) => OpenUrl(DonateUrl);
             var help = TopButton("HELP");
             help.Click += (s, e) => OpenUrl("https://github.com/makidoja/open_tuner#linux");
             _connect = LTheme.Button("CONNECT", true);
@@ -171,6 +179,7 @@ namespace OpenTuner.Linux.UI
             left.Children.Add(_lnbC);
             left.Children.Add(_lnbD);
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            right.Children.Add(_donate);
             right.Children.Add(help);
             right.Children.Add(_connect);
             var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 40 };
