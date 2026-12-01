@@ -41,6 +41,28 @@ PicoTuner and MiniTiouner support will follow.
    `sudo apt install libfuse2t64` on Ubuntu 24.04) and the `.tar.gz`
    (run `./opentuner` from the extracted folder) still work.
 
+## MiniTiouner on USB
+
+OpenTuner can also use a MiniTiouner on USB: the FTDI module (MiniTiouner
+Express, MiniTiouner-S, Pro 2, BATC V2 and dual-tuner boards) or a PicoTuner
+running its USB firmware.
+
+1. **SETTINGS → Receiver type → MiniTiouner on USB.** *Hardware interface*
+   is *Automatic* (PicoTuner first, then the FTDI module), or choose one.
+   *Found* shows what is plugged in.
+2. **USB access (once):** Linux only lets programs open USB devices once a
+   rule allows it. Press **SET UP USB ACCESS…** (asks for your password), or
+   **COPY TERMINAL COMMAND** and paste it into a terminal. Then unplug the
+   MiniTiouner and plug it back in.
+3. **Default tuner settings**, as in the Windows MiniTiouner settings: start
+   frequency and symbol rate, LNB LO for RX A and RX B, RF inputs (both on A,
+   A/B, B/A, both on B) and the LNB A / B supplies. Untick *Start with these
+   settings at every CONNECT* to start where you left off instead.
+
+The kernel's serial driver (`ftdi_sio`) is detached from the MiniTiouner
+while OpenTuner uses it. libusb is needed (installed by default on Ubuntu;
+otherwise `sudo apt install libusb-1.0-0`).
+
 ## Network
 
 The PicoTuner sends its status and video to the PC that tuned it. If a
