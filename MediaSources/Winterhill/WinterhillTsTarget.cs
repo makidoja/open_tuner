@@ -10,7 +10,10 @@ namespace opentuner.MediaSources.WinterHill
     {
         private readonly string[] _tsDestination = { "", "", "", "" };
 
-        public override bool SupportsTsRedirect => _connected;
+        // WebSocket: once connected. UDP (Winter Hill / PicoTuner): as soon as we are
+        // listening, because a receiver still sending to another PC sends its status
+        // there too, so this PC stays "CONNECTING" until the TS is pulled over.
+        public override bool SupportsTsRedirect => _connected || (hw_device != 1 && _udpListening);
 
         public override string LocalTsAddress => _LocalIp ?? "";
 
@@ -51,10 +54,14 @@ namespace opentuner.MediaSources.WinterHill
 
             if (hw_device == 1)
                 WSSetTS(device);
-            else
+            else if (_current_frequency[device] > 0 && _current_sr[device] > 0)
                 // PicoTuner / Winter Hill UDP send the TS to whoever tunes them,
                 // so re-send the current tune from this PC.
                 SetFrequency(device, (uint)_current_frequency[device], (uint)_current_sr[device], false);
+            else
+                // Nothing tuned from this PC yet (e.g. still CONNECTING because the
+                // receiver reports to another PC): tune the saved default instead.
+                SetFrequency(device, _settings.DefaultFrequency[device], _settings.DefaultSR[device], true);
 
             VideoChangeCB?.Invoke(device + 1, false);
             playing[device] = false;

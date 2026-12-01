@@ -153,9 +153,12 @@ namespace opentuner.MediaSources.WinterHill
             return _settings.WinterHillUdpHost;
         }
 
+        private volatile bool _udpListening;
+
         public void ConnectWinterHillUDP(int port)
         {
             runtimeUdpHost = _settings.WinterHillUdpHost;
+            _udpListening = true;
 
             // Each PicoTuner sends two receiver status sections on its own
             // base+1 port. Keep their local IDs separate, then map into
@@ -202,6 +205,7 @@ namespace opentuner.MediaSources.WinterHill
 
         public void DisconnectWinterHillUDP()
         {
+            _udpListening = false;
             System.Threading.Interlocked.Exchange(ref lastPicoStatusTicks, 0);
             longmynd_status?.Close();
             longmynd_status = null;
