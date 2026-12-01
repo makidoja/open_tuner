@@ -152,7 +152,7 @@ namespace OpenTuner.Linux.UI
             DockPanel.SetDock(footer, Dock.Bottom);
             var root = new DockPanel();
             root.Children.Add(footer);
-            root.Children.Add(new ScrollViewer { Content = stack, Padding = new Thickness(16) });
+            root.Children.Add(new ScrollViewer { Content = stack, Padding = new Thickness(16), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
             Content = root;
         }
 
