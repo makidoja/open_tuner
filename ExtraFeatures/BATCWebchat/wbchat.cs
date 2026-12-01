@@ -536,9 +536,13 @@ namespace opentuner
             if (e.Button == MouseButtons.Right) { lbUsers.SelectedIndex = -1; }
         }
 
+        // Paste: insert at the cursor (replacing only any highlighted text), as Ctrl+V does.
+        // It used to replace the whole message with the clipboard.
         private void selectAllToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            txtMessage.Text = Clipboard.GetText();
+            if (!Clipboard.ContainsText()) return;
+            txtMessage.Focus();
+            txtMessage.SelectedText = Clipboard.GetText().Replace("\r", " ").Replace("\n", " ");
         }
 
         private void getSignalReportData(int tuner)
