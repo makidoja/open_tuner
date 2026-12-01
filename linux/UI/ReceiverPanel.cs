@@ -44,6 +44,7 @@ namespace OpenTuner.Linux.UI
         private readonly Button _tune;
         private readonly TextBlock _freqLabel, _loLabel, _srLabel, _rfLabel;
         private bool _quad, _videoOnly;
+        private TabControl _tabs;
         private readonly SignalMeterView _signal;
         private readonly TsInfoView _tsInfo;
         private bool _muted;
@@ -111,7 +112,7 @@ namespace OpenTuner.Linux.UI
             var data = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), Margin = new Thickness(10, 6) };
             Place(data, _data1, 0, 0); Place(data, _data2, 0, 1);
 
-            var tabs = new TabControl
+            var tabs = _tabs = new TabControl
             {
                 Items =
                 {
@@ -214,6 +215,16 @@ namespace OpenTuner.Linux.UI
                 _root.Children.Add(_videoHost);
             }
             ArrangeTuneBox(quad);
+            // Quad: compact tab headers so all four fit on one line in the narrow column.
+            foreach (var item in _tabs.Items)
+            {
+                var ti = item as TabItem;
+                if (ti == null) continue;
+                ti.Padding = quad ? new Thickness(7, 0) : new Thickness(12, 0);
+                ti.MinHeight = quad ? 30 : 40;
+                var tb = ti.Header as TextBlock;
+                if (tb != null) tb.FontSize = quad ? 11.5 : 12.5;
+            }
             _side.IsVisible = quad && !_videoOnly;
             _bottom.IsVisible = !quad && !_videoOnly;
         }

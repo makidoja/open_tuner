@@ -96,7 +96,7 @@ namespace OpenTuner.Linux.UI
             if (four)
             {
                 // Tabs / tune column left of each video; the header shares what is left.
-                double side = Math.Max(260, Math.Min(340, panel * 0.36));
+                double side = Math.Max(310, Math.Min(340, panel * 0.36));
                 foreach (var p in _panels) p.SetSideWidth(side);
                 panel -= side + 10;
             }
