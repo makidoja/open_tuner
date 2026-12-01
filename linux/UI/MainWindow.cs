@@ -401,8 +401,8 @@ namespace OpenTuner.Linux.UI
                 var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
                 name.Children.Add(new Border { Width = 11, Height = 11, Background = LTheme.B(QuickTuneView.ReceiverColour(rx)) });
                 name.Children.Add(LTheme.Label("RX " + (char)('A' + rx), 11.5, true, LTheme.Text));
-                _scanChecks[rx] = new CheckBox { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinHeight = 20, Padding = new Thickness(0) };
-                _rotateChecks[rx] = new CheckBox { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinHeight = 20, Padding = new Thickness(0) };
+                _scanChecks[rx] = SmallCheck();
+                _rotateChecks[rx] = SmallCheck();
                 ToolTip.SetTip(_scanChecks[rx], "RX " + (char)('A' + rx) + ": Auto Scan QO-100 for a free signal");
                 ToolTip.SetTip(_rotateChecks[rx], "RX " + (char)('A' + rx) + ": rotate between stations every 30 s");
                 _scanChecks[rx].IsCheckedChanged += (s, e) => { if (!_syncingScan) _scan.SetEnabled(r, _scanChecks[r].IsChecked == true); };
@@ -411,7 +411,7 @@ namespace OpenTuner.Linux.UI
                 _scanStatus[rx].HorizontalAlignment = HorizontalAlignment.Center;
                 _scanStatus[rx].VerticalAlignment = VerticalAlignment.Center;
                 _scanStatus[rx].TextTrimming = TextTrimming.CharacterEllipsis;
-                var row = new Control[] { name, _scanChecks[rx], _rotateChecks[rx], _scanStatus[rx] };
+                var row = new Control[] { name, Shrink(_scanChecks[rx]), Shrink(_rotateChecks[rx]), _scanStatus[rx] };
                 for (int c = 0; c < 4; c++) { Grid.SetRow(row[c], rx + 1); Grid.SetColumn(row[c], c); g.Children.Add(row[c]); }
                 _scanRow[rx] = name;
             }
@@ -420,6 +420,20 @@ namespace OpenTuner.Linux.UI
         }
 
         private Grid _scanGrid;
+
+        /// <summary>Tick box for the 24 px scan rows. The Fluent CheckBox wants 32 px of height,
+        /// which clipped the bottom edge, so it is laid out at 28 px and scaled to 75 % (≈15 px box).</summary>
+        private static CheckBox SmallCheck() => new CheckBox
+        {
+            MinHeight = 0, MinWidth = 0, Height = 28, Width = 28, Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+
+        private static Control Shrink(Control c) => new LayoutTransformControl
+        {
+            LayoutTransform = new ScaleTransform(0.75, 0.75), Child = c,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
 
         /// <summary>Only the rows for receivers in use.</summary>
         private void ShowScanRows(int n)
