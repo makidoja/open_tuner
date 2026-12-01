@@ -141,6 +141,7 @@ jobs:
             echo ""
             echo "Prefer not to install? The AppImage and tarball run without installing."
             echo ""
+            if [ -f linux/RELEASE_NOTES.md ]; then cat linux/RELEASE_NOTES.md; echo ""; fi
             echo "Built from: $(git log -1 --format=%s)"
             echo ""
             echo "Commit: ${GITHUB_SHA}"
