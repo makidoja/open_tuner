@@ -10,6 +10,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using OpenTuner.Linux.Core;
 using Serilog;
@@ -53,45 +54,47 @@ namespace OpenTuner.Linux.UI
             Title = "QO-100 Wideband Chat";
             Icon = LTheme.AppIcon();
             Width = Math.Max(600, settings.ChatWidth); Height = Math.Max(400, settings.ChatHeight);
-            MinWidth = 520; MinHeight = 320;
+            MinWidth = 600; MinHeight = 320;
             Background = LTheme.B(LTheme.Bg);
             Topmost = settings.ChatStayOnTop;
 
             // ---- top: nick, connection, stay on top
-            _nick = LTheme.TextBox(); _nick.Width = 150; _nick.Text = settings.ChatNick ?? "";
+            _nick = LTheme.TextBox(); _nick.Width = 120; _nick.Text = settings.ChatNick ?? "";
             _nick.Watermark = "callsign";
             _nick.KeyDown += (s, e) => { if (e.Key == Key.Enter) SetNick(); };
-            _setNick = LTheme.Button("SET NICK"); _setNick.Width = 90; _setNick.Height = 30;
+            _setNick = LTheme.Button("SET NICK"); _setNick.Width = 84; _setNick.Height = 30;
             _setNick.Click += (s, e) => SetNick();
             _connected = LTheme.Label("Connecting…", 12, true, LTheme.Muted);
             _connected.VerticalAlignment = VerticalAlignment.Center;
-            var autoLogin = LTheme.Check("Log in on connect");
+            var autoLogin = LTheme.Check("Auto log on");
             autoLogin.IsChecked = settings.ChatAutoLogin;
             autoLogin.IsCheckedChanged += (s, e) => _settings.ChatAutoLogin = autoLogin.IsChecked == true;
             var onTop = LTheme.Check("Stay on top");
             onTop.IsChecked = settings.ChatStayOnTop;
             onTop.IsCheckedChanged += (s, e) => { _settings.ChatStayOnTop = onTop.IsChecked == true; Topmost = _settings.ChatStayOnTop; };
-            var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(10, 8, 10, 6) };
-            top.Children.Add(Centre(LTheme.Label("NICK:", 12, true, LTheme.Muted)));
-            top.Children.Add(_nick); top.Children.Add(_setNick);
-            top.Children.Add(Centre(autoLogin)); top.Children.Add(Centre(onTop));
-            top.Children.Add(_connected);
 
-            // ---- signal report row
-            var reports = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 0, 10, 6) };
-            reports.Children.Add(Centre(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted)));
+
+            // One line, left to right: nick, set nick, auto log on, stay on top,
+            // dish, signal reports, connected. Wraps only if the window is narrow.
+            var top = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 8, 10, 6) };
+            void Add(Control c, double gap = 10) { c.VerticalAlignment = VerticalAlignment.Center; c.Margin = new Thickness(0, 2, gap, 2); top.Children.Add(c); }
+            Add(LTheme.Label("NICK:", 12, true, LTheme.Muted), 6);
+            Add(_nick, 6); Add(_setNick, 14);
+            Add(autoLogin); Add(onTop, 14);
+            _dish = LTheme.TextBox(); _dish.Width = 70; _dish.Text = settings.ChatDish ?? ""; _dish.Watermark = "e.g. 1.2";
+            _dish.LostFocus += (s, e) => _settings.ChatDish = (_dish.Text ?? "").Trim();
+            Add(LTheme.Label("DISH (m):", 12, true, LTheme.Muted), 6);
+            Add(_dish, 14);
             for (int rx = 0; rx < 4; rx++)
             {
                 int r = rx;
-                _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 64; _report[rx].Height = 28;
+                _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 56; _report[rx].Height = 30;
                 ToolTip.SetTip(_report[rx], "Put a signal report for RX " + (char)('A' + rx) + " in the message box (and the clipboard)");
                 _report[rx].Click += async (s, e) => await SignalReport(r);
-                reports.Children.Add(_report[rx]);
+                if (rx == 0) Add(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted), 6);
+                Add(_report[rx], rx == 3 ? 16 : 6);
             }
-            _dish = LTheme.TextBox(); _dish.Width = 80; _dish.Text = settings.ChatDish ?? ""; _dish.Watermark = "e.g. 1.2";
-            _dish.LostFocus += (s, e) => _settings.ChatDish = (_dish.Text ?? "").Trim();
-            reports.Children.Add(Centre(LTheme.Label("  Dish (m):", 12, false, LTheme.Muted)));
-            reports.Children.Add(_dish);
+            Add(_connected, 0);
 
             // ---- users | transcript
             _users = new ListBox
@@ -100,6 +103,15 @@ namespace OpenTuner.Linux.UI
                 FontWeight = FontWeight.SemiBold, FontSize = 12.5, Width = 180
             };
             ToolTip.SetTip(_users, "Double-click a name to mention them");
+            // Single-spaced names (the Fluent list item is padded for touch).
+            _users.Styles.Add(new Avalonia.Styling.Style(x => x.OfType<ListBoxItem>())
+            {
+                Setters =
+                {
+                    new Avalonia.Styling.Setter(ListBoxItem.PaddingProperty, new Thickness(8, 2)),
+                    new Avalonia.Styling.Setter(Layoutable.MinHeightProperty, 0d)
+                }
+            });
             _users.DoubleTapped += (s, e) =>
             {
                 var who = _users.SelectedItem as string;
@@ -138,8 +150,8 @@ namespace OpenTuner.Linux.UI
             body.Children.Add(right);
 
             var root = new DockPanel();
-            DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(reports, Dock.Top);
-            root.Children.Add(top); root.Children.Add(reports); root.Children.Add(body);
+            DockPanel.SetDock(top, Dock.Top);
+            root.Children.Add(top); root.Children.Add(body);
             Content = root;
 
             Opened += (s, e) => UpdateReportButtons();

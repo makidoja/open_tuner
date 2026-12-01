@@ -59,7 +59,7 @@ namespace OpenTuner.Linux.Core
         public string ChatDish { get; set; } = "";
         public string ChatSigReport { get; set; } = DefaultSigReport;
         public int ChatFontSize { get; set; } = 12;
-        public int ChatWidth { get; set; } = 900;
+        public int ChatWidth { get; set; } = 1060;
         public int ChatHeight { get; set; } = 600;
         public string MediaPath { get; set; } = "";
         public int WindowWidth { get; set; } = 1500;
@@ -128,6 +128,7 @@ namespace OpenTuner.Linux.Core
             if (ChatDish == null) ChatDish = "";
             if (string.IsNullOrWhiteSpace(ChatSigReport)) ChatSigReport = DefaultSigReport;
             if (ChatFontSize < 8 || ChatFontSize > 30) ChatFontSize = 12;
+            if (ChatWidth == 900) ChatWidth = 1060;   // 0.1.8 default, too narrow for the one-line header
             if (SecondBasePort < 1024 || SecondBasePort > 65000) SecondBasePort = 10000;
             if (SecondPicoTuner) Receivers = 2;
             if (Receivers != 1 && Receivers != 2) Receivers = 2;
