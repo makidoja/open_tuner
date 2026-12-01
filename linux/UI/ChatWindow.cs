@@ -59,7 +59,7 @@ namespace OpenTuner.Linux.UI
             Topmost = settings.ChatStayOnTop;
 
             // ---- top: nick, connection, stay on top
-            _nick = LTheme.TextBox(); _nick.Width = 120; _nick.Text = settings.ChatNick ?? "";
+            _nick = LTheme.TextBox(); _nick.Width = 110; _nick.Text = settings.ChatNick ?? "";
             _nick.Watermark = "callsign";
             _nick.KeyDown += (s, e) => { if (e.Key == Key.Enter) SetNick(); };
             _setNick = LTheme.Button("SET NICK"); _setNick.Width = 84; _setNick.Height = 30;
@@ -88,7 +88,7 @@ namespace OpenTuner.Linux.UI
             for (int rx = 0; rx < 4; rx++)
             {
                 int r = rx;
-                _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 56; _report[rx].Height = 30;
+                _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 52; _report[rx].Height = 30; _report[rx].Padding = new Thickness(2, 0); _report[rx].MinWidth = 0;
                 ToolTip.SetTip(_report[rx], "Put a signal report for RX " + (char)('A' + rx) + " in the message box (and the clipboard)");
                 _report[rx].Click += async (s, e) => await SignalReport(r);
                 if (rx == 0) Add(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted), 6);
