@@ -134,10 +134,27 @@ namespace OpenTuner.Linux.UI
                 Foreground = LTheme.B(MsgColour), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6),
                 Inlines = new InlineCollection()
             };
+            // Right click: copy the highlighted text (or select everything first).
+            var copyItem = new MenuItem { Header = "Copy" };
+            copyItem.Click += async (s, e) => await CopyText(_chat.SelectedText);
+            var selectAllChat = new MenuItem { Header = "Select all" };
+            selectAllChat.Click += (s, e) => _chat.SelectAll();
+            _chat.ContextMenu = new ContextMenu { Items = { copyItem, selectAllChat } };
+            _chat.ContextMenu.Opening += (s, e) => copyItem.IsEnabled = !string.IsNullOrEmpty(_chat.SelectedText);
             _chatScroll = new ScrollViewer { Content = _chat, Background = LTheme.B(Color.FromRgb(7, 19, 31)), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
 
             // ---- message entry
             _message = LTheme.TextBox(); _message.IsEnabled = false;
+            var paste = new MenuItem { Header = "Paste" };
+            paste.Click += (s, e) => { _message.Focus(); _message.Paste(); };
+            var copyMsg = new MenuItem { Header = "Copy" };
+            copyMsg.Click += (s, e) => _message.Copy();
+            var cut = new MenuItem { Header = "Cut" };
+            cut.Click += (s, e) => _message.Cut();
+            var selectAllMsg = new MenuItem { Header = "Select all" };
+            selectAllMsg.Click += (s, e) => _message.SelectAll();
+            _message.ContextFlyout = null;
+            _message.ContextMenu = new ContextMenu { Items = { paste, copyMsg, cut, selectAllMsg } };
             _message.Watermark = "Set your nick to chat";
             _message.KeyDown += (s, e) => { if (e.Key == Key.Enter) SendMessage(); };
             _send = LTheme.Button("SEND", true); _send.Width = 90; _send.Height = 32; _send.IsEnabled = false;
@@ -164,6 +181,13 @@ namespace OpenTuner.Linux.UI
 
             Opened += (s, e) => UpdateReportButtons();
             Activated += (s, e) => UpdateReportButtons();
+        }
+
+        private async Task CopyText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            try { if (Clipboard != null) await Clipboard.SetTextAsync(text); }
+            catch (Exception ex) { Log.Warning(ex, "[BATC-CHAT] Copy failed"); }
         }
 
         private static Control Centre(Control c) { c.VerticalAlignment = VerticalAlignment.Center; return c; }
