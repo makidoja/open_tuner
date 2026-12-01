@@ -66,6 +66,7 @@ namespace OpenTuner.Linux.UI
             var secondNote = LTheme.Label("Set the second PicoTuner's own base port to match (default 10000); it must be at least 100 " +
                 "away from the first. Firewall: sudo ufw allow 10001,10041:10042/udp", 11);
             secondNote.TextWrapping = TextWrapping.Wrap;
+            secondNote.MaxWidth = 370;
             second.Add("", secondNote, 46);
             var tools = LTheme.Button("PICOTUNER TOOLS…  (find units, set base port)"); tools.Height = 30;
             tools.HorizontalAlignment = HorizontalAlignment.Left;
