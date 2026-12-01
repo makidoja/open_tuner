@@ -27,7 +27,16 @@ namespace opentuner.MediaSources.WinterHill
             txtUDPBasePort.Text = _settings.WinterHillUdpBasePort.ToString();
             txtUDPIP.Text = _settings.WinterHillUdpHost.ToString();
             BuildSecondPicoSettings();
-            groupBox2.Height = 78;
+            // Wide enough for "Winter Hill UDP (BATC 4 RX)  ▼" (it was cut off, hiding the
+            // arrow, so it did not look like a selector).
+            comboDefaultInterface.Width = 262;
+            groupBox2.Height = 100;
+            groupBox2.Controls.Add(new Label
+            {
+                Text = "Only the settings for the selected interface are shown; change it to see the others.",
+                Location = new Point(24, 70), Size = new Size(440, 20),
+                ForeColor = Color.FromArgb(140, 160, 180)
+            });
             RefreshInterfaceSettingsLayout();
 
             Shown += delegate
