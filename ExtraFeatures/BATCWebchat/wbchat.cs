@@ -55,6 +55,14 @@ namespace opentuner
         private void EnsureChatLayout()
         {
             if (IsDisposed || splitContainer1.IsDisposed) return;
+            // The modern UI moves the message box into its own row with a SEND
+            // button (ModernBatcChatEnhancements); that row manages the layout.
+            if (txtMessage.Parent != splitContainer1.Panel2)
+            {
+                if (richChat.Dock != DockStyle.Fill) richChat.Dock = DockStyle.Fill;
+                lbChat.Visible = false;
+                return;
+            }
             if (txtMessage.Dock != DockStyle.Bottom) txtMessage.Dock = DockStyle.Bottom;
             if (txtMessage.Height < 28) txtMessage.Height = 30;
             if (richChat.Dock != DockStyle.Fill) richChat.Dock = DockStyle.Fill;

@@ -80,6 +80,57 @@ namespace opentuner
         }
 
         private static readonly Color Muted = Color.FromArgb(142, 165, 190);
+        private static readonly Color Accent = Color.FromArgb(28, 139, 253);
+
+        // The message box in its own row under the transcript, outlined, with a
+        // SEND button on the right (as the Linux version).
+        private static void BuildMessageRow(WebChatForm form, SplitContainer split)
+        {
+            TextBox message = GetMessageBox(form);
+            if (message == null || split == null || form.Controls.Find("ModernChatSend", true).Length > 0) return;
+            Panel panel2 = split.Panel2;
+
+            Panel row = new Panel { Name = "ModernChatMessageRow", Dock = DockStyle.Bottom, Height = 44, BackColor = Surface, Padding = new Padding(0, 6, 0, 2) };
+            Button send = new Button { Name = "ModernChatSend", Text = "SEND", Dock = DockStyle.Right, Width = 96, Enabled = false };
+            StyleButton(send, Muted, Accent);
+            send.Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
+            // A bordered box around the single-line TextBox gives a clear, taller input line.
+            Panel frame = new Panel { Dock = DockStyle.Fill, BackColor = Border, Padding = new Padding(1), Margin = Padding.Empty };
+            Panel inner = new Panel { Dock = DockStyle.Fill, BackColor = Surface2, Padding = new Padding(8, 7, 8, 0) };
+            Panel gap = new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Surface };
+
+            message.Parent = null;
+            message.Dock = DockStyle.Fill;
+            message.BorderStyle = BorderStyle.None;
+            message.BackColor = Surface2;
+            message.ForeColor = Text;
+            message.Font = new Font("Segoe UI", 11f);
+            inner.Controls.Add(message);
+            frame.Controls.Add(inner);
+            row.Controls.Add(frame);
+            row.Controls.Add(gap);
+            row.Controls.Add(send);
+            panel2.Controls.Add(row);
+            // Dock order: the transcript (Fill) in front of the bottom row.
+            RichTextBox richChat = Field<RichTextBox>(form, "richChat");
+            if (richChat != null) richChat.BringToFront();
+            inner.Click += delegate { message.Focus(); };
+            frame.Click += delegate { message.Focus(); };
+
+            MethodInfo sendMessage = typeof(WebChatForm).GetMethod("sendMessage", BindingFlags.Instance | BindingFlags.NonPublic);
+            send.Click += delegate
+            {
+                try { if (sendMessage != null) sendMessage.Invoke(form, null); }
+                catch (Exception ex) { Serilog.Log.Warning(ex, "[BATC-CHAT] Send failed"); }
+                message.Focus();
+            };
+            message.EnabledChanged += delegate { inner.BackColor = message.Enabled ? Surface2 : Surface; };
+            inner.BackColor = message.Enabled ? Surface2 : Surface;
+            send.Enabled = message.Enabled;
+            send.BackColor = send.Enabled ? Accent : Surface2;
+            send.ForeColor = send.Enabled ? Color.White : Muted;
+            SendMessage(message.Handle, EM_SETCUEBANNER, (IntPtr)1, message.Enabled ? "Message (Enter to send)" : "Set your nick to chat");
+        }
         private static readonly Color Red = Color.FromArgb(235, 80, 70);
 
         // One line across the top, left to right, as the Linux version:
@@ -99,22 +150,23 @@ namespace opentuner
             MethodInfo setNick = typeof(WebChatForm).GetMethod("setNick", BindingFlags.Instance | BindingFlags.NonPublic);
             ToolTip tips = new ToolTip();
 
-            FlowLayoutPanel bar = new FlowLayoutPanel
+            // Left: nick and options. Right (from DISH on): dish, signal reports, connected.
+            Panel bar = new Panel { Name = "ModernChatTopBar", Dock = DockStyle.Top, BackColor = Surface, Padding = new Padding(8, 6, 8, 6) };
+            FlowLayoutPanel leftBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = Surface, Margin = Padding.Empty };
+            FlowLayoutPanel rightBar = new FlowLayoutPanel
             {
-                Name = "ModernChatTopBar",
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                WrapContents = true,
-                BackColor = Surface,
-                Padding = new Padding(8, 6, 8, 6)
+                Dock = DockStyle.Right, WrapContents = false, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Surface, Margin = Padding.Empty
             };
+            bar.Controls.Add(leftBar);
+            bar.Controls.Add(rightBar);
+            FlowLayoutPanel target = leftBar;
 
             Func<Control, int, Control> add = (c, gap) =>
             {
                 Padding m = c.Margin;
                 c.Margin = new Padding(m.Left, m.Top, gap, m.Bottom);
-                bar.Controls.Add(c);
+                target.Controls.Add(c);
                 return c;
             };
 
@@ -221,6 +273,7 @@ namespace opentuner
             add(setNickButton, 16);
             add(autoLogOn, 10);
             if (onTop != null) add(onTop, 16);
+            target = rightBar;
             add(Caption("DISH (m):"), 4);
             add(dish, 16);
             add(Caption("SIG REPORT:"), 4);
@@ -229,6 +282,20 @@ namespace opentuner
             add(connected, 0);
 
             form.Controls.Add(bar);
+            // Height follows the left group, which wraps only when the window is narrow.
+            Action sizeBar = delegate
+            {
+                int leftWidth = Math.Max(100, bar.ClientSize.Width - bar.Padding.Horizontal - rightBar.Width);
+                int h = Math.Max(leftBar.GetPreferredSize(new Size(leftWidth, 0)).Height, rightBar.PreferredSize.Height);
+                int want = h + bar.Padding.Vertical;
+                if (bar.Height != want) bar.Height = want;
+            };
+            bar.Resize += delegate { sizeBar(); };
+            rightBar.SizeChanged += delegate { sizeBar(); };
+            sizeBar();
+            BuildMessageRow(form, split);
+            // Narrower than this the transcript wraps into an unreadable column.
+            form.MinimumSize = new Size(900, 420);
             // Dock order: the Fill split container must be in front of the Top bar.
             if (split != null) split.BringToFront();
             if (box != null) box.Visible = false;
@@ -256,6 +323,15 @@ namespace opentuner
                 }
                 TextBox message = GetMessageBox(form);
                 bool loggedIn = message != null && message.Enabled;
+                Button send = form.Controls.Find("ModernChatSend", true).Length > 0 ? form.Controls.Find("ModernChatSend", true)[0] as Button : null;
+                if (send != null && send.Enabled != loggedIn)
+                {
+                    send.Enabled = loggedIn;
+                    send.BackColor = loggedIn ? Accent : Surface2;
+                    send.ForeColor = loggedIn ? Color.White : Muted;
+                    if (message != null)
+                        SendMessage(message.Handle, EM_SETCUEBANNER, (IntPtr)1, loggedIn ? "Message (Enter to send)" : "Set your nick to chat");
+                }
                 string label = loggedIn ? "CHANGE" : "SET NICK";
                 if (setNickButton.Text != label)
                 {
