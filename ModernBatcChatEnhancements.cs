@@ -23,12 +23,12 @@ namespace opentuner
             {
                 try
                 {
-                    ImproveNickDisplay(form);
-                    BuildSidePanel(form, settings);
+                    BuildTopBar(form, settings);
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Chat must still remain usable if the enhancement cannot be attached.
+                    Serilog.Log.Warning(ex, "[BATC-CHAT] Could not build the chat top bar");
                 }
             };
         }
@@ -43,57 +43,6 @@ namespace opentuner
         {
             FieldInfo field = typeof(WebChatForm).GetField("txtMessage", InstanceFields);
             return field == null ? null : field.GetValue(form) as TextBox;
-        }
-
-        private static void ImproveNickDisplay(WebChatForm form)
-        {
-            FieldInfo statusField = typeof(WebChatForm).GetField("statusStrip1", InstanceFields);
-            StatusStrip status = statusField == null ? null : statusField.GetValue(form) as StatusStrip;
-            if (status == null) return;
-
-            status.AutoSize = false;
-            status.Height = 30;
-            status.BackColor = Surface;
-            status.ForeColor = Text;
-            status.SizingGrip = true;
-
-            ToolStripStatusLabel nickLabel = GetNickLabel(form);
-            if (nickLabel == null) return;
-
-            string nick = nickLabel.Text;
-            if (string.IsNullOrWhiteSpace(nick)) nick = "NONICK";
-            // Keep the user's own capitalisation: this label is also the nick
-            // that is sent to the chat and saved in the settings.
-            nickLabel.Text = nick.Trim();
-
-            if (status.Items["ModernBatcNickCaption"] == null)
-            {
-                ToolStripStatusLabel caption = new ToolStripStatusLabel
-                {
-                    Name = "ModernBatcNickCaption",
-                    Text = "NICK:",
-                    ForeColor = Text,
-                    BackColor = Surface2,
-                    Font = new Font("Segoe UI Semibold", 10f, FontStyle.Bold),
-                    Padding = new Padding(8, 3, 2, 3),
-                    Margin = new Padding(2, 2, 0, 2)
-                };
-
-                int index = status.Items.IndexOf(nickLabel);
-                if (index < 0) status.Items.Insert(0, caption);
-                else status.Items.Insert(index, caption);
-            }
-
-            nickLabel.IsLink = true;
-            nickLabel.LinkBehavior = LinkBehavior.NeverUnderline;
-            nickLabel.LinkColor = Cyan;
-            nickLabel.ActiveLinkColor = Green;
-            nickLabel.VisitedLinkColor = Cyan;
-            nickLabel.BackColor = Surface2;
-            nickLabel.Font = new Font("Segoe UI Semibold", 11f, FontStyle.Bold);
-            nickLabel.Padding = new Padding(2, 3, 10, 3);
-            nickLabel.Margin = new Padding(0, 2, 4, 2);
-            nickLabel.ToolTipText = "Click to set or change BATC chat nickname";
         }
 
         private static readonly Color Border = Color.FromArgb(40, 70, 100);
@@ -114,125 +63,180 @@ namespace opentuner
             button.AutoEllipsis = true;
         }
 
-        // Left-hand panel under the user list: four signal report buttons sized to the
-        // column, a Dish field for the report, and LOGIN with Stay on top beside it.
-        // Everything is laid out from the panel's real width, so nothing spills into
-        // the chat when the window theme or display scaling makes text larger.
-        private static void BuildSidePanel(WebChatForm form, WebChatSettings settings)
+        private static T Field<T>(WebChatForm form, string name) where T : class
         {
-            GroupBox box = form.Controls.Find("groupBox1", true).Length > 0
-                ? form.Controls.Find("groupBox1", true)[0] as GroupBox : null;
-            if (box == null || box.Controls["ModernChatLogin"] != null) return;
+            FieldInfo f = typeof(WebChatForm).GetField(name, InstanceFields);
+            return f == null ? null : f.GetValue(form) as T;
+        }
 
-            box.Text = "";
-            box.BackColor = Surface;
-
-            Button[] reports = new Button[4];
-            string[] rx = { "A", "B", "C", "D" };
-            for (int i = 0; i < 4; i++)
+        private static Label Caption(string text)
+        {
+            return new Label
             {
-                Control[] found = box.Controls.Find("btnSigReportTuner" + (i + 1), false);
-                reports[i] = found.Length > 0 ? found[0] as Button : null;
-                if (reports[i] == null) continue;
-                reports[i].Text = "Signal Report RX " + rx[i];
-                StyleButton(reports[i], Text, Border);
-            }
-
-            Label dishLabel = new Label
-            {
-                Name = "ModernChatDishLabel",
-                Text = "Dish",
-                AutoSize = false,
-                TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = Text,
-                BackColor = Surface,
-                Font = new Font("Segoe UI Semibold", 8.5f)
+                Text = text, AutoSize = true, ForeColor = Muted, BackColor = Surface,
+                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
+                Margin = new Padding(0, 9, 4, 0)
             };
-            TextBox dish = new TextBox
-            {
-                Name = "ModernChatDish",
-                Text = settings != null ? (settings.dish_size ?? "") : "",
-                BackColor = Surface2,
-                ForeColor = Text,
-                BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Segoe UI", 9f)
-            };
-            dish.HandleCreated += delegate { SendMessage(dish.Handle, EM_SETCUEBANNER, (IntPtr)1, "e.g. 1.2m"); };
-            dish.TextChanged += delegate { if (settings != null) settings.dish_size = dish.Text.Trim(); };
-            ToolTip tips = new ToolTip();
-            tips.SetToolTip(dish, "Dish size, added to signal reports as \"Dish: 1.2m\". Leave empty to leave it out.");
+        }
 
-            Button login = new Button { Name = "ModernChatLogin", Text = "LOGIN" };
-            StyleButton(login, Green, Green);
-            login.Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold);
-            tips.SetToolTip(login, "Log in to the BATC chat, or change your nickname");
+        private static readonly Color Muted = Color.FromArgb(142, 165, 190);
+        private static readonly Color Red = Color.FromArgb(235, 80, 70);
 
-            CheckBox onTop = box.Controls.Find("checkStayOnTop", false).Length > 0
-                ? box.Controls.Find("checkStayOnTop", false)[0] as CheckBox : null;
-            if (onTop != null)
-            {
-                onTop.Text = "Stay on top";
-                onTop.AutoSize = false;
-                onTop.ForeColor = Text;
-                onTop.BackColor = Surface;
-            }
-
-            box.Controls.Add(dishLabel);
-            box.Controls.Add(dish);
-            box.Controls.Add(login);
-
+        // One line across the top, left to right, as the Linux version:
+        // NICK [box] SET NICK, Auto log on, Stay on top, DISH (m) [box],
+        // SIG REPORT RX A..D, connected indicator. It wraps only when the
+        // window is too narrow. The old side panel and status bar go.
+        private static void BuildTopBar(WebChatForm form, WebChatSettings settings)
+        {
+            if (form.Controls.Find("ModernChatTopBar", false).Length > 0) return;
             ToolStripStatusLabel nickLabel = GetNickLabel(form);
-            MethodInfo originalNickClick = typeof(WebChatForm).GetMethod("txtNick_Click", BindingFlags.Instance | BindingFlags.NonPublic);
-            // Same path as clicking the nickname: the original dialog and setnick handler.
-            login.Click += delegate
+            GroupBox box = Field<GroupBox>(form, "groupBox1");
+            StatusStrip status = Field<StatusStrip>(form, "statusStrip1");
+            ToolStripStatusLabel connectedLabel = Field<ToolStripStatusLabel>(form, "lblConnected");
+            CheckBox onTop = Field<CheckBox>(form, "checkStayOnTop");
+            SplitContainer split = Field<SplitContainer>(form, "splitContainer1");
+            RichTextBox richChat = Field<RichTextBox>(form, "richChat");
+            MethodInfo setNick = typeof(WebChatForm).GetMethod("setNick", BindingFlags.Instance | BindingFlags.NonPublic);
+            ToolTip tips = new ToolTip();
+
+            FlowLayoutPanel bar = new FlowLayoutPanel
             {
-                if (nickLabel == null || nickLabel.IsDisposed) return;
+                Name = "ModernChatTopBar",
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                BackColor = Surface,
+                Padding = new Padding(8, 6, 8, 6)
+            };
+
+            Func<Control, int, Control> add = (c, gap) =>
+            {
+                Padding m = c.Margin;
+                c.Margin = new Padding(m.Left, m.Top, gap, m.Bottom);
+                bar.Controls.Add(c);
+                return c;
+            };
+
+            // ---- nick
+            string current = nickLabel != null ? (nickLabel.Text ?? "").Trim() : "";
+            if (current.Equals("NONICK", StringComparison.OrdinalIgnoreCase) || current.StartsWith("toolStrip", StringComparison.Ordinal)) current = "";
+            TextBox nick = new TextBox
+            {
+                Name = "ModernChatNick", Text = current, Width = 120,
+                BackColor = Surface2, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 10f), Margin = new Padding(0, 4, 0, 0)
+            };
+            nick.HandleCreated += delegate { SendMessage(nick.Handle, EM_SETCUEBANNER, (IntPtr)1, "callsign"); };
+            Button setNickButton = new Button { Name = "ModernChatSetNick", Text = "SET NICK", Width = 84, Height = 28, Margin = new Padding(0, 3, 0, 0) };
+            StyleButton(setNickButton, Green, Green);
+            setNickButton.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
+            tips.SetToolTip(setNickButton, "Log in to the BATC chat with this nickname, or change it");
+
+            Action applyNick = delegate
+            {
+                string n = nick.Text.Trim();
+                if (n.Length == 0 || n.Equals("NONICK", StringComparison.OrdinalIgnoreCase)) { nick.Focus(); return; }
+                bool changed = nickLabel == null || nickLabel.Text != n;
+                if (nickLabel != null) nickLabel.Text = n;    // keep the user's own capitalisation
+                if (settings != null) settings.nickname = n;
                 try
                 {
-                    if (originalNickClick == null)
-                        throw new MissingMethodException("WebChatForm.txtNick_Click was not found.");
-                    originalNickClick.Invoke(form, new object[] { nickLabel, EventArgs.Empty });
+                    if (setNick != null) setNick.Invoke(form, null);
+                    if (changed && richChat != null)
+                        WebChatForm.AddChat(richChat, DateTime.Now.ToString("HH:mm"), "Chat", "You are now known as '" + n + "'");
                 }
                 catch (Exception ex)
                 {
                     Exception inner = (ex as TargetInvocationException)?.InnerException ?? ex;
-                    MessageBox.Show("BATC chat nickname could not be set.\r\n\r\n" + inner.Message,
-                        "OpenTuner - BATC Chat", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Serilog.Log.Warning(inner, "[BATC-CHAT] Could not set nick");
                 }
             };
-
-            Action layout = delegate
+            setNickButton.Click += delegate { applyNick(); };
+            nick.KeyDown += (s, e) =>
             {
-                const int margin = 8;
-                const int rowHeight = 26;
-                const int gap = 5;
-                int width = Math.Max(60, box.ClientSize.Width - 2 * margin);
-                int y = 10;
-                foreach (Button report in reports)
-                {
-                    if (report == null) continue;
-                    report.SetBounds(margin, y, width, rowHeight);
-                    y += rowHeight + gap;
-                }
-                y += 2;
-                int labelWidth = TextRenderer.MeasureText("Dish", dishLabel.Font).Width + 6;
-                dishLabel.SetBounds(margin, y, labelWidth, dish.PreferredHeight);
-                dish.SetBounds(margin + labelWidth, y, Math.Max(30, width - labelWidth), dish.PreferredHeight);
-                y += Math.Max(rowHeight, dish.PreferredHeight) + gap + 2;
-
-                // Stay on top gets the width its text needs (box + label); LOGIN takes the rest.
-                int onTopWidth = onTop == null ? 0
-                    : TextRenderer.MeasureText(onTop.Text, onTop.Font).Width + 22;
-                int loginWidth = Math.Max(56, width - onTopWidth - 6);
-                login.SetBounds(margin, y, loginWidth, rowHeight + 2);
-                if (onTop != null)
-                    onTop.SetBounds(margin + loginWidth + 6, y + 1, Math.Max(40, width - loginWidth - 6), rowHeight);
-                y += rowHeight + 2 + margin;
-
-                if (box.Height != y) box.Height = y;
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                applyNick();
             };
-            box.Resize += delegate { layout(); };
-            layout();
+
+            // ---- options
+            CheckBox autoLogOn = new CheckBox
+            {
+                Name = "ModernChatAutoLogOn", Text = "Auto log on", AutoSize = true,
+                Checked = settings != null && settings.gui_autologin,
+                ForeColor = Text, BackColor = Surface, Font = new Font("Segoe UI", 9.5f),
+                Margin = new Padding(0, 7, 0, 0)
+            };
+            autoLogOn.CheckedChanged += delegate { if (settings != null) settings.gui_autologin = autoLogOn.Checked; };
+            tips.SetToolTip(autoLogOn, "Set your nickname automatically when the chat connects");
+            if (onTop != null)
+            {
+                onTop.Parent = null;
+                onTop.Text = "Stay on top";
+                onTop.AutoSize = true;
+                onTop.ForeColor = Text;
+                onTop.BackColor = Surface;
+                onTop.Font = new Font("Segoe UI", 9.5f);
+                onTop.Margin = new Padding(0, 7, 0, 0);
+            }
+
+            // ---- dish
+            TextBox dish = new TextBox
+            {
+                Name = "ModernChatDish", Width = 70,
+                Text = settings != null ? (settings.dish_size ?? "") : "",
+                BackColor = Surface2, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 10f), Margin = new Padding(0, 4, 0, 0)
+            };
+            dish.HandleCreated += delegate { SendMessage(dish.Handle, EM_SETCUEBANNER, (IntPtr)1, "e.g. 1.2"); };
+            dish.TextChanged += delegate { if (settings != null) settings.dish_size = dish.Text.Trim(); };
+            tips.SetToolTip(dish, "Dish size, added to signal reports as \"Dish: 1.2m\". Leave empty to leave it out.");
+
+            // ---- signal reports (the original buttons, so their handlers stay)
+            Button[] reports = new Button[4];
+            for (int i = 0; i < 4; i++)
+            {
+                reports[i] = Field<Button>(form, "btnSigReportTuner" + (i + 1));
+                if (reports[i] == null) continue;
+                reports[i].Parent = null;
+                reports[i].Text = "RX " + (char)('A' + i);
+                StyleButton(reports[i], Text, Border);
+                reports[i].AutoEllipsis = false;
+                reports[i].Size = new Size(52, 28);
+                reports[i].Margin = new Padding(0, 3, 0, 0);
+                tips.SetToolTip(reports[i], "Put a signal report for RX " + (char)('A' + i) + " in the message box (and the clipboard)");
+            }
+
+            // ---- connected indicator
+            Label connected = new Label
+            {
+                Name = "ModernChatConnected", AutoSize = true, Text = "● Connecting…",
+                ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
+                Margin = new Padding(0, 8, 0, 0)
+            };
+
+            add(Caption("NICK:"), 4);
+            add(nick, 6);
+            add(setNickButton, 16);
+            add(autoLogOn, 10);
+            if (onTop != null) add(onTop, 16);
+            add(Caption("DISH (m):"), 4);
+            add(dish, 16);
+            add(Caption("SIG REPORT:"), 4);
+            for (int i = 0; i < 4; i++)
+                if (reports[i] != null) add(reports[i], i == 3 ? 16 : 6);
+            add(connected, 0);
+
+            form.Controls.Add(bar);
+            // Dock order: the Fill split container must be in front of the Top bar.
+            if (split != null) split.BringToFront();
+            if (box != null) box.Visible = false;
+            if (status != null) status.Visible = false;
+
+            // Only receivers that exist get a report button.
+            for (int i = 0; i < 4; i++)
+                if (reports[i] != null) reports[i].Visible = reports[i].Enabled;
 
             Timer stateTimer = new Timer { Interval = 300 };
             stateTimer.Tick += delegate
@@ -243,14 +247,24 @@ namespace opentuner
                     stateTimer.Dispose();
                     return;
                 }
+                bool on = connectedLabel != null && (connectedLabel.Text ?? "").IndexOf("True", StringComparison.OrdinalIgnoreCase) >= 0;
+                string text = on ? "● Connected" : "● Not connected";
+                if (connected.Text != text)
+                {
+                    connected.Text = text;
+                    connected.ForeColor = on ? Green : Red;
+                }
                 TextBox message = GetMessageBox(form);
-                bool loggedIn = message != null && message.Enabled && nickLabel != null &&
-                                !string.IsNullOrWhiteSpace(nickLabel.Text) &&
-                                !string.Equals(nickLabel.Text.Trim(), "NONICK", StringComparison.OrdinalIgnoreCase);
-                string text = loggedIn ? "CHANGE NICK" : "LOGIN";
-                if (login.Text != text) login.Text = text;
-                login.ForeColor = loggedIn ? Cyan : Green;
-                login.FlatAppearance.BorderColor = loggedIn ? Border : Green;
+                bool loggedIn = message != null && message.Enabled;
+                string label = loggedIn ? "CHANGE" : "SET NICK";
+                if (setNickButton.Text != label)
+                {
+                    setNickButton.Text = label;
+                    setNickButton.ForeColor = loggedIn ? Cyan : Green;
+                    setNickButton.FlatAppearance.BorderColor = loggedIn ? Border : Green;
+                }
+                for (int i = 0; i < 4; i++)
+                    if (reports[i] != null && reports[i].Visible != reports[i].Enabled) reports[i].Visible = reports[i].Enabled;
             };
             stateTimer.Start();
         }

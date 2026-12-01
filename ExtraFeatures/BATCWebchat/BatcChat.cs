@@ -26,10 +26,11 @@ namespace opentuner.ExtraFeatures.BATCWebchat
             // Never reopen across monitors or at dimensions too small for chat.
             Rectangle area = Screen.FromPoint(
                 new Point(wc_settings.gui_chat_x, wc_settings.gui_chat_y)).WorkingArea;
-            int maxWidth = Math.Max(640, Math.Min(1200, area.Width));
+            int maxWidth = Math.Max(640, Math.Min(1400, area.Width));
             int maxHeight = Math.Max(420, Math.Min(850, area.Height));
-            int width = Math.Max(Math.Min(760, maxWidth),
-                Math.Min(wc_settings.gui_chat_width > 0 ? wc_settings.gui_chat_width : 900, maxWidth));
+            // The one-line top bar needs about 1120 px; narrower windows wrap it.
+            int width = Math.Max(Math.Min(1120, maxWidth),
+                Math.Min(wc_settings.gui_chat_width > 0 ? wc_settings.gui_chat_width : 1120, maxWidth));
             int height = Math.Max(Math.Min(480, maxHeight),
                 Math.Min(wc_settings.gui_chat_height > 0 ? wc_settings.gui_chat_height : 650, maxHeight));
             int left = Math.Max(area.Left, Math.Min(wc_settings.gui_chat_x, area.Right - width));
