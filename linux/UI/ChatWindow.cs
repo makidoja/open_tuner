@@ -43,6 +43,7 @@ namespace OpenTuner.Linux.UI
         private readonly Button[] _report = new Button[4];
         private SocketIO _client;
         private int _lines;
+        private string _rightClickText = "";
         private bool _closingForReal;
         private string _myNick = "";
 
@@ -134,17 +135,32 @@ namespace OpenTuner.Linux.UI
                 Foreground = LTheme.B(MsgColour), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6),
                 Inlines = new InlineCollection()
             };
-            // Right click: copy the highlighted text (or select everything first).
-            var copyItem = new MenuItem { Header = "Copy" };
-            copyItem.Click += async (s, e) => await CopyText(_chat.SelectedText);
-            var selectAllChat = new MenuItem { Header = "Select all" };
-            selectAllChat.Click += (s, e) => _chat.SelectAll();
-            _chat.ContextMenu = new ContextMenu { Items = { copyItem, selectAllChat } };
-            _chat.ContextMenu.Opening += (s, e) => copyItem.IsEnabled = !string.IsNullOrEmpty(_chat.SelectedText);
             _chatScroll = new ScrollViewer { Content = _chat, Background = LTheme.B(Color.FromRgb(7, 19, 31)), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
 
+            // Right click on the transcript: Copy / Select all. Opened by hand on
+            // the right button, because the text block takes the click (and
+            // would clear the highlighted text) before a ContextMenu can open.
+            var copyItem = new MenuItem { Header = "Copy" };
+            copyItem.Click += async (s, e) => await CopyText(_rightClickText);
+            var selectAllChat = new MenuItem { Header = "Select all" };
+            selectAllChat.Click += (s, e) => _chat.SelectAll();
+            var chatMenu = new ContextMenu { Items = { copyItem, selectAllChat } };
+            _chatScroll.AddHandler(PointerPressedEvent, (s, e) =>
+            {
+                if (!e.GetCurrentPoint(_chatScroll).Properties.IsRightButtonPressed) return;
+                _rightClickText = _chat.SelectedText;   // keep the highlight
+                e.Handled = true;
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+            _chatScroll.AddHandler(PointerReleasedEvent, (s, e) =>
+            {
+                if (e.InitialPressMouseButton != MouseButton.Right) return;
+                e.Handled = true;
+                copyItem.IsEnabled = !string.IsNullOrEmpty(_rightClickText);
+                chatMenu.Open(_chatScroll);
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+
             // ---- message entry
-            _message = LTheme.TextBox(); _message.IsEnabled = false;
+            _message = LTheme.TextBox();
             var paste = new MenuItem { Header = "Paste" };
             paste.Click += (s, e) => { _message.Focus(); _message.Paste(); };
             var copyMsg = new MenuItem { Header = "Copy" };
@@ -154,7 +170,19 @@ namespace OpenTuner.Linux.UI
             var selectAllMsg = new MenuItem { Header = "Select all" };
             selectAllMsg.Click += (s, e) => _message.SelectAll();
             _message.ContextFlyout = null;
-            _message.ContextMenu = new ContextMenu { Items = { paste, copyMsg, cut, selectAllMsg } };
+            var messageMenu = new ContextMenu { Items = { paste, copyMsg, cut, selectAllMsg } };
+            _message.AddHandler(PointerPressedEvent, (s, e) =>
+            {
+                if (e.GetCurrentPoint(_message).Properties.IsRightButtonPressed) e.Handled = true;
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+            _message.AddHandler(PointerReleasedEvent, (s, e) =>
+            {
+                if (e.InitialPressMouseButton != MouseButton.Right) return;
+                e.Handled = true;
+                bool hasSelection = !string.IsNullOrEmpty(_message.SelectedText);
+                copyMsg.IsEnabled = cut.IsEnabled = hasSelection;
+                messageMenu.Open(_message);
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
             _message.Watermark = "Set your nick to chat";
             _message.KeyDown += (s, e) => { if (e.Key == Key.Enter) SendMessage(); };
             _send = LTheme.Button("SEND", true); _send.Width = 90; _send.Height = 32; _send.IsEnabled = false;
@@ -261,7 +289,7 @@ namespace OpenTuner.Linux.UI
             _connected.Text = on ? "● Connected" : "● Not connected";
             _connected.Foreground = LTheme.B(on ? LTheme.Green : LTheme.Red);
             bool canChat = on && _myNick.Length > 0;
-            _message.IsEnabled = _send.IsEnabled = canChat;
+            _send.IsEnabled = canChat;   // the box stays usable for typing / pasting
             _message.Watermark = canChat ? "Message (Enter to send)" : on ? "Set your nick to chat" : "Not connected";
         }
 
@@ -285,7 +313,7 @@ namespace OpenTuner.Linux.UI
         private void SendMessage()
         {
             string msg = (_message.Text ?? "").Trim();
-            if (msg.Length == 0 || _client == null || !_client.Connected) return;
+            if (msg.Length == 0 || _client == null || !_client.Connected || _myNick.Length == 0) return;
             _client.EmitAsync("message", new ChatMessage { Message = msg });
             _message.Text = "";
         }
