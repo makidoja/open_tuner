@@ -346,8 +346,12 @@ namespace OpenTuner.Linux.UI
                 if (double.IsNaN(_rxMHz[rx]) || _rxMHz[rx] < StartMHz || _rxMHz[rx] > StartMHz + SpanMHz) continue;
                 double x = X(_rxMHz[rx]);
                 Color c = _rxLocked[rx] ? RxColour[rx] : Color.FromArgb(160, RxColour[rx].R, RxColour[rx].G, RxColour[rx].B);
-                double top = plot.Top + rx * (plot.Height - BandPlanHeight) / _receivers + 2;
-                g.DrawLine(new Pen(new SolidColorBrush(c), 1.5), new Point(x, top + 10), new Point(x, plot.Bottom - BandPlanHeight));
+                // Each marker stays inside its own row (A top ... D bottom), as on Windows.
+                double rowH = (plot.Height - BandPlanHeight) / _receivers;
+                double top = plot.Top + rx * rowH + 2;
+                double bottom = plot.Top + (rx + 1) * rowH - 1;
+                if (bottom > top + 12)
+                    g.DrawLine(new Pen(new SolidColorBrush(c), 1.5), new Point(x, top + 10), new Point(x, bottom));
                 var head = new StreamGeometry();
                 using (var ctx = head.Open())
                 {
