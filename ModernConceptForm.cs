@@ -643,7 +643,7 @@ namespace opentuner
                     Serilog.Log.Information("[CONNECT-DIAG] Disconnect returned={Result}", resetOk);
                     connectRequested = false;
                     audioInitialised = false;
-                    arrangedVideoControls.Clear();
+                    ReleaseAdoptedVideoControls();
                     visibleTuners = SelectedSourceIsLongmynd() ? 1 : 2;
                     RefreshLayoutOptions();
                     ApplyReceiverCount();
@@ -1420,6 +1420,29 @@ namespace opentuner
             return control is LibVLCSharp.WinForms.VideoView ||
                    control is FlyleafLib.Controls.WinForms.FlyleafHost ||
                    control is PictureBox;
+        }
+
+        // The players and their overlays (info bar, volume) were moved from the
+        // backend's panels into the receiver cards, so the backend's own
+        // disconnect cleanup no longer finds them. Remove and dispose them
+        // here; otherwise the first connection's info bar stayed in the card,
+        // and after reconnecting the new one never showed any information.
+        private void ReleaseAdoptedVideoControls()
+        {
+            foreach (Control c in arrangedVideoControls.ToArray())
+            {
+                try
+                {
+                    if (c.Parent != null) c.Parent.Controls.Remove(c);
+                    if (!c.IsDisposed) c.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Serilog.Log.Warning(ex, "Releasing an old video control ({Type})", c.GetType().Name);
+                }
+            }
+            Serilog.Log.Information("Released {Count} video controls from the previous connection", arrangedVideoControls.Count);
+            arrangedVideoControls.Clear();
         }
 
         internal void AdoptVideoControls()

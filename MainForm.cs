@@ -876,13 +876,23 @@ namespace opentuner
             }
 
 
+            // One overlay per receiver slot. Replace, don't append: after a
+            // disconnect / reconnect the new players get new overlays, and
+            // status updates (indexed by receiver) must reach those, not the
+            // discarded ones from the first connection (the info bar stayed empty).
             if (video_volume_display != null)
-                volume_display.Add(video_volume_display);
+                SetSlot(volume_display, nr, video_volume_display);
 
             if (video_info_display != null)
-                info_display.Add(video_info_display);
+                SetSlot(info_display, nr, video_info_display);
 
             return player;
+        }
+
+        private static void SetSlot<T>(List<T> list, int index, T item) where T : class
+        {
+            while (list.Count <= index) list.Add(null);
+            list[index] = item;
         }
 
         private void video_player_MouseWheel(object sender, MouseEventArgs e)
