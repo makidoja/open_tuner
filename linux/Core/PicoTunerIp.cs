@@ -89,7 +89,7 @@ namespace OpenTuner.Linux.Core
     ///   base+41+rx    transport stream to this PC (sent to whoever last tuned)
     ///   9997          PicoTuner discovery broadcasts
     /// </summary>
-    public sealed class PicoTunerIp : IDisposable
+    public sealed class PicoTunerIp : IReceiverSource
     {
         public event Action<int, ReceiverStatus> StatusChanged;
         public event Action<int, bool> LockChanged;
@@ -97,8 +97,8 @@ namespace OpenTuner.Linux.Core
         public event Action<int, string> HostLearned;
 
         public const int MaxReceivers = 4;
-        public readonly TsPipe[] Pipes = { new TsPipe(), new TsPipe(), new TsPipe(), new TsPipe() };
-        public readonly TsStats[] Stats = { new TsStats(), new TsStats(), new TsStats(), new TsStats() };
+        public TsPipe[] Pipes { get; } = { new TsPipe(), new TsPipe(), new TsPipe(), new TsPipe() };
+        public TsStats[] Stats { get; } = { new TsStats(), new TsStats(), new TsStats(), new TsStats() };
         private readonly ReceiverStatus[] _status = { new ReceiverStatus(), new ReceiverStatus(), new ReceiverStatus(), new ReceiverStatus() };
         private readonly long[] _pendingKHz = new long[MaxReceivers];
 
@@ -828,6 +828,21 @@ namespace OpenTuner.Linux.Core
                     _packets++;
                     int pid = ((data[i + 1] & 0x1F) << 8) | data[i + 2];
                     if (pid == 0x1FFF) _nulls++;
+                }
+            }
+        }
+
+        /// <summary>Whole, aligned packets (from <see cref="TsInspector"/>).</summary>
+        public void AddPackets(byte[] data, int offset, int packets)
+        {
+            lock (_lock)
+            {
+                _bytes += packets * 188;
+                _packets += packets;
+                for (int k = 0; k < packets; k++)
+                {
+                    int i = offset + k * 188;
+                    if ((((data[i + 1] & 0x1F) << 8) | data[i + 2]) == 0x1FFF) _nulls++;
                 }
             }
         }

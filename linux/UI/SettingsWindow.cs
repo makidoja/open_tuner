@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using OpenTuner.Linux.Core;
+using OpenTuner.Linux.Core.Usb;
 
 namespace OpenTuner.Linux.UI
 {
@@ -17,6 +18,11 @@ namespace OpenTuner.Linux.UI
         private readonly ComboBox _receivers, _player;
         private readonly CheckBox _discover, _rememberMute, _autoConnect, _second;
         private readonly PicoTunerIp _pico;
+        private readonly ComboBox _type, _usbInterface, _defaultSr, _defaultRf, _defaultLnbA, _defaultLnbB;
+        private readonly TextBox _defaultFreq, _defaultLoA, _defaultLoB;
+        private readonly CheckBox _useDefaults;
+        private readonly TextBlock _usbFound, _usbAccess;
+        private readonly Control[] _ipSections, _usbSections;
 
         public SettingsWindow(LinuxSettings settings, PicoTunerIp pico = null)
         {
@@ -36,6 +42,85 @@ namespace OpenTuner.Linux.UI
             };
             Background = LTheme.B(LTheme.Bg);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+            // ---- receiver type
+            var typeGrid = new LTheme.FieldGrid(220);
+            _type = LTheme.Combo();
+            _type.Items.Add("PicoTuner / WinterHill over IP (network)");
+            _type.Items.Add("MiniTiouner on USB (FTDI module or PicoTuner)");
+            _type.SelectedIndex = _s.ReceiverType;
+            typeGrid.Add("Receiver", _type);
+
+            // ---- MiniTiouner (USB)
+            var usb = new LTheme.FieldGrid(220);
+            _usbInterface = LTheme.Combo();
+            _usbInterface.Items.Add("Automatic (PicoTuner, then FTDI module)");
+            _usbInterface.Items.Add("FTDI module (MiniTiouner Express / S / Pro 2 / BATC V2)");
+            _usbInterface.Items.Add("PicoTuner (USB)");
+            _usbInterface.SelectedIndex = _s.UsbInterface;
+            usb.Add("Hardware interface", _usbInterface);
+            _usbFound = LTheme.Label("", 12, true, LTheme.Text);
+            _usbFound.TextWrapping = TextWrapping.Wrap;
+            _usbFound.VerticalAlignment = VerticalAlignment.Center;
+            usb.Add("Found", _usbFound, 40);
+            _usbAccess = LTheme.Label("", 12, false, LTheme.Muted);
+            _usbAccess.TextWrapping = TextWrapping.Wrap;
+            _usbAccess.VerticalAlignment = VerticalAlignment.Center;
+            usb.Add("USB access", _usbAccess, 40);
+            var detect = LTheme.Button("DETECT"); detect.Width = 90; detect.Height = 30;
+            detect.Click += (s, e) => RefreshUsb();
+            var setup = LTheme.Button("SET UP USB ACCESS…"); setup.Width = 170; setup.Height = 30;
+            setup.Click += async (s, e) => await SetUpUsbAccess();
+            var copyCmd = LTheme.Button("COPY TERMINAL COMMAND"); copyCmd.Width = 190; copyCmd.Height = 30;
+            copyCmd.Click += async (s, e) =>
+            {
+                string m; var found = UsbNimInterface.Detect(_usbInterface.SelectedIndex, out m);
+                try { if (Clipboard != null) await Clipboard.SetTextAsync(UsbAccess.Command(found)); } catch { }
+                _usbAccess.Text = "Command copied: paste it into a terminal, then replug the MiniTiouner.";
+            };
+            var usbButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            usbButtons.Children.Add(detect); usbButtons.Children.Add(setup); usbButtons.Children.Add(copyCmd);
+            usb.Add("", usbButtons, 40);
+            _usbInterface.SelectionChanged += (s, e) => RefreshUsb();
+
+            // ---- MiniTiouner default tuner settings (as Windows)
+            var defaults = new LTheme.FieldGrid(220);
+            _useDefaults = LTheme.Check("Start with these settings at every CONNECT");
+            _useDefaults.IsChecked = _s.UsbUseDefaults;
+            ToolTip.SetTip(_useDefaults, "Untick to start with the frequency, LO, RF input and LNB supplies you last used");
+            defaults.Add("", _useDefaults);
+            _defaultFreq = LTheme.TextBox();
+            _defaultFreq.Text = (_s.UsbDefaultFrequencyKHz / 1000.0).ToString("0.000", CultureInfo.InvariantCulture);
+            _defaultSr = LTheme.Combo();
+            foreach (int sr in ReceiverPanel.SymbolRates) _defaultSr.Items.Add(sr.ToString(CultureInfo.InvariantCulture));
+            _defaultSr.SelectedIndex = Math.Max(0, Array.IndexOf(ReceiverPanel.SymbolRates, _s.UsbDefaultSymbolRate));
+            var freqRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,110") };
+            Grid.SetColumn(_defaultSr, 2);
+            freqRow.Children.Add(_defaultFreq); freqRow.Children.Add(_defaultSr);
+            defaults.Add("Start frequency (MHz), SR (kS)", freqRow);
+            _defaultLoA = LTheme.TextBox(); _defaultLoA.Text = (_s.UsbDefaultLoKHz[0] / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+            _defaultLoB = LTheme.TextBox(); _defaultLoB.Text = (_s.UsbDefaultLoKHz[1] / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+            var loRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*") };
+            Grid.SetColumn(_defaultLoB, 2);
+            loRow.Children.Add(_defaultLoA); loRow.Children.Add(_defaultLoB);
+            defaults.Add("LNB LO (MHz): RX A, RX B", loRow);
+            _defaultRf = LTheme.Combo();
+            _defaultRf.Items.Add("Both receivers on input A");
+            _defaultRf.Items.Add("RX A on input A, RX B on input B");
+            _defaultRf.Items.Add("RX A on input B, RX B on input A");
+            _defaultRf.Items.Add("Both receivers on input B");
+            _defaultRf.SelectedIndex = _s.UsbDefaultRfInput;
+            defaults.Add("RF inputs", _defaultRf);
+            _defaultLnbA = LnbCombo(_s.UsbDefaultLnbVolts[0]);
+            _defaultLnbB = LnbCombo(_s.UsbDefaultLnbVolts[1]);
+            defaults.Add("LNB A supply", _defaultLnbA);
+            defaults.Add("LNB B supply", _defaultLnbB);
+            _useDefaults.IsCheckedChanged += (s, e) =>
+            {
+                bool on = _useDefaults.IsChecked == true;
+                _defaultFreq.IsEnabled = _defaultSr.IsEnabled = _defaultLoA.IsEnabled = _defaultLoB.IsEnabled =
+                    _defaultRf.IsEnabled = _defaultLnbA.IsEnabled = _defaultLnbB.IsEnabled = on;
+            };
 
             var receiver = new LTheme.FieldGrid(220);
             _host = LTheme.TextBox(); _host.Text = _s.Host;
@@ -130,10 +215,21 @@ namespace OpenTuner.Linux.UI
             buttons.Children.Add(save);
 
             var stack = new StackPanel { Spacing = 10 };
-            stack.Children.Add(Section("RECEIVER  (PicoTuner / WinterHill over IP)"));
-            stack.Children.Add(LTheme.Card(receiver.Grid));
-            stack.Children.Add(Section("SECOND PICOTUNER  (Winter Hill mode, RX C / D)"));
-            stack.Children.Add(LTheme.Card(second.Grid));
+            stack.Children.Add(Section("RECEIVER TYPE"));
+            stack.Children.Add(LTheme.Card(typeGrid.Grid));
+            var ipHead = Section("RECEIVER  (PicoTuner / WinterHill over IP)");
+            var ipCard = LTheme.Card(receiver.Grid);
+            var secondHead = Section("SECOND PICOTUNER  (Winter Hill mode, RX C / D)");
+            var secondCard = LTheme.Card(second.Grid);
+            var usbHead = Section("MINITIOUNER  (USB)");
+            var usbCard = LTheme.Card(usb.Grid);
+            var defHead = Section("MINITIOUNER DEFAULT TUNER SETTINGS");
+            var defCard = LTheme.Card(defaults.Grid);
+            foreach (var c in new Control[] { ipHead, ipCard, secondHead, secondCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
+            _ipSections = new Control[] { ipHead, ipCard, secondHead, secondCard };
+            _usbSections = new Control[] { usbHead, usbCard, defHead, defCard };
+            _type.SelectionChanged += (s, e) => ShowType();
+            ShowType();
             stack.Children.Add(Section("APPLICATION"));
             stack.Children.Add(LTheme.Card(app.Grid));
             stack.Children.Add(note);
@@ -155,6 +251,52 @@ namespace OpenTuner.Linux.UI
             root.Children.Add(footer);
             root.Children.Add(new ScrollViewer { Content = stack, Padding = new Thickness(16), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
             Content = root;
+        }
+
+        private static ComboBox LnbCombo(int volts)
+        {
+            var c = LTheme.Combo();
+            c.Items.Add("Off"); c.Items.Add("13 V (vertical)"); c.Items.Add("18 V (horizontal)");
+            c.SelectedIndex = volts == 13 ? 1 : volts == 18 ? 2 : 0;
+            return c;
+        }
+
+        private static int Volts(ComboBox c) { return c.SelectedIndex == 1 ? 13 : c.SelectedIndex == 2 ? 18 : 0; }
+
+        private void ShowType()
+        {
+            bool usb = _type.SelectedIndex == 1;
+            foreach (var c in _ipSections) c.IsVisible = !usb;
+            foreach (var c in _usbSections) c.IsVisible = usb;
+            if (usb) RefreshUsb();
+        }
+
+        /// <summary>What is plugged in, and whether this user may open it.</summary>
+        private void RefreshUsb()
+        {
+            string message;
+            var found = UsbNimInterface.Detect(_usbInterface.SelectedIndex, out message);
+            _usbFound.Text = found != null ? found.ToString() : message;
+            _usbFound.Foreground = LTheme.B(found != null ? LTheme.Green : LTheme.Amber);
+            if (found == null)
+            {
+                _usbAccess.Text = UsbAccess.RuleInstalled ? "USB access is set up." : "Plug the MiniTiouner in, then press DETECT.";
+                return;
+            }
+            bool ok = UsbAccess.CanOpen(found.Main) && (found.Second == null || UsbAccess.CanOpen(found.Second));
+            _usbAccess.Text = ok ? "OK: this user can open it." : "Needs a one-time setup so this user can open it: press SET UP USB ACCESS.";
+            _usbAccess.Foreground = LTheme.B(ok ? LTheme.Green : LTheme.Amber);
+        }
+
+        private async System.Threading.Tasks.Task SetUpUsbAccess()
+        {
+            string m;
+            var found = UsbNimInterface.Detect(_usbInterface.SelectedIndex, out m);
+            _usbAccess.Text = "Asking for your password…";
+            string message = "";
+            bool ok = await System.Threading.Tasks.Task.Run(() => UsbAccess.Install(found, out message));
+            _usbAccess.Text = message;
+            _usbAccess.Foreground = LTheme.B(ok ? LTheme.Green : LTheme.Amber);
         }
 
         private int CurrentPort(int unit)
@@ -210,6 +352,22 @@ namespace OpenTuner.Linux.UI
                     return false;
                 }
             }
+            long defaultKHz, loA, loB;
+            if (_type.SelectedIndex == 1)
+            {
+                if (!ReceiverPanel.TryMHzToKHz(_defaultFreq.Text, out defaultKHz) || defaultKHz < 100000)
+                { _error.Text = "Enter the MiniTiouner start frequency in MHz, e.g. 10491.500."; _defaultFreq.Focus(); return false; }
+                if (!ReceiverPanel.TryMHzToKHz(_defaultLoA.Text, out loA) || !ReceiverPanel.TryMHzToKHz(_defaultLoB.Text, out loB))
+                { _error.Text = "Enter the LNB LO in MHz, e.g. 9750 (0 for no LNB)."; _defaultLoA.Focus(); return false; }
+                _s.UsbDefaultFrequencyKHz = defaultKHz;
+                _s.UsbDefaultLoKHz = new[] { loA, loB };
+            }
+            _s.ReceiverType = _type.SelectedIndex;
+            _s.UsbInterface = _usbInterface.SelectedIndex;
+            _s.UsbUseDefaults = _useDefaults.IsChecked == true;
+            _s.UsbDefaultSymbolRate = ReceiverPanel.SymbolRates[Math.Max(0, _defaultSr.SelectedIndex)];
+            _s.UsbDefaultRfInput = Math.Max(0, _defaultRf.SelectedIndex);
+            _s.UsbDefaultLnbVolts = new[] { Volts(_defaultLnbA), Volts(_defaultLnbB) };
             _s.SecondPicoTuner = dual;
             _s.SecondHost = host2;
             _s.SecondBasePort = port2;

@@ -19,6 +19,11 @@ namespace OpenTuner.Linux.UI
     {
         private readonly LinuxSettings _settings;
         private readonly PicoTunerIp _pico = new PicoTunerIp();
+        private readonly OpenTuner.Linux.Core.Usb.MinitiounerUsb _usb = new OpenTuner.Linux.Core.Usb.MinitiounerUsb();
+        private IReceiverSource _active;
+
+        /// <summary>The connected back end, or the one CONNECT will start (IP or MiniTiouner USB).</summary>
+        private IReceiverSource Current => _active ?? (_settings.UsbMode ? (IReceiverSource)_usb : _pico);
         private readonly ReceiverPanel[] _panels = new ReceiverPanel[4];
         private readonly IVideoPlayer[] _players = new IVideoPlayer[4];
         private readonly QuickTuneView _spectrum = new QuickTuneView();
@@ -232,6 +237,7 @@ namespace OpenTuner.Linux.UI
             root.Children.Add(_receiversGrid);
             Content = root;
 
+            DetectUsbReceivers();
             LayoutReceivers();
             ShowSpectrum(_settings.ShowSpectrum);
             CreatePlayers();
@@ -244,8 +250,13 @@ namespace OpenTuner.Linux.UI
             AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
 
             // ---- receiver events (background threads -> UI thread)
-            _pico.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => OnStatus(rx, st));
-            _pico.LockChanged += (rx, locked) => Dispatcher.UIThread.Post(() => OnLock(rx, locked));
+            foreach (IReceiverSource source in new IReceiverSource[] { _pico, _usb })
+            {
+                var src = source;
+                src.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => { if (src == _active) OnStatus(rx, st); });
+                src.LockChanged += (rx, locked) => Dispatcher.UIThread.Post(() => { if (src == _active) OnLock(rx, locked); });
+            }
+            _usb.Bind(_settings);
             _pico.HostLearned += (unit, ip) => Dispatcher.UIThread.Post(() =>
             {
                 if (unit == 1) _settings.SecondHost = ip; else _settings.Host = ip;
@@ -260,8 +271,8 @@ namespace OpenTuner.Linux.UI
                 ScanTick();
                 for (int rx = 0; rx < _settings.ActiveReceivers; rx++)
                 {
-                    _pico.Stats[rx].Tick();
-                    _panels[rx].ShowTsStats(_pico.Stats[rx]);
+                    Current.Stats[rx].Tick();
+                    _panels[rx].ShowTsStats(Current.Stats[rx]);
                 }
             };
 
@@ -275,7 +286,7 @@ namespace OpenTuner.Linux.UI
             UpdateHardwareLabel();
             RefreshConnectionState();
             for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
-            _statusText.Text = "OpenTuner (M0CKE) for Linux  •  Receiver: PicoTuner / WinterHill (IP)  •  Player: " + _settings.Player +
+            _statusText.Text = "OpenTuner (M0CKE) for Linux  •  Receiver: " + (_settings.UsbMode ? "MiniTiouner (USB)" : "PicoTuner / WinterHill (IP)") + "  •  Player: " + _settings.Player +
                 "  •  Log: " + Program.LogFolder;
         }
 
@@ -401,7 +412,7 @@ namespace OpenTuner.Linux.UI
             bool have = _spectrum.TryGetSignals(out signals);
             var tuned = new long[4];
             for (int rx = 0; rx < 4; rx++) tuned[rx] = _settings.FrequencyKHz[rx];
-            _scan.Tick(DateTime.UtcNow, _pico.Running && _pico.Live, _settings.ActiveReceivers, have ? signals : null, _lastStatus, tuned);
+            _scan.Tick(DateTime.UtcNow, Current.Running && Current.Live, _settings.ActiveReceivers, have ? signals : null, _lastStatus, tuned);
         }
 
         private ChatWindow Chat()
@@ -422,6 +433,51 @@ namespace OpenTuner.Linux.UI
 
         /// <summary>Screenshots: the chat window with sample lines.</summary>
         public ChatWindow DemoChat() { var c = Chat(); c.Demo(); return c; }
+
+        /// <summary>USB mode: how many receivers the plugged-in board has (sysfs; no permission needed).</summary>
+        private void DetectUsbReceivers()
+        {
+            if (!_settings.UsbMode || _demo) return;
+            string message;
+            var found = OpenTuner.Linux.Core.Usb.UsbNimInterface.Detect(_settings.UsbInterface, out message);
+            if (found != null) _settings.UsbDetectedReceivers = found.Receivers;
+            Log.Information("MiniTiouner USB at start-up: {Message}", message);
+        }
+
+        private void ConnectUsb()
+        {
+            int before = _settings.ActiveReceivers;
+            if (_settings.UsbUseDefaults)
+            {
+                _settings.ApplyUsbDefaults();
+                for (int rx = 0; rx < 2; rx++)
+                    _panels[rx].LoadTuning(_settings.FrequencyKHz[rx], _settings.SymbolRate[rx], _settings.OffsetKHz[rx], _settings.RfPort[rx]);
+                _relabelling = true;
+                _lnbA.SelectedIndex = LnbIndex(_settings.LnbVoltage[0]);
+                _lnbB.SelectedIndex = LnbIndex(_settings.LnbVoltage[1]);
+                _relabelling = false;
+            }
+            try
+            {
+                _usb.Start(_settings);
+                _active = _usb;
+                Log.Information("Connected to {Device} on USB ({Count} receiver(s))", _usb.DeviceName, _usb.Receivers);
+                _statusText.Text = "Connected to " + _usb.DeviceName + " on USB";
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "MiniTiouner USB connect failed");
+                _usb.Stop();
+                _active = null;
+                _statusText.Text = "Could not connect: " + ex.Message;
+            }
+            if (_settings.ActiveReceivers != before)
+            {
+                LayoutReceivers();
+                CreatePlayers();
+            }
+            UpdateHardwareLabel();
+        }
 
         private static int LnbIndex(int volts) { return volts == 13 ? 1 : volts == 18 ? 2 : 0; }
 
@@ -480,6 +536,12 @@ namespace OpenTuner.Linux.UI
 
         private void UpdateHardwareLabel()
         {
+            if (_settings.UsbMode)
+            {
+                string[] kinds = { "MiniTiouner (USB)", "MiniTiouner FTDI module", "PicoTuner (USB)" };
+                _hw.Text = "HW: " + (_usb.Running ? _usb.DeviceName : kinds[_settings.UsbInterface]);
+                return;
+            }
             string first = string.IsNullOrWhiteSpace(_pico.Host) ? _settings.Host : _pico.Host;
             if (_settings.SecondPicoTuner)
             {
@@ -493,17 +555,21 @@ namespace OpenTuner.Linux.UI
 
         private void ToggleConnection()
         {
-            if (_pico.Running)
+            if (Current.Running)
             {
                 for (int rx = 0; rx < 4; rx++) { _players[rx]?.Stop(); _lastStatus[rx] = null; }
-                _pico.Stop();
+                Current.Stop();
+                _active = null;
                 _settings.Save();
+                UpdateHardwareLabel();
             }
             else
             {
+                if (_settings.UsbMode) { ConnectUsb(); RefreshConnectionState(); return; }
                 try
                 {
                     _pico.Start(_settings);
+                    _active = _pico;
                     if (_settings.SecondPicoTuner)
                         Log.Information("Connected to two PicoTuners: {Host} base {Port} (RX A/B), {Host2} base {Port2} (RX C/D)",
                             _pico.Host, _settings.BasePort, _pico.HostOf(1), _settings.SecondBasePort);
@@ -514,6 +580,7 @@ namespace OpenTuner.Linux.UI
                 {
                     Log.Error(ex, "Connect failed");
                     _pico.Stop();
+                    _active = null;
                     _statusText.Text = "Could not connect: " + ex.Message;
                 }
             }
@@ -523,20 +590,23 @@ namespace OpenTuner.Linux.UI
         /// <summary>CONNECT: grey while no receiver has been heard, blue when one is, green when status is flowing.</summary>
         private void RefreshConnectionState()
         {
-            if (_pico.Running)
+            if (Current.Running)
             {
-                bool live = _pico.Live || _demo;
+                bool live = Current.Live || _demo;
                 _connect.Content = live ? "CONNECTED" : "CONNECTING";
                 LTheme.Paint(_connect, live ? LTheme.GreenFill : Color.FromRgb(90, 70, 20), live ? LTheme.GreenBorder : LTheme.Amber);
                 for (int rx = 0; rx < _settings.ActiveReceivers && !_demo; rx++)
-                    if (!live) _panels[rx].ShowStatus(_pico.GetStatus(rx), false);
+                    if (!live) _panels[rx].ShowStatus(Current.GetStatus(rx), false);
             }
             else
             {
-                bool seen = _pico.Seen;
+                bool seen = Current.Seen;
                 _connect.Content = "CONNECT";
                 LTheme.Paint(_connect, seen ? LTheme.Accent : LTheme.Grey, seen ? LTheme.Accent : LTheme.GreyBorder);
-                ToolTip.SetTip(_connect, seen ? "PicoTuner found on the network" : "No PicoTuner broadcast heard yet; you can still connect to the address in SETTINGS");
+                if (_settings.UsbMode)
+                    ToolTip.SetTip(_connect, seen ? "MiniTiouner found on USB" : "No MiniTiouner found on USB yet (check the cable, and SETTINGS > MiniTiouner)");
+                else
+                    ToolTip.SetTip(_connect, seen ? "PicoTuner found on the network" : "No PicoTuner broadcast heard yet; you can still connect to the address in SETTINGS");
             }
             _connect.Foreground = LTheme.B(LTheme.Text);
         }
@@ -556,7 +626,7 @@ namespace OpenTuner.Linux.UI
             {
                 _players[rx].SetVolume(_settings.Volume[rx]);
                 _players[rx].SetMute(_panels[rx].Muted);
-                _players[rx].Play(_pico.Pipes[rx]);
+                _players[rx].Play(Current.Pipes[rx]);
             }
             else _players[rx].Stop();
         }
@@ -566,7 +636,7 @@ namespace OpenTuner.Linux.UI
             _settings.FrequencyKHz[rx] = downlinkKHz;
             _settings.SymbolRate[rx] = sr;
             _panels[rx].LoadTuning(downlinkKHz, sr, _settings.OffsetKHz[rx], _settings.RfPort[rx]);
-            if (_pico.Running) _pico.Tune(rx, downlinkKHz, sr);
+            if (Current.Running) Current.Tune(rx, downlinkKHz, sr);
             _spectrum.SetReceiver(rx, downlinkKHz / 1000.0, false, "");
         }
 
@@ -589,14 +659,15 @@ namespace OpenTuner.Linux.UI
             if (_relabelling || index < 0) return;
             int volts = index == 1 ? 13 : index == 2 ? 18 : 0;
             _settings.LnbVoltage[input] = volts;
-            if (_pico.Running) _pico.SetLnbVoltage(input, volts);
+            if (Current.Running) Current.SetLnbVoltage(input, volts);
         }
 
         private void ApplySettingsChange()
         {
             _settings.Save();
-            bool wasRunning = _pico.Running;
+            bool wasRunning = Current.Running;
             if (wasRunning) ToggleConnection();
+            DetectUsbReceivers();
             LayoutReceivers();
             CreatePlayers();
             UpdateHardwareLabel();
@@ -711,6 +782,7 @@ namespace OpenTuner.Linux.UI
             _spectrum.Stop();
             foreach (var p in _players) p?.Dispose();
             _pico.Dispose();
+            _usb.Dispose();
             _x11Keys?.Dispose();
         }
 
@@ -736,8 +808,8 @@ namespace OpenTuner.Linux.UI
                 a.Constellation[i, 1] = unchecked((byte)(sbyte)((q & 2) == 0 ? 60 + r.Next(-9, 9) : -60 + r.Next(-9, 9)));
             }
             var b = new ReceiverStatus { ScanState = 0, FrequencyKHz = 10499250, SymbolRate = 333 };
-            _pico.Stats[0].Demo();
-            _panels[0].ShowTsStats(_pico.Stats[0]);
+            Current.Stats[0].Demo();
+            _panels[0].ShowTsStats(Current.Stats[0]);
             OnStatus(0, a);
             OnStatus(1, b);
             _panels[0].LoadTuning(a.FrequencyKHz, a.SymbolRate, 9750000, 0);

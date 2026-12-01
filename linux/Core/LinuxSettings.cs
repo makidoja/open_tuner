@@ -20,6 +20,26 @@ namespace OpenTuner.Linux.Core
         /// <summary>This PC's address for the TS; empty = pick the one on the receiver's subnet.</summary>
         public string LocalIp { get; set; } = "";
 
+        // ---- receiver type: 0 = PicoTuner / WinterHill over IP, 1 = MiniTiouner on USB
+        public int ReceiverType { get; set; } = 0;
+        /// <summary>USB interface: 0 = auto (PicoTuner, then FTDI module), 1 = FTDI module, 2 = PicoTuner (USB).</summary>
+        public int UsbInterface { get; set; } = 0;
+        /// <summary>Receivers on the USB board (1 for most FTDI modules, 2 for PicoTuner / dual boards); found at start-up.</summary>
+        [JsonIgnore]
+        public int UsbDetectedReceivers { get; set; } = 1;
+        [JsonIgnore]
+        public bool UsbMode => ReceiverType == 1;
+
+        // ---- MiniTiouner default tuner settings (as the Windows MiniTiouner settings)
+        /// <summary>Apply these at every connect (true, as Windows), or keep the last used values (false).</summary>
+        public bool UsbUseDefaults { get; set; } = true;
+        public long[] UsbDefaultLoKHz { get; set; } = { 9750000, 9750000 };
+        /// <summary>0 = both tuners on A, 1 = RX A on A / RX B on B, 2 = RX A on B / RX B on A, 3 = both on B.</summary>
+        public int UsbDefaultRfInput { get; set; } = 0;
+        public int[] UsbDefaultLnbVolts { get; set; } = { 0, 0 };
+        public long UsbDefaultFrequencyKHz { get; set; } = 10491500;
+        public int UsbDefaultSymbolRate { get; set; } = 1500;
+
         // ---- optional second PicoTuner (Winter Hill mode): RX C and D
         public bool SecondPicoTuner { get; set; } = false;
         public string SecondHost { get; set; } = "";
@@ -27,7 +47,32 @@ namespace OpenTuner.Linux.Core
 
         /// <summary>Receivers on screen: 4 with a second PicoTuner, otherwise 1 or 2.</summary>
         [JsonIgnore]
-        public int ActiveReceivers => SecondPicoTuner ? 4 : Receivers;
+        public int ActiveReceivers => UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : SecondPicoTuner ? 4 : Receivers;
+
+        /// <summary>RF input (0 = A, 1 = B) for a receiver from the default RF input choice.</summary>
+        public int DefaultRfPort(int rx)
+        {
+            switch (UsbDefaultRfInput)
+            {
+                case 1: return rx == 0 ? 0 : 1;
+                case 2: return rx == 0 ? 1 : 0;
+                case 3: return 1;
+                default: return 0;
+            }
+        }
+
+        /// <summary>Connect with the MiniTiouner defaults: start frequency / SR, LO, RF inputs and LNB supplies.</summary>
+        public void ApplyUsbDefaults()
+        {
+            for (int rx = 0; rx < 2; rx++)
+            {
+                FrequencyKHz[rx] = UsbDefaultFrequencyKHz;
+                SymbolRate[rx] = UsbDefaultSymbolRate;
+                OffsetKHz[rx] = UsbDefaultLoKHz[rx];
+                RfPort[rx] = DefaultRfPort(rx);
+                LnbVoltage[rx] = UsbDefaultLnbVolts[rx];
+            }
+        }
 
         /// <summary>A second unit needs a base port at least 100 away (its ports run base .. base+44).</summary>
         public static bool BasePortsCompatible(int first, int second) { return Math.Abs(first - second) >= 100; }
@@ -125,6 +170,13 @@ namespace OpenTuner.Linux.Core
             LnbVoltage = Fit(LnbVoltage, 4, 0);
             if (SecondHost == null) SecondHost = "";
             if (ChatNick == null) ChatNick = "";
+            UsbDefaultLoKHz = Fit(UsbDefaultLoKHz, 2, 9750000L);
+            UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
+            if (ReceiverType < 0 || ReceiverType > 1) ReceiverType = 0;
+            if (UsbInterface < 0 || UsbInterface > 2) UsbInterface = 0;
+            if (UsbDefaultRfInput < 0 || UsbDefaultRfInput > 3) UsbDefaultRfInput = 0;
+            if (UsbDefaultFrequencyKHz <= 0) UsbDefaultFrequencyKHz = 10491500;
+            if (UsbDefaultSymbolRate <= 0) UsbDefaultSymbolRate = 1500;
             if (ChatDish == null) ChatDish = "";
             if (string.IsNullOrWhiteSpace(ChatSigReport)) ChatSigReport = DefaultSigReport;
             if (ChatFontSize < 8 || ChatFontSize > 30) ChatFontSize = 12;

@@ -44,6 +44,7 @@ namespace OpenTuner.Linux.UI
         private readonly Queue<Point> _points = new Queue<Point>();
         private readonly DispatcherTimer _timer;
         private double _lastFrame, _timingScale;
+        private DateTime _lastFastRequest = DateTime.MinValue;
         private bool _hasData, _ipMode, _carrierLed, _timingLed, _fullLed, _lastFullLock;
         private string _mode = "CONSTELLATION";
         private string[] _ipLines = new string[0];
@@ -179,6 +180,12 @@ namespace OpenTuner.Linux.UI
         private void Animate()
         {
             if (!IsVisible) return;
+            // MiniTiouner USB: ask the NIM thread for fast (~40 ms) meter reads while the tab is on screen.
+            if (_hasData && (_lastFastRequest == DateTime.MinValue || (DateTime.UtcNow - _lastFastRequest).TotalMilliseconds > 300))
+            {
+                _lastFastRequest = DateTime.UtcNow;
+                opentuner.ModernTunerDiagnostics.RequestFastMeters();
+            }
             double now = _clock.Elapsed.TotalSeconds;
             double dt = Math.Min(0.05, Math.Max(0.001, now - _lastFrame));
             _lastFrame = now;

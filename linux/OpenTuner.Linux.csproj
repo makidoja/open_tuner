@@ -13,8 +13,8 @@
     <AssemblyName>opentuner</AssemblyName>
     <RootNamespace>OpenTuner.Linux</RootNamespace>
     <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
-    <Version>0.1.9</Version>
-    <InformationalVersion>0.1.9-beta</InformationalVersion>
+    <Version>0.2.0</Version>
+    <InformationalVersion>0.2.0-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>$(NoWarn);CS0618;CA1416;CS0168;CS0219;CS0649;CS0414</NoWarn>
@@ -26,6 +26,19 @@
     <Compile Include="../ExtraFeatures/BATCSpectrum/signal.cs" Link="Shared/signal.cs" />
     <!-- Shared with Windows: AGC -> dBm calibration tables (MiniTiouner / PicoTuner). -->
     <Compile Include="../lookups.cs" Link="Shared/lookups.cs" />
+    <!-- Shared with Windows: MiniTiouner NIM drivers (STV0910 demod, STV6120 tuner, STVVGLNA) and the NIM thread. -->
+    <Compile Include="../MediaSources/Minitiouner/nim.cs" Link="Shared/Minitiouner/nim.cs" />
+    <Compile Include="../MediaSources/Minitiouner/stv0910.cs" Link="Shared/Minitiouner/stv0910.cs" />
+    <Compile Include="../MediaSources/Minitiouner/stv0910_regs.cs" Link="Shared/Minitiouner/stv0910_regs.cs" />
+    <Compile Include="../MediaSources/Minitiouner/stv0910_regs_init.cs" Link="Shared/Minitiouner/stv0910_regs_init.cs" />
+    <Compile Include="../MediaSources/Minitiouner/stv6120.cs" Link="Shared/Minitiouner/stv6120.cs" />
+    <Compile Include="../MediaSources/Minitiouner/stv6120_regs.cs" Link="Shared/Minitiouner/stv6120_regs.cs" />
+    <Compile Include="../MediaSources/Minitiouner/stvvglna.cs" Link="Shared/Minitiouner/stvvglna.cs" />
+    <Compile Include="../MediaSources/Minitiouner/stvvglna_regs.cs" Link="Shared/Minitiouner/stvvglna_regs.cs" />
+    <Compile Include="../MediaSources/Minitiouner/NimThread.cs" Link="Shared/Minitiouner/NimThread.cs" />
+    <Compile Include="../MediaSources/Minitiouner/NimConfig.cs" Link="Shared/Minitiouner/NimConfig.cs" />
+    <Compile Include="../MediaSources/Minitiouner/NimStatus.cs" Link="Shared/Minitiouner/NimStatus.cs" />
+    <Compile Include="../MediaSources/Minitiouner/HardwareInterfaces/MTHardwareInterface.cs" Link="Shared/Minitiouner/MTHardwareInterface.cs" />
     <EmbeddedResource Include="packaging/opentuner.png" LogicalName="opentuner.png" />
   </ItemGroup>
   <ItemGroup>

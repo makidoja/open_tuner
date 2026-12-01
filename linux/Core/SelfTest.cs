@@ -154,6 +154,41 @@ namespace OpenTuner.Linux.Core
             Check("Signal report (Windows template)", OpenTuner.Linux.UI.ChatWindow.BuildReport(LinuxSettings.DefaultSigReport, rep, "1.2")
                 == "SigReport: A71A/QARS - D5.2 - (9.9 dB) - 1500 - 10491.500 - Dish: 1.2m");
 
+            // ---- MiniTiouner USB: TS alignment, SDT / PMT, default RF inputs
+            {
+                var insp = new TsInspector();
+                var st2 = new TsStats();
+                var pkts = new List<byte>();
+                pkts.AddRange(new byte[] { 0x11, 0x22, 0x33 });                       // junk before the first sync
+                pkts.AddRange(Packet(0x0000, new byte[] { 0x00, 0xB0, 0x0D, 0x00, 0x01, 0xC1, 0x00, 0x00, 0x00, 0x01, 0xE1, 0x00, 0, 0, 0, 0 }));
+                pkts.AddRange(Packet(0x0100, new byte[] { 0x02, 0xB0, 0x17, 0x00, 0x01, 0xC1, 0x00, 0x00, 0xE1, 0x01, 0xF0, 0x00,
+                    0x24, 0xE1, 0x01, 0xF0, 0x00, 0x0F, 0xE1, 0x02, 0xF0, 0x00, 0, 0, 0, 0 }));
+                var sdt = new List<byte> { 0x42, 0xF0, 0x00, 0x00, 0x01, 0xC1, 0x00, 0x00, 0x00, 0x01, 0xFF, 0x00, 0x01, 0xFC, 0x80, 0x00 };
+                byte[] prov = Encoding.ASCII.GetBytes("BATC"), name = Encoding.ASCII.GetBytes("GB3HV");
+                var desc = new List<byte> { 0x48, (byte)(3 + prov.Length + name.Length), 0x01, (byte)prov.Length };
+                desc.AddRange(prov); desc.Add((byte)name.Length); desc.AddRange(name);
+                sdt[15] = (byte)desc.Count; sdt.AddRange(desc); sdt.AddRange(new byte[] { 0, 0, 0, 0 });
+                sdt[2] = (byte)(sdt.Count - 3);
+                pkts.AddRange(Packet(0x0011, sdt.ToArray()));
+                pkts.AddRange(Packet(0x1FFF, new byte[0]));
+                var bytes = pkts.ToArray();
+                insp.Feed(bytes, 100, st2);                                            // split across two reads
+                var rest = new byte[bytes.Length - 100];
+                Array.Copy(bytes, 100, rest, 0, rest.Length);
+                insp.Feed(rest, rest.Length, st2);
+                Check("TS inspector: SDT service / provider", insp.Service == "GB3HV" && insp.Provider == "BATC");
+                Check("TS inspector: PMT H.265 / AAC", insp.Video == "H.265" && insp.Audio == "AAC");
+                System.Threading.Thread.Sleep(600);
+                st2.Tick();
+                Check("TS inspector: unaligned packets counted (1 null of 4)", Math.Abs(st2.NullPercent - 25) < 0.1);
+                var us = new LinuxSettings { UsbDefaultRfInput = 2 };
+                Check("Default RF inputs (RX A on B, RX B on A)", us.DefaultRfPort(0) == 1 && us.DefaultRfPort(1) == 0);
+                us.ReceiverType = 1; us.UsbDetectedReceivers = 2;
+                Check("USB mode receiver count", us.ActiveReceivers == 2);
+                Check("USB access rule lists FTDI and PicoTuner",
+                    OpenTuner.Linux.Core.Usb.UsbAccess.RuleText(null).Contains("0403") && OpenTuner.Linux.Core.Usb.UsbAccess.RuleText(null).Contains("PicoTuner"));
+            }
+
             var ts = new TsStats();
             var pkt = new byte[188 * 7];
             for (int i = 0; i < 7; i++) { pkt[i * 188] = 0x47; if (i < 2) { pkt[i * 188 + 1] = 0x1F; pkt[i * 188 + 2] = 0xFF; } }
@@ -175,5 +210,15 @@ namespace OpenTuner.Linux.Core
         }
 
         private static void Line(string s) { _log.AppendLine(s); }
+
+        /// <summary>A 188-byte TS packet with payload unit start and a zero pointer field.</summary>
+        private static byte[] Packet(int pid, byte[] section)
+        {
+            var p = new byte[188];
+            for (int i = 0; i < 188; i++) p[i] = 0xFF;
+            p[0] = 0x47; p[1] = (byte)(0x40 | (pid >> 8)); p[2] = (byte)pid; p[3] = 0x10; p[4] = 0x00;
+            Array.Copy(section, 0, p, 5, section.Length);
+            return p;
+        }
     }
 }
