@@ -95,6 +95,8 @@ namespace OpenTuner.Linux.Core
         public bool RememberMute { get; set; } = true;
         public bool ShowSpectrum { get; set; } = true;
         public bool AutoConnect { get; set; } = false;
+        /// <summary>Look for a newer Linux build on GitHub at start-up (and every 6 hours).</summary>
+        public bool CheckUpdates { get; set; } = true;
 
         // ---- BATC wideband chat
         public const string DefaultSigReport = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}";

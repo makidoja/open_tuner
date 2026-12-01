@@ -18,6 +18,9 @@ namespace OpenTuner.Linux.UI
         private readonly ComboBox _receivers, _player;
         private readonly CheckBox _discover, _rememberMute, _autoConnect, _second;
         private readonly PicoTunerIp _pico;
+        private CheckBox _checkUpdates;
+        /// <summary>Set by the main window: show its UPDATE button for a build found here.</summary>
+        public Action<Updater.Available> UpdateFound;
         private readonly ComboBox _type, _usbInterface, _defaultSr, _defaultRf, _defaultLnbA, _defaultLnbB;
         private readonly TextBox _defaultFreq, _defaultLoA, _defaultLoB;
         private readonly CheckBox _useDefaults;
@@ -233,6 +236,37 @@ namespace OpenTuner.Linux.UI
             ShowType();
             stack.Children.Add(Section("APPLICATION"));
             stack.Children.Add(LTheme.Card(app.Grid));
+
+            // ---- updates from GitHub
+            var updates = new LTheme.FieldGrid(220);
+            updates.Add("This version", LTheme.Label(Updater.Version + (Updater.Commit.Length > 0 ? "  (build " + Updater.Short(Updater.Commit) + ")" : "  (local build)"), 12, true, LTheme.Text));
+            _checkUpdates = LTheme.Check("Check GitHub for a newer build when OpenTuner starts");
+            _checkUpdates.IsChecked = _s.CheckUpdates;
+            updates.Add("", _checkUpdates);
+            var checkNow = LTheme.Button("CHECK NOW"); checkNow.Width = 110; checkNow.Height = 30;
+            var updateResult = LTheme.Label("", 12, false, LTheme.Muted);
+            updateResult.TextWrapping = TextWrapping.Wrap;
+            updateResult.VerticalAlignment = VerticalAlignment.Center;
+            checkNow.Click += async (s, e) =>
+            {
+                checkNow.IsEnabled = false;
+                updateResult.Text = "Checking…";
+                updateResult.Foreground = LTheme.B(LTheme.Muted);
+                var found = await Updater.CheckAsync();
+                checkNow.IsEnabled = true;
+                if (found != null)
+                {
+                    updateResult.Text = found.Title + " is available: press UPDATE at the top of the main window.";
+                    updateResult.Foreground = LTheme.B(LTheme.Green);
+                    UpdateFound?.Invoke(found);
+                }
+                else updateResult.Text = Updater.Commit.Length == 0 ? "This is a local build; updates are offered to installed builds." : "Up to date (or GitHub not reachable).";
+            };
+            var updRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            updRow.Children.Add(checkNow); updRow.Children.Add(updateResult);
+            updates.Add("", updRow, 40);
+            stack.Children.Add(Section("UPDATES"));
+            stack.Children.Add(LTheme.Card(updates.Grid));
             stack.Children.Add(note);
             _error = LTheme.Label("", 12, true, LTheme.Red);
             _error.TextWrapping = TextWrapping.Wrap;
@@ -363,6 +397,7 @@ namespace OpenTuner.Linux.UI
                 _s.UsbDefaultFrequencyKHz = defaultKHz;
                 _s.UsbDefaultLoKHz = new[] { loA, loB };
             }
+            _s.CheckUpdates = _checkUpdates.IsChecked == true;
             _s.ReceiverType = _type.SelectedIndex;
             _s.UsbInterface = _usbInterface.SelectedIndex;
             _s.UsbUseDefaults = _useDefaults.IsChecked == true;

@@ -43,6 +43,21 @@ uninstall() {
     refresh
 }
 
+# Used by the in-app updater: wait for OpenTuner (PID) to close, then reopen it.
+WAIT_PID=""
+RELAUNCH=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --wait-pid) WAIT_PID="$2"; shift 2 ;;
+        --relaunch) RELAUNCH=1; shift ;;
+        *) break ;;
+    esac
+done
+if [ -n "$WAIT_PID" ]; then
+    i=0
+    while kill -0 "$WAIT_PID" 2>/dev/null && [ $i -lt 120 ]; do sleep 0.5; i=$((i + 1)); done
+fi
+
 case "$1" in
     --uninstall) uninstall "$2"; exit 0 ;;
     --purge) uninstall --purge; exit 0 ;;
@@ -80,6 +95,15 @@ cp "$SRC/install.sh" "$BASE/uninstall.sh"
 chmod +x "$BASE/uninstall.sh"
 sed -i 's|^case "\$1" in$|[ -z "$1" ] \&\& set -- --uninstall\ncase "$1" in|' "$BASE/uninstall.sh"
 refresh
+
+if [ "$RELAUNCH" = 1 ]; then
+    echo "Reopening OpenTuner ..."
+    if command -v setsid >/dev/null 2>&1; then
+        setsid -f "$APP/opentuner" >/dev/null 2>&1 < /dev/null
+    else
+        nohup "$APP/opentuner" >/dev/null 2>&1 < /dev/null &
+    fi
+fi
 
 echo ""
 echo "Done. Open it from your applications menu: OpenTuner (M0CKE)."

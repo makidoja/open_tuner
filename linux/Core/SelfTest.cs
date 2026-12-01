@@ -189,6 +189,15 @@ namespace OpenTuner.Linux.Core
                     OpenTuner.Linux.Core.Usb.UsbAccess.RuleText(null).Contains("0403") && OpenTuner.Linux.Core.Usb.UsbAccess.RuleText(null).Contains("PicoTuner"));
             }
 
+            {
+                string release = "{\"name\":\"OpenTuner M0CKE for Linux 0.2.1-beta (beta build 42)\",\"published_at\":\"2026-12-01T18:00:00Z\"," +
+                    "\"body\":\"Latest build.\\n\\nCommit: 0123456789abcdef0123456789abcdef01234567\\nBuild: 42\"," +
+                    "\"assets\":[{\"name\":\"OpenTuner-M0CKE-0.2.1-beta-x86_64.AppImage\",\"browser_download_url\":\"https://x/a\"}," +
+                    "{\"name\":\"OpenTuner-M0CKE-0.2.1-beta-Linux-Install.run\",\"browser_download_url\":\"https://x/run\"}]}";
+                var u = Updater.Parse(release);
+                Check("Update release parsed (commit, installer)", u != null && u.Commit.StartsWith("0123456") && u.InstallerUrl == "https://x/run");
+            }
+
             var ts = new TsStats();
             var pkt = new byte[188 * 7];
             for (int i = 0; i < 7; i++) { pkt[i * 188] = 0x47; if (i < 2) { pkt[i * 188 + 1] = 0x1F; pkt[i * 188 + 2] = 0xFF; } }

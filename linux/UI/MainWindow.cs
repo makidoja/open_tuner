@@ -78,7 +78,9 @@ namespace OpenTuner.Linux.UI
         private StackPanel _topLeft;
         private Button _settingsButton, _snapshotsButton, _chatButton;
         private ChatWindow _chat;
-        private Button _donate;
+        private Button _donate, _update;
+        private Updater.Available _available;
+        private DispatcherTimer _updateTimer;
         public const string DonateUrl = "https://ko-fi.com/m0cke";
         private TextBlock _brand;
 
@@ -129,6 +131,7 @@ namespace OpenTuner.Linux.UI
             // The saved / default size can be larger than a small screen, which
             // put the title bar off the top edge: fit to the screen on open.
             Opened += (s, e) => FitToScreen();
+            Opened += (s, e) => StartUpdateChecks();
 
             // ---- top bar
             var brand = new TextBlock { Text = "OpenTuner", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 18, 0) };
@@ -136,6 +139,7 @@ namespace OpenTuner.Linux.UI
             settingsButton.Click += async (s, e) =>
             {
                 var w = new SettingsWindow(_settings, _pico);
+                w.UpdateFound = ShowUpdate;
                 if (await w.ShowDialog<bool>(this)) ApplySettingsChange();
             };
             _chatButton = TopButton("BATC CHAT");
@@ -156,6 +160,14 @@ namespace OpenTuner.Linux.UI
             _lnbD.SelectedIndex = LnbIndex(_settings.LnbVoltage[3]);
             _lnbC.SelectionChanged += (s, e) => SetLnb(2, _lnbC.SelectedIndex);
             _lnbD.SelectionChanged += (s, e) => SetLnb(3, _lnbD.SelectedIndex);
+            // Newer build on GitHub (hidden until one is found).
+            _update = LTheme.Button("UPDATE", true);
+            _update.Height = 32; _update.MinWidth = 90; _update.FontSize = 12;
+            _update.VerticalAlignment = VerticalAlignment.Center;
+            _update.Background = LTheme.B(LTheme.Green);
+            _update.IsVisible = false;
+            _update.Click += async (s, e) => await ApplyUpdate();
+
             // Support the project (Ko-fi).
             _donate = TopButton("♥ DONATE");
             _donate.Foreground = LTheme.B(Color.FromRgb(255, 120, 130));
@@ -179,6 +191,7 @@ namespace OpenTuner.Linux.UI
             left.Children.Add(_lnbC);
             left.Children.Add(_lnbD);
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            right.Children.Add(_update);
             right.Children.Add(_donate);
             right.Children.Add(help);
             right.Children.Add(_connect);
@@ -298,7 +311,7 @@ namespace OpenTuner.Linux.UI
             UpdateHardwareLabel();
             RefreshConnectionState();
             for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
-            _statusText.Text = "OpenTuner (M0CKE) for Linux  •  Receiver: " + (_settings.UsbMode ? "MiniTiouner (USB)" : "PicoTuner / WinterHill (IP)") + "  •  Player: " + _settings.Player +
+            _statusText.Text = "OpenTuner (M0CKE) for Linux " + Updater.Version + "  •  Receiver: " + (_settings.UsbMode ? "MiniTiouner (USB)" : "PicoTuner / WinterHill (IP)") + "  •  Player: " + _settings.Player +
                 "  •  Log: " + Program.LogFolder;
         }
 
@@ -425,6 +438,61 @@ namespace OpenTuner.Linux.UI
             var tuned = new long[4];
             for (int rx = 0; rx < 4; rx++) tuned[rx] = _settings.FrequencyKHz[rx];
             _scan.Tick(DateTime.UtcNow, Current.Running && Current.Live, _settings.ActiveReceivers, have ? signals : null, _lastStatus, tuned);
+        }
+
+        // ------------------------------------------------------------ updates
+
+        private void StartUpdateChecks()
+        {
+            if (_demo || !_settings.CheckUpdates) return;
+            _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            _updateTimer.Tick += async (s, e) =>
+            {
+                _updateTimer.Interval = TimeSpan.FromHours(6);
+                if (!_settings.CheckUpdates) return;
+                var found = await Updater.CheckAsync();
+                if (found != null) ShowUpdate(found);
+            };
+            _updateTimer.Start();
+        }
+
+        private void ShowUpdate(Updater.Available found)
+        {
+            _available = found;
+            _update.IsVisible = true;
+            ToolTip.SetTip(_update, found.Title + " is available (you have " + Updater.Version + "). Click to update.");
+        }
+
+        private async System.Threading.Tasks.Task ApplyUpdate()
+        {
+            var found = _available;
+            if (found == null) return;
+            if (!Updater.Installed)
+            {
+                // AppImage / tarball: no in-place install, show the release.
+                OpenUrl(Updater.ReleasePage);
+                return;
+            }
+            bool go = await Dialogs.Confirm(this, "Update OpenTuner",
+                found.Title + " is available.\n\nOpenTuner will download it, close, install the update and open again. Your settings are kept.",
+                "UPDATE NOW", "LATER");
+            if (!go) return;
+            _update.IsEnabled = false;
+            try
+            {
+                var progress = new Progress<int>(p => { _update.Content = p >= 0 ? "DOWNLOADING " + p + "%" : "DOWNLOADING…"; });
+                await Updater.DownloadAndStartAsync(found, progress);
+                _update.Content = "INSTALLING…";
+                Log.Information("Update: closing for the installer");
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Update failed");
+                _update.Content = "UPDATE";
+                _update.IsEnabled = true;
+                _statusText.Text = "Update failed: " + ex.Message + "  (download it from " + Updater.ReleasePage + ")";
+            }
         }
 
         private ChatWindow Chat()

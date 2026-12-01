@@ -46,7 +46,7 @@ jobs:
       - name: App (self-contained .NET 8, linux-x64)
         run: |
           dotnet publish linux/OpenTuner.Linux.csproj -c Release -r linux-x64 --self-contained true \
-            -p:PublishSingleFile=false -o out-linux
+            -p:PublishSingleFile=false -p:SourceRevisionId=${GITHUB_SHA} -o out-linux
           cp linux/README-Linux.md out-linux/ 2>/dev/null || true
           ls -la out-linux | head -50
 
@@ -127,6 +127,29 @@ jobs:
           git add *.png
           git commit -qm "Linux screenshots for ${GITHUB_SHA}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots-linux
+
+      - name: Publish the rolling Linux beta (in-app updates download from here)
+        if: ${{ inputs.release_tag == '' && github.ref == 'refs/heads/linux-desktop' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.ver.outputs.version }}
+          {
+            echo "Latest OpenTuner (M0CKE) for Linux beta build. OpenTuner updates itself from here (UPDATE button)."
+            echo ""
+            echo "**Install:** download \`OpenTuner-M0CKE-$v-Linux-Install.run\` and run \`sh OpenTuner-M0CKE-$v-Linux-Install.run\` (no sudo). It installs for your user with a menu entry; run a newer one to upgrade."
+            echo ""
+            echo "Prefer not to install? The AppImage and tarball run without installing."
+            echo ""
+            echo "Built from: $(git log -1 --format=%s)"
+            echo ""
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Build: ${GITHUB_RUN_NUMBER}"
+          } > notes.md
+          gh release delete linux-beta --cleanup-tag -y --repo "$GITHUB_REPOSITORY" || true
+          gh release create linux-beta *.run *.AppImage *.tar.gz --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "OpenTuner M0CKE for Linux $v (beta build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
 
       - name: Attach to release
         if: ${{ inputs.release_tag != '' }}
