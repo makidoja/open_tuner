@@ -155,12 +155,11 @@ namespace opentuner
                             if (!string.Equals(loText[tuner].Text, wantedLo, StringComparison.Ordinal))
                                 loText[tuner].Text = wantedLo;
                         }
-                        if (loEnabled[tuner] != null && !loEnabled[tuner].Checked)
-                            loEnabled[tuner].Checked = true;
                     }
-                    else if (loEnabled[tuner] != null && loEnabled[tuner].Checked)
+                    else if (loText[tuner] != null && !loText[tuner].Focused && loText[tuner].Text != "0")
                     {
-                        loEnabled[tuner].Checked = false;
+                        // No LO offset in use: the LO box shows 0 (there is no separate tick box).
+                        loText[tuner].Text = "0";
                     }
                 }
             };
@@ -365,7 +364,8 @@ namespace opentuner
                 Panel loField = CreateEntryField("ModernLoBorder" + tuner, 235, 58, 82, 30, out TextBox loEntry);
                 loText[tuner] = loEntry;
                 loEntry.Name = "ModernLoText" + tuner;
-                loEntry.Text = preferredLo[tuner].ToString("0.###", CultureInfo.InvariantCulture);
+                // LO 0 = no offset (frequencies are entered as IF). Replaces the old "LO" tick box.
+                loEntry.Text = initialOffset > 0 ? preferredLo[tuner].ToString("0.###", CultureInfo.InvariantCulture) : "0";
                 loEntry.Font = new Font("Segoe UI", 9f);
                 tunerBox.Controls.Add(loField);
 
@@ -374,6 +374,7 @@ namespace opentuner
                     Name = "ModernLoEnabled" + tuner,
                     Text = "LO",
                     Checked = initialOffset > 0,
+                    Visible = false,   // kept for compatibility; LO 0 now means no offset
                     Location = new Point(322, 61),
                     Size = new Size(36, 24),
                     ForeColor = Text,
@@ -406,12 +407,14 @@ namespace opentuner
                         backend.BackendSetOffset(captured, 0);
                 };
 
-                loText[tuner].Leave += delegate { CommitLoText(captured, backend, loEnabled[captured].Checked); };
+                ToolTip loTip = new ToolTip();
+                loTip.SetToolTip(loEntry, "LNB local oscillator in MHz (9750 for QO-100). Enter 0 for no offset.");
+                loText[tuner].Leave += delegate { CommitLoText(captured, backend, true); };
                 loText[tuner].KeyDown += delegate(object sender, KeyEventArgs e)
                 {
                     if (e.KeyCode == Keys.Enter)
                     {
-                        CommitLoText(captured, backend, loEnabled[captured].Checked);
+                        CommitLoText(captured, backend, true);
                         e.SuppressKeyPress = true;
                     }
                 };

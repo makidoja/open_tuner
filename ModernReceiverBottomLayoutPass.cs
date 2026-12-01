@@ -194,21 +194,12 @@ namespace opentuner
                     freq.Bounds = new Rectangle(left, 19, half, fieldHeight);
                     StyleEntry(freq, 9.5f);
                 }
-                int loCheckWidth = 25;
                 if (lo != null)
                 {
-                    lo.Bounds = new Rectangle(right, 19,
-                        Math.Max(45, half - loCheckWidth - 3), fieldHeight);
+                    lo.Bounds = new Rectangle(right, 19, half, fieldHeight);
                     StyleEntry(lo, 9.5f);
                 }
-                if (loEnabled != null)
-                {
-                    loEnabled.Text = "L";
-                    loEnabled.Font = CachedFont("Segoe UI", 7.5f);
-                    loEnabled.Bounds = new Rectangle(right + half - loCheckWidth,
-                        20, loCheckWidth, 24);
-                    loEnabled.BringToFront();
-                }
+                if (loEnabled != null) loEnabled.Visible = false;   // LO 0 = no offset
                 if (sr != null)
                 {
                     // Make the SR selector the same compact native flat combo
@@ -282,16 +273,10 @@ namespace opentuner
             }
             if (lo != null)
             {
-                lo.Bounds = new Rectangle(left, 37, full - 38, 26);
+                lo.Bounds = new Rectangle(left, 37, full, 26);
                 StyleEntry(lo, 10f);
             }
-            if (loEnabled != null)
-            {
-                loEnabled.Text = "LO";
-                loEnabled.Font = CachedFont("Segoe UI", 8f);
-                loEnabled.Bounds = new Rectangle(left + full - 35, 38, 35, 24);
-                loEnabled.BringToFront();
-            }
+            if (loEnabled != null) loEnabled.Visible = false;   // LO 0 = no offset
             if (sr != null)
             {
                 sr.Bounds = new Rectangle(left, 69, half2, 29);
@@ -868,10 +853,12 @@ namespace opentuner
             {
                 TextBox t = c as TextBox;
                 if (t == null) continue;
+                // Rounded field (drawn by ModernRoundedStyle): text inset and centred vertically.
                 t.AutoSize = false;
-                t.Location = new Point(5, 3);
-                t.Size = new Size(Math.Max(20, border.Width - 10), border.Height - 6);
-                t.Font = CachedFont("Segoe UI Semibold", fontSize);
+                t.Font = CachedFont("Segoe UI", fontSize);
+                int h = Math.Min(border.Height - 4, t.Font.Height + 2);
+                t.Location = new Point(8, Math.Max(2, (border.Height - h) / 2));
+                t.Size = new Size(Math.Max(20, border.Width - 16), h);
                 t.TextAlign = HorizontalAlignment.Left;
                 t.ForeColor = Text;
             }

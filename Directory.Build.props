@@ -30,6 +30,7 @@
     <Compile Include="ModernConstellationPass.cs" Condition="Exists('ModernConstellationPass.cs')" />
     <Compile Include="ModernConceptForm.cs" Condition="Exists('ModernConceptForm.cs')" />
     <Compile Include="ModernScreenshotMode.cs" Condition="Exists('ModernScreenshotMode.cs')" />
+    <Compile Include="ModernRoundedStyle.cs" Condition="Exists('ModernRoundedStyle.cs')" />
     <Compile Include="ModernConceptRuntimeFixes.cs" Condition="Exists('ModernConceptRuntimeFixes.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillModernSupport.cs" Condition="Exists('MediaSources\Winterhill\WinterHillModernSupport.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillModernHardware.cs" Condition="Exists('MediaSources\Winterhill\WinterHillModernHardware.cs')" />

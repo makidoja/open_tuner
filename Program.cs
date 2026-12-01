@@ -121,6 +121,7 @@ namespace opentuner
                 ModernReceiverStatusPass.Attach(mainForm);
                 ModernBatcSpectrumPass.Attach(mainForm);
                 ModernConstellationPass.Attach(mainForm);
+                ModernRoundedStyle.Attach(mainForm);   // rounded buttons and fields, as the Linux version
 
                 ModernScreenshotMode.Attach(mainForm);
                 if (!FFmpegEngineAvailable && !ModernScreenshotMode.Active)
