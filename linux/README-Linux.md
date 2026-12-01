@@ -3,8 +3,9 @@
 A Linux desktop version of OpenTuner (M0CKE) for 64-bit PC Linux
 (Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora 39+ and similar).
 
-This first release supports **PicoTuner / WinterHill over IP**. USB
-PicoTuner and MiniTiouner support will follow.
+It supports **PicoTuner / WinterHill over IP** (up to 4 receivers with two
+PicoTuners) and **MiniTiouner on USB**. The full user manual is under
+**HELP** in OpenTuner ([online copy](packaging/OpenTuner-Linux-Manual.html)).
 
 ## Install
 

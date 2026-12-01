@@ -177,7 +177,7 @@ namespace OpenTuner.Linux.UI
             ToolTip.SetTip(_donate, "Support OpenTuner (M0CKE) development: ko-fi.com/m0cke");
             _donate.Click += (s, e) => OpenUrl(DonateUrl);
             var help = TopButton("HELP");
-            help.Click += (s, e) => OpenUrl("https://github.com/makidoja/open_tuner#linux");
+            help.Click += (s, e) => OpenManual();
             _connect = LTheme.Button("CONNECT", true);
             _connect.MinWidth = 150; _connect.Height = 34; _connect.FontSize = 13;
             _connect.Click += (s, e) => ToggleConnection();
@@ -853,6 +853,16 @@ namespace OpenTuner.Linux.UI
         }
 
         // ------------------------------------------------------------------ helpers
+
+        public const string OnlineManual = "https://github.com/makidoja/open_tuner/blob/linux-desktop/linux/packaging/OpenTuner-Linux-Manual.html";
+
+        /// <summary>HELP: the user manual installed with OpenTuner, opened in the browser
+        /// (online copy if it is missing, e.g. a development build).</summary>
+        private static void OpenManual()
+        {
+            string local = Path.Combine(AppContext.BaseDirectory, "Help", "OpenTuner-Linux-Manual.html");
+            OpenUrl(File.Exists(local) ? new Uri(local).AbsoluteUri : OnlineManual);
+        }
 
         private static void OpenUrl(string url)
         {

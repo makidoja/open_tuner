@@ -48,6 +48,7 @@ jobs:
           dotnet publish linux/OpenTuner.Linux.csproj -c Release -r linux-x64 --self-contained true \
             -p:PublishSingleFile=false -p:SourceRevisionId=${GITHUB_SHA} -o out-linux
           cp linux/README-Linux.md out-linux/ 2>/dev/null || true
+          test -f out-linux/Help/OpenTuner-Linux-Manual.html   # HELP button
           ls -la out-linux | head -50
 
       - name: Self-test (protocol, no hardware)

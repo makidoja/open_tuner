@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenTuner (M0CKE) for Linux — User Manual</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1828;--panel:#10253b;--text:#edf5ff;--muted:#a9bfd4;--line:#284864;--accent:#48a9ff}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{font:16px/1.65 "Inter","Segoe UI","Noto Sans",Arial,sans-serif;color:var(--text);background:var(--bg);margin:0}
+header{background:linear-gradient(135deg,#10304c,#0c2034);border-bottom:1px solid var(--line);padding:42px max(24px,calc((100vw - 1080px)/2))}
+h1{margin:0;font-size:2.2rem;line-height:1.2}h2{margin-top:2.4em;border-bottom:1px solid var(--line);padding-bottom:.3em}h3{margin-top:1.4em}header p,.muted{color:var(--muted)}
+.layout{max-width:1120px;margin:auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:35px;padding:24px}
+nav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 25px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:16px}
+nav a{display:block;color:var(--muted);text-decoration:none;padding:4px 0;font-size:.91rem}nav a:hover,a{color:var(--accent)}main{min-width:0}main p{margin:.7em 0 1.1em}
+table{border-collapse:collapse;width:100%;font-size:.94rem}th,td{padding:9px 11px;border:1px solid var(--line);text-align:left;vertical-align:top}th{background:var(--panel)}
+code{background:#17334c;padding:2px 5px;border-radius:3px}pre{overflow:auto;background:#071320;padding:13px;border:1px solid var(--line);border-radius:6px}
+.note{border-left:4px solid var(--accent);background:var(--panel);padding:12px 15px;margin:16px 0;border-radius:0 6px 6px 0}
+footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var(--muted)}
+@media(max-width:780px){.layout{display:block;padding:15px}nav{position:static;max-height:none}header{padding:28px 20px}}
+@media print{body{background:white;color:black}nav{display:none}.layout{display:block}header{background:white;color:black}a{color:#135e9b}}
+</style>
+</head>
+<body>
+<header><h1>OpenTuner (M0CKE) for Linux — User Manual</h1>
+<p>Beta · DATV receiving on 64-bit PC Linux (Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora 39+ and similar)</p>
+<p>OpenTuner (M0CKE) builds on the original Open Tuner by ZR6TG. The Linux version follows the Windows layout; capabilities depend on the receiver and its firmware.</p></header>
+<div class="layout"><nav aria-label="Contents">
+<strong>Contents</strong>
+<a href="#install">1. Install, upgrade, remove</a>
+<a href="#hardware">2. Receivers supported</a>
+<a href="#settings">3. Settings</a>
+<a href="#connect">4. Connecting</a>
+<a href="#receivers">5. Receiver panels</a>
+<a href="#tabs">6. Current, TS Info, Tuner Data, Signal</a>
+<a href="#quicktune">7. BATC Wideband Quick Tune</a>
+<a href="#lnb">8. LNB supplies and RF inputs</a>
+<a href="#four">9. Two PicoTuners — 4 receivers</a>
+<a href="#usb">10. MiniTiouner on USB</a>
+<a href="#chat">11. BATC Chat</a>
+<a href="#updates">12. Updates</a>
+<a href="#network">13. Network and firewall</a>
+<a href="#trouble">14. Troubleshooting</a>
+<a href="#files">15. Files and support</a>
+</nav>
+<main>
+
+<h2 id="install">1. Install, upgrade, remove</h2>
+<p>Install a video player library first. VLC is used by default; MPV is optional (it adds H.266 playback):</p>
+<pre>sudo apt install vlc            # Debian, Ubuntu, Mint
+sudo apt install libmpv2        # optional, MPV
+sudo dnf install vlc mpv-libs   # Fedora</pre>
+<p>Download <code>OpenTuner-M0CKE-<i>version</i>-Linux-Install.run</code> from the
+<a href="https://github.com/makidoja/open_tuner/releases/tag/linux-beta">Linux beta release page</a> and run it — no <code>sudo</code>:</p>
+<pre>sh ~/Downloads/OpenTuner-M0CKE-*-Linux-Install.run</pre>
+<p>It installs for your user only and adds <b>OpenTuner (M0CKE)</b> to the applications menu, plus the <code>opentuner</code> command. To upgrade, press <b>UPDATE</b> in OpenTuner (section 12) or run a newer installer the same way; settings are kept.</p>
+<p>To remove: <code>~/.local/share/opentuner-m0cke/uninstall.sh</code> (add <code>--purge</code> to remove settings and logs as well).</p>
+<div class="note">Rather not install? The <code>.AppImage</code> (make it executable, then run it; Ubuntu 24.04 needs <code>sudo apt install libfuse2t64</code>) and the <code>.tar.gz</code> (run <code>./opentuner</code> in the extracted folder) both run without installing. Only the installed version updates itself.</div>
+
+<h2 id="hardware">2. Receivers supported</h2>
+<table>
+<tr><th>Receiver type</th><th>Hardware</th><th>Receivers</th></tr>
+<tr><td>PicoTuner / WinterHill over IP</td><td>PicoTuner on Ethernet (WinterHill mode)</td><td>2, or 4 with a second PicoTuner</td></tr>
+<tr><td>MiniTiouner on USB</td><td>FTDI module (MiniTiouner Express, -S, Pro 2, BATC V2, dual-tuner boards) or a PicoTuner with USB firmware</td><td>1 or 2, depending on the board</td></tr>
+</table>
+
+<h2 id="settings">3. Settings</h2>
+<p>Press <b>SETTINGS</b>. Changes are kept only when you press <b>SAVE</b> at the bottom of the window (it stays in view while you scroll).</p>
+<table>
+<tr><th>Section</th><th>What it sets</th></tr>
+<tr><td>Receiver type</td><td>PicoTuner / WinterHill over IP, or MiniTiouner on USB.</td></tr>
+<tr><td>Receiver (over IP)</td><td>PicoTuner address — found automatically when <i>Find the PicoTuner automatically</i> is ticked — the UDP base port (default 9900), this PC's address for the TS, and 1 or 2 receivers.</td></tr>
+<tr><td>Second PicoTuner</td><td>Use a second PicoTuner for RX C and D: its address (blank = find it) and base port (default 10000). See section 9.</td></tr>
+<tr><td>MiniTiouner (USB)</td><td>Hardware interface (Automatic, PicoTuner, FTDI module), USB access set-up, and the default tuner settings. See section 10.</td></tr>
+<tr><td>PicoTuner tools</td><td>Shows the PicoTuner broadcasts heard on the network and can send its control commands (base port, reset).</td></tr>
+<tr><td>Application</td><td>Video player (VLC or MPV), <i>Remember MUTE when OpenTuner is closed</i>, <i>Connect when OpenTuner starts</i>, snapshot folder.</td></tr>
+<tr><td>Updates</td><td>Check GitHub for a newer Linux build at start-up.</td></tr>
+</table>
+
+<h2 id="connect">4. Connecting</h2>
+<p>The <b>CONNECT</b> button shows the state of the receiver:</p>
+<table>
+<tr><th>Button</th><th>Meaning</th></tr>
+<tr><td>Grey</td><td>No PicoTuner heard on the network yet.</td></tr>
+<tr><td>Blue — CONNECT</td><td>A receiver is available; press to start.</td></tr>
+<tr><td>Green — CONNECTED</td><td>Status is arriving from the receiver.</td></tr>
+</table>
+<p>A PicoTuner sends status and video to the PC that tuned it last, so connecting from this PC moves the stream here. The <b>HW:</b> label in the top bar shows the hardware in use.</p>
+
+<h2 id="receivers">5. Receiver panels</h2>
+<p>Each receiver (RX A–D) has a header with its controls and the video below:</p>
+<ul>
+<li><b>MUTE / UNMUTE</b> and the volume slider.</li>
+<li><b>SNAP</b> saves a snapshot of the video (default <code>~/Pictures/OpenTuner/</code>; <b>SNAPSHOTS</b> in the top bar opens the folder).</li>
+<li><b>Full screen</b>: the corner button, or <b>F11</b>. <b>Esc</b> or <b>F11</b> returns.</li>
+<li>The lock indicator (<b>LOCKED</b> in green) and the service name.</li>
+<li>The tune box: <b>FREQ</b> (MHz), <b>LO</b> (MHz), <b>SR</b> (kS), <b>RF INPUT</b> and <b>TUNE</b>.</li>
+</ul>
+<p>With 4 receivers the panels are arranged 2 × 2, each with its tabs and tune box to the left of the video, as in the Windows version.</p>
+
+<h2 id="tabs">6. Current, TS Info, Tuner Data, Signal</h2>
+<table>
+<tr><th>Tab</th><th>Shows</th></tr>
+<tr><td>Current</td><td>Frequency, MER and margin with bars.</td></tr>
+<tr><td>TS Info</td><td>TS bitrate and null packets, TS state and service, video codec and size, audio codec and rate, and a 120-second TS bitrate graph.</td></tr>
+<tr><td>Tuner Data</td><td>Demodulator state, frequency, symbol rate, MODCOD, MER and margin, RF input, service and provider, frame and pilots, null packets and where the TS is going.</td></tr>
+<tr><td>Signal</td><td>Dials for carrier lock, SR lock, RF power and C/N MER, the Carrier / SR / Full LEDs, and the constellation.</td></tr>
+</table>
+
+<h2 id="quicktune">7. BATC Wideband Quick Tune</h2>
+<p>Tick <b>QO-100 spectrum</b> to show the live BATC wideband spectrum with the band plan (Beacon, Wide &amp; Narrow DATV, Narrow DATV) along the bottom. Click a signal to tune it: with 2 receivers the top half tunes RX A and the bottom half RX B; with 4, the row you click (A–D from the top) picks the receiver. Markers show where each receiver is tuned.</p>
+<p>To the right, each receiver has:</p>
+<ul>
+<li><b>AUTO SCAN</b> — finds and tunes a signal on its own, moving on when the signal ends.</li>
+<li><b>ROTATE 30s</b> — steps through the active stations every 30 seconds.</li>
+<li><b>STATUS</b> — what the scanner is doing.</li>
+</ul>
+
+<h2 id="lnb">8. LNB supplies and RF inputs</h2>
+<p>The LNB boxes in the top bar switch each input's supply: <b>OFF</b>, <b>13 V</b> (vertical) or <b>18 V</b> (horizontal). With two PicoTuners they read 1 LNB A, 1 LNB B, 2 LNB A and 2 LNB B (or 1A … 2B on narrower windows). <b>RF INPUT</b> in each tune box picks the input that receiver uses; <b>LO</b> is the LNB local oscillator (9750 MHz for a standard QO-100 LNB).</p>
+
+<h2 id="four">9. Two PicoTuners — 4 receivers</h2>
+<ol>
+<li>Set the second PicoTuner (Winter Hill mode) to its own UDP base port, at least 100 away from the first — the default is 10000. <b>PicoTuner tools</b> in Settings can send this.</li>
+<li>In Settings, tick <b>Use a second PicoTuner for RX C and D</b> and enter its address, or leave it blank to find it from its broadcasts.</li>
+<li>SAVE, then CONNECT. RX C and D are the second unit's RX 1 and 2; its inputs are 2 LNB A and 2 LNB B.</li>
+</ol>
+
+<h2 id="usb">10. MiniTiouner on USB</h2>
+<ol>
+<li><b>SETTINGS → Receiver type → MiniTiouner on USB.</b> <i>Hardware interface</i> is <i>Automatic</i> (PicoTuner first, then the FTDI module), or choose one. <i>Found</i> shows what is plugged in.</li>
+<li><b>USB access (once):</b> Linux only lets programs open USB devices when a rule allows it. Press <b>SET UP ACCESS…</b> (asks for your password) or <b>COPY COMMAND</b> and paste it into a terminal, then unplug the MiniTiouner and plug it back in.</li>
+<li><b>Default tuner settings</b>: start frequency and symbol rate, LO for RX A and B, RF inputs (both on A, A/B, B/A, both on B) and the LNB A / B supplies. Untick <i>Start with these settings at every CONNECT</i> to start where you left off.</li>
+</ol>
+<p>libusb is needed (installed on Ubuntu by default; otherwise <code>sudo apt install libusb-1.0-0</code>). The kernel serial driver is detached from the MiniTiouner while OpenTuner uses it.</p>
+
+<h2 id="chat">11. BATC Chat</h2>
+<p><b>BATC CHAT</b> opens the BATC chat. Along the top: <b>NICK</b> and <b>SET NICK</b>, <b>Auto log on</b> and <b>Stay on top</b>; on the right, <b>DISH (m)</b>, the <b>SIG REPORT</b> buttons <b>RX A</b>–<b>RX D</b> (each puts a signal report for that receiver, with your dish size, into the message line and the clipboard) and the connection indicator. Type in the message line and press Enter or <b>SEND</b>. Select text and right-click for <b>Copy</b>; right-click the message line to <b>Paste</b>.</p>
+
+<h2 id="updates">12. Updates</h2>
+<p>When a newer Linux build is on GitHub an <b>UPDATE</b> button appears in the top bar. Press it: OpenTuner downloads the installer, closes, installs the new version and starts again. Turn the check off under <b>SETTINGS → Updates</b>. The installed version is shown in the status bar.</p>
+
+<h2 id="network">13. Network and firewall</h2>
+<p>If a firewall is running, allow these UDP ports in (default base port 9900):</p>
+<table>
+<tr><th>Port</th><th>Use</th></tr>
+<tr><td>9901</td><td>Receiver status</td></tr>
+<tr><td>9941–9942</td><td>Transport stream, RX A and RX B</td></tr>
+<tr><td>9997</td><td>PicoTuner discovery broadcasts</td></tr>
+<tr><td>10001, 10041–10042</td><td>Second PicoTuner (base 10000): status, RX C and RX D</td></tr>
+</table>
+<pre>sudo ufw allow 9901,9941:9942,9997/udp
+sudo ufw allow 10001,10041:10042/udp     # second PicoTuner</pre>
+<div class="note">Only one program can receive the discovery broadcasts on port 9997 reliably — close other PicoTuner tools that listen there.</div>
+
+<h2 id="trouble">14. Troubleshooting</h2>
+<table>
+<tr><th>Problem</th><th>Try</th></tr>
+<tr><td>CONNECT stays grey</td><td>Check the PicoTuner is on the same network, port 9997 is open, or enter its address in Settings.</td></tr>
+<tr><td>CONNECTED but no video</td><td>Open the TS ports (section 13). Check <i>This PC's address for the TS</i> in Settings if the PC has more than one network.</td></tr>
+<tr><td>No picture, sound or a blank panel</td><td>Install VLC (or switch to MPV in Settings).</td></tr>
+<tr><td>RX C / D silent</td><td>The second PicoTuner needs its own base port, at least 100 from the first.</td></tr>
+<tr><td>MiniTiouner not found</td><td>Run SET UP ACCESS…, then unplug and replug it.</td></tr>
+<tr><td>Old version still running after upgrading</td><td>Close OpenTuner and start it again; the status bar shows the version.</td></tr>
+</table>
+
+<h2 id="files">15. Files and support</h2>
+<table>
+<tr><th>What</th><th>Where</th></tr>
+<tr><td>Program</td><td><code>~/.local/share/opentuner-m0cke/app/</code></td></tr>
+<tr><td>Settings</td><td><code>~/.config/opentuner-m0cke/settings.json</code></td></tr>
+<tr><td>Logs</td><td><code>~/.local/share/opentuner-m0cke/logs/</code></td></tr>
+<tr><td>Snapshots</td><td><code>~/Pictures/OpenTuner/</code> (changeable in Settings)</td></tr>
+</table>
+<p>Bug reports and feedback: <a href="mailto:jim@m0cke.co.uk">jim@m0cke.co.uk</a> — please attach the latest log. Source and releases: <a href="https://github.com/makidoja/open_tuner">github.com/makidoja/open_tuner</a>.</p>
+<p>If OpenTuner is useful to you, you can support its development on <a href="https://ko-fi.com/m0cke">Ko-fi</a> (also the <b>♥ DONATE</b> button). Thank you!</p>
+</main></div>
+<footer>OpenTuner (M0CKE) for Linux · 73 de M0CKE</footer>
+</body>
+</html>

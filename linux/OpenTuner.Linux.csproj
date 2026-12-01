@@ -41,6 +41,8 @@
     <Compile Include="../MediaSources/Minitiouner/NimStatus.cs" Link="Shared/Minitiouner/NimStatus.cs" />
     <Compile Include="../MediaSources/Minitiouner/HardwareInterfaces/MTHardwareInterface.cs" Link="Shared/Minitiouner/MTHardwareInterface.cs" />
     <EmbeddedResource Include="packaging/opentuner.png" LogicalName="opentuner.png" />
+    <!-- HELP opens this from the program folder. -->
+    <None Include="packaging/OpenTuner-Linux-Manual.html" Link="Help/OpenTuner-Linux-Manual.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.3" />
