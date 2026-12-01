@@ -70,11 +70,11 @@ jobs:
           cp -a out-linux/. AppDir/usr/lib/opentuner/
           cp linux/packaging/AppRun AppDir/AppRun
           chmod +x AppDir/AppRun
-          cp linux/packaging/opentuner.desktop AppDir/opentuner.desktop
-          cp linux/packaging/opentuner.desktop AppDir/usr/share/applications/
-          cp linux/packaging/opentuner.png AppDir/opentuner.png
-          cp linux/packaging/opentuner.png AppDir/usr/share/icons/hicolor/256x256/apps/opentuner.png
-          desktop-file-validate AppDir/opentuner.desktop
+          cp linux/packaging/opentuner.desktop AppDir/opentuner-m0cke.desktop
+          cp linux/packaging/opentuner.desktop AppDir/usr/share/applications/opentuner-m0cke.desktop
+          cp linux/packaging/icons/opentuner-256.png AppDir/opentuner-m0cke.png
+          cp linux/packaging/icons/opentuner-256.png AppDir/usr/share/icons/hicolor/256x256/apps/opentuner-m0cke.png
+          desktop-file-validate AppDir/opentuner-m0cke.desktop
           chmod -R a+rX AppDir
           curl -sL --fail --retry 5 -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool
@@ -82,10 +82,32 @@ jobs:
           tar -czf "OpenTuner-M0CKE-$v-linux-x64.tar.gz" -C out-linux --transform "s,^\.,opentuner-$v," .
           ls -la *.AppImage *.tar.gz
 
+      - name: Installer (.run, installs for the user with a menu entry and icon)
+        run: |
+          v=${{ steps.ver.outputs.version }}
+          mkdir -p payload
+          cp -a out-linux payload/app
+          cp linux/packaging/install.sh linux/packaging/opentuner.desktop linux/packaging/opentuner.svg payload/
+          cp -r linux/packaging/icons payload/icons
+          echo "$v" > payload/VERSION
+          chmod -R a+rX payload
+          sh linux/packaging/makerun.sh payload "OpenTuner-M0CKE-$v-Linux-Install.run"
+          # Prove it: install into a scratch home, check the menu entry, run the self-test, uninstall.
+          export HOME="$PWD/scratch-home"; mkdir -p "$HOME"
+          sh "./OpenTuner-M0CKE-$v-Linux-Install.run"
+          desktop-file-validate "$HOME/.local/share/applications/opentuner-m0cke.desktop"
+          test -f "$HOME/.local/share/icons/hicolor/scalable/apps/opentuner-m0cke.svg"
+          "$HOME/.local/bin/opentuner" --selftest installed-selftest.log
+          tail -n 1 installed-selftest.log
+          sh "$HOME/.local/share/opentuner-m0cke/uninstall.sh" --purge
+          test ! -e "$HOME/.local/bin/opentuner"
+          ls -la *.run
+
       - uses: actions/upload-artifact@v4
         with:
           name: opentuner-linux
           path: |
+            *.run
             *.AppImage
             *.tar.gz
             selftest.log
@@ -110,4 +132,4 @@ jobs:
         if: ${{ inputs.release_tag != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.release_tag }}" *.AppImage *.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${{ inputs.release_tag }}" *.run *.AppImage *.tar.gz --clobber --repo "$GITHUB_REPOSITORY"

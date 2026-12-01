@@ -17,17 +17,29 @@ PicoTuner and MiniTiouner support will follow.
 
    On Fedora: `sudo dnf install vlc vlc-devel mpv-libs`.
 
-2. Download `OpenTuner-M0CKE-x.y.z-x86_64.AppImage`, make it executable
-   and run it:
+2. Download `OpenTuner-M0CKE-x.y.z-Linux-Install.run` and run it (no sudo):
 
    ```
-   chmod +x OpenTuner-M0CKE-*-x86_64.AppImage
-   ./OpenTuner-M0CKE-*-x86_64.AppImage
+   sh ~/Downloads/OpenTuner-M0CKE-*-Linux-Install.run
    ```
 
-   If the AppImage will not start, install FUSE 2 (`sudo apt install libfuse2t64`
-   on Ubuntu 24.04, `libfuse2` on older releases), or use the `.tar.gz`
-   and run `./opentuner` from the extracted folder.
+   It installs for your user only and adds **OpenTuner (M0CKE)** to the
+   applications menu with its icon (also the `opentuner` command). Run a newer
+   installer the same way to upgrade; settings are kept.
+
+   | | |
+   |---|---|
+   | Program | `~/.local/share/opentuner-m0cke/app/` |
+   | Menu entry | `~/.local/share/applications/opentuner-m0cke.desktop` |
+   | Settings | `~/.config/opentuner-m0cke/` |
+   | Logs | `~/.local/share/opentuner-m0cke/logs/` |
+
+   Uninstall: `~/.local/share/opentuner-m0cke/uninstall.sh`
+   (add `--purge` to remove settings and logs too).
+
+   Prefer not to install? The `.AppImage` (`chmod +x`, then run it; needs FUSE 2:
+   `sudo apt install libfuse2t64` on Ubuntu 24.04) and the `.tar.gz`
+   (run `./opentuner` from the extracted folder) still work.
 
 ## Network
 

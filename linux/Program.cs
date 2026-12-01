@@ -69,7 +69,10 @@ namespace OpenTuner.Linux
 
         public static AppBuilder BuildAvaloniaApp()
         {
-            return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
+            // WM_CLASS matches StartupWMClass in the menu entry, so the dock / taskbar
+            // shows the OpenTuner icon and groups the window with its launcher.
+            return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
+                .With(new X11PlatformOptions { WmClass = "opentuner-m0cke" });
         }
 
         private static int Screenshots(string dir)
