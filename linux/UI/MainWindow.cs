@@ -99,8 +99,11 @@ namespace OpenTuner.Linux.UI
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
             _spectrumCheck.Content = narrow ? "QO-100" : "QO-100 spectrum";
             bool four = _settings.ActiveReceivers == 4;
-            _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = four ? (narrow ? 112 : 128) : narrow ? 128 : 150;
-            if (four && width < 1750) _hw.IsVisible = false;
+            // 4 RX: "1 LNB A: 18 V (H)" needs ~170 px; below 1900 px use the short form "1A: 18 V".
+            bool compact = four && width < 1900;
+            if (compact != _lnbCompact) { _lnbCompact = compact; LabelLnbs(four); }
+            _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = four ? (compact ? (narrow ? 104 : 118) : 172) : narrow ? 128 : 150;
+            if (four && width < 2100) _hw.IsVisible = false;
             _donate.Content = narrow || (four && width < 1650) ? "♥" : "♥ DONATE";
             double panel = width / (four ? 2 : Math.Max(1, _settings.ActiveReceivers));
             if (four)
@@ -363,12 +366,16 @@ namespace OpenTuner.Linux.UI
         private bool _relabelling;
 
         /// <summary>Four receivers: name the inputs per PicoTuner, as Windows (1 LNB A ... 2 LNB B).</summary>
+        private bool _lnbCompact;
+
         private void LabelLnbs(bool four)
         {
             _relabelling = true;
-            var names = four ? new[] { "1 LNB A", "1 LNB B", "2 LNB A", "2 LNB B" } : new[] { "LNB A", "LNB B", "LNB C", "LNB D" };
+            bool compact = four && _lnbCompact;
+            var names = !four ? new[] { "LNB A", "LNB B", "LNB C", "LNB D" }
+                : compact ? new[] { "1A", "1B", "2A", "2B" } : new[] { "1 LNB A", "1 LNB B", "2 LNB A", "2 LNB B" };
             var combos = new[] { _lnbA, _lnbB, _lnbC, _lnbD };
-            string[] suffix = { ": OFF", ": 13 V (V)", ": 18 V (H)" };
+            string[] suffix = compact ? new[] { ": OFF", ": 13 V", ": 18 V" } : new[] { ": OFF", ": 13 V (V)", ": 18 V (H)" };
             for (int i = 0; i < 4; i++)
             {
                 int sel = combos[i].SelectedIndex;
