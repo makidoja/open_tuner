@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -26,6 +27,12 @@ namespace OpenTuner.Linux.UI
         private readonly Button _connect;
         private readonly ComboBox _lnbA, _lnbB, _lnbC, _lnbD;
         private TextBlock _specTitle;
+        private readonly AutoScan _scan = new AutoScan();
+        private readonly ReceiverStatus[] _lastStatus = new ReceiverStatus[4];
+        private readonly CheckBox[] _scanChecks = new CheckBox[4], _rotateChecks = new CheckBox[4];
+        private readonly TextBlock[] _scanStatus = new TextBlock[4];
+        private readonly Control[] _scanRow = new Control[4];
+        private bool _syncingScan;
         private readonly TextBlock _hw, _statusText;
         private readonly CheckBox _spectrumCheck;
         private readonly DispatcherTimer _timer, _tsTimer;
@@ -64,7 +71,8 @@ namespace OpenTuner.Linux.UI
             _fullScreenKeyTimer.Start();
         }
         private StackPanel _topLeft;
-        private Button _settingsButton, _snapshotsButton;
+        private Button _settingsButton, _snapshotsButton, _chatButton;
+        private ChatWindow _chat;
         private TextBlock _brand;
 
         /// <summary>
@@ -79,11 +87,19 @@ namespace OpenTuner.Linux.UI
             _hw.IsVisible = !narrow;
             _brand.IsVisible = !tight;
             _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
+            _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
             _spectrumCheck.Content = narrow ? "QO-100" : "QO-100 spectrum";
             bool four = _settings.ActiveReceivers == 4;
             _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = four ? (narrow ? 112 : 128) : narrow ? 128 : 150;
             if (four && width < 1750) _hw.IsVisible = false;
             double panel = width / (four ? 2 : Math.Max(1, _settings.ActiveReceivers));
+            if (four)
+            {
+                // Tabs / tune column left of each video; the header shares what is left.
+                double side = Math.Max(260, Math.Min(340, panel * 0.36));
+                foreach (var p in _panels) p.SetSideWidth(side);
+                panel -= side + 10;
+            }
             foreach (var p in _panels) p.SetCompact(panel < 700);
         }
         private WindowState _stateBeforeFull;
@@ -114,6 +130,8 @@ namespace OpenTuner.Linux.UI
                 var w = new SettingsWindow(_settings, _pico);
                 if (await w.ShowDialog<bool>(this)) ApplySettingsChange();
             };
+            _chatButton = TopButton("BATC CHAT");
+            _chatButton.Click += (s, e) => OpenChat();
             var snapshotsButton = TopButton("SNAPSHOTS");
             snapshotsButton.Click += (s, e) => OpenFolder(SnapshotFolder);
             _spectrumCheck = new CheckBox { Content = "QO-100 spectrum", IsChecked = _settings.ShowSpectrum, Foreground = LTheme.B(LTheme.Text), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0) };
@@ -140,6 +158,7 @@ namespace OpenTuner.Linux.UI
             left.Children.Add(brand);
             left.Children.Add(settingsButton);
             left.Children.Add(snapshotsButton);
+            left.Children.Add(_chatButton);
             left.Children.Add(_spectrumCheck);
             left.Children.Add(_hw);
             left.Children.Add(_lnbA);
@@ -162,7 +181,20 @@ namespace OpenTuner.Linux.UI
             var specStack = new DockPanel();
             DockPanel.SetDock(specTitle, Dock.Top);
             specStack.Children.Add(specTitle);
+            var scanStrip = BuildScanStrip();
+            DockPanel.SetDock(scanStrip, Dock.Right);
+            specStack.Children.Add(scanStrip);
             specStack.Children.Add(_spectrum);
+            _scan.TuneRequested += (rx, khz, sr) => TuneFromSpectrum(rx, khz, sr);
+            _scan.StateChanged += (rx, state) =>
+            {
+                _scanStatus[rx].Text = state;
+                _scanStatus[rx].Foreground = LTheme.B(state == "OFF" ? LTheme.Muted : state == "LOCKED" || state.StartsWith("ROTATE ", StringComparison.Ordinal) ? LTheme.Green : LTheme.Accent);
+                _syncingScan = true;
+                _scanChecks[rx].IsChecked = _scan.Enabled[rx];
+                _rotateChecks[rx].IsChecked = _scan.Rotate[rx];
+                _syncingScan = false;
+            };
             _spectrumCard = LTheme.Card(specStack, new Thickness(10, 6, 10, 8));
             _spectrumCard.Margin = new Thickness(10, 10, 10, 0);
 
@@ -225,6 +257,7 @@ namespace OpenTuner.Linux.UI
             _tsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _tsTimer.Tick += (s, e) =>
             {
+                ScanTick();
                 for (int rx = 0; rx < _settings.ActiveReceivers; rx++)
                 {
                     _pico.Stats[rx].Tick();
@@ -291,6 +324,105 @@ namespace OpenTuner.Linux.UI
             return c;
         }
 
+        private bool _relabelling;
+
+        /// <summary>Four receivers: name the inputs per PicoTuner, as Windows (1 LNB A ... 2 LNB B).</summary>
+        private void LabelLnbs(bool four)
+        {
+            _relabelling = true;
+            var names = four ? new[] { "1 LNB A", "1 LNB B", "2 LNB A", "2 LNB B" } : new[] { "LNB A", "LNB B", "LNB C", "LNB D" };
+            var combos = new[] { _lnbA, _lnbB, _lnbC, _lnbD };
+            string[] suffix = { ": OFF", ": 13 V (V)", ": 18 V (H)" };
+            for (int i = 0; i < 4; i++)
+            {
+                int sel = combos[i].SelectedIndex;
+                combos[i].Items.Clear();
+                foreach (var s in suffix) combos[i].Items.Add(names[i] + s);
+                combos[i].SelectedIndex = sel;
+            }
+            _relabelling = false;
+        }
+
+        /// <summary>RX | AUTO SCAN | ROTATE 30s | STATUS, right of the spectrum (as Windows).</summary>
+        private Control BuildScanStrip()
+        {
+            var g = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("64,80,80,*"),
+                RowDefinitions = new RowDefinitions("20,24,24,24,24"),
+                Width = 340, Margin = new Thickness(14, 4, 0, 0), VerticalAlignment = VerticalAlignment.Top
+            };
+            string[] heads = { "", "AUTO SCAN", "ROTATE 30s", "STATUS" };
+            for (int c = 1; c < 4; c++)
+            {
+                var h = LTheme.Label(heads[c], 10, true, LTheme.Muted);
+                h.HorizontalAlignment = HorizontalAlignment.Center;
+                Grid.SetColumn(h, c); g.Children.Add(h);
+            }
+            for (int rx = 0; rx < 4; rx++)
+            {
+                int r = rx;
+                var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+                name.Children.Add(new Border { Width = 11, Height = 11, Background = LTheme.B(QuickTuneView.ReceiverColour(rx)) });
+                name.Children.Add(LTheme.Label("RX " + (char)('A' + rx), 11.5, true, LTheme.Text));
+                _scanChecks[rx] = new CheckBox { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinHeight = 20, Padding = new Thickness(0) };
+                _rotateChecks[rx] = new CheckBox { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MinHeight = 20, Padding = new Thickness(0) };
+                ToolTip.SetTip(_scanChecks[rx], "RX " + (char)('A' + rx) + ": Auto Scan QO-100 for a free signal");
+                ToolTip.SetTip(_rotateChecks[rx], "RX " + (char)('A' + rx) + ": rotate between stations every 30 s");
+                _scanChecks[rx].IsCheckedChanged += (s, e) => { if (!_syncingScan) _scan.SetEnabled(r, _scanChecks[r].IsChecked == true); };
+                _rotateChecks[rx].IsCheckedChanged += (s, e) => { if (!_syncingScan) _scan.SetRotate(r, _rotateChecks[r].IsChecked == true); };
+                _scanStatus[rx] = LTheme.Label("OFF", 10.5, true, LTheme.Muted);
+                _scanStatus[rx].HorizontalAlignment = HorizontalAlignment.Center;
+                _scanStatus[rx].VerticalAlignment = VerticalAlignment.Center;
+                _scanStatus[rx].TextTrimming = TextTrimming.CharacterEllipsis;
+                var row = new Control[] { name, _scanChecks[rx], _rotateChecks[rx], _scanStatus[rx] };
+                for (int c = 0; c < 4; c++) { Grid.SetRow(row[c], rx + 1); Grid.SetColumn(row[c], c); g.Children.Add(row[c]); }
+                _scanRow[rx] = name;
+            }
+            _scanGrid = g;
+            return g;
+        }
+
+        private Grid _scanGrid;
+
+        /// <summary>Only the rows for receivers in use.</summary>
+        private void ShowScanRows(int n)
+        {
+            foreach (Control c in _scanGrid.Children)
+            {
+                int row = Grid.GetRow(c);
+                if (row > 0) c.IsVisible = row <= n;
+            }
+        }
+
+        private void ScanTick()
+        {
+            List<ScanSignal> signals;
+            bool have = _spectrum.TryGetSignals(out signals);
+            var tuned = new long[4];
+            for (int rx = 0; rx < 4; rx++) tuned[rx] = _settings.FrequencyKHz[rx];
+            _scan.Tick(DateTime.UtcNow, _pico.Running && _pico.Live, _settings.ActiveReceivers, have ? signals : null, _lastStatus, tuned);
+        }
+
+        private ChatWindow Chat()
+        {
+            if (_chat == null)
+                _chat = new ChatWindow(_settings, rx => rx >= 0 && rx < 4 ? _lastStatus[rx] : null, () => _settings.ActiveReceivers);
+            return _chat;
+        }
+
+        private void OpenChat()
+        {
+            var chat = Chat();
+            if (_demo) { chat.Demo(); return; }
+            chat.Connect();
+            chat.Show();
+            chat.Activate();
+        }
+
+        /// <summary>Screenshots: the chat window with sample lines.</summary>
+        public ChatWindow DemoChat() { var c = Chat(); c.Demo(); return c; }
+
         private static int LnbIndex(int volts) { return volts == 13 ? 1 : volts == 18 ? 2 : 0; }
 
         private void LayoutReceivers()
@@ -316,6 +448,8 @@ namespace OpenTuner.Linux.UI
             }
             _spectrum.Receivers = n;
             _lnbC.IsVisible = _lnbD.IsVisible = n == 4;
+            LabelLnbs(n == 4);
+            ShowScanRows(n);
             _specTitle.Text = n == 4 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
                 : n == 2 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B"
                 : "BATC WIDEBAND QUICK TUNE  •  click a signal to tune";
@@ -361,7 +495,7 @@ namespace OpenTuner.Linux.UI
         {
             if (_pico.Running)
             {
-                for (int rx = 0; rx < 4; rx++) _players[rx]?.Stop();
+                for (int rx = 0; rx < 4; rx++) { _players[rx]?.Stop(); _lastStatus[rx] = null; }
                 _pico.Stop();
                 _settings.Save();
             }
@@ -410,6 +544,7 @@ namespace OpenTuner.Linux.UI
         private void OnStatus(int rx, ReceiverStatus st)
         {
             if (rx < 0 || rx >= _settings.ActiveReceivers) return;
+            _lastStatus[rx] = st;
             _panels[rx].ShowStatus(st, true);
             _spectrum.SetReceiver(rx, st.FrequencyKHz / 1000.0, st.Locked, st.Service);
         }
@@ -451,6 +586,7 @@ namespace OpenTuner.Linux.UI
 
         private void SetLnb(int input, int index)
         {
+            if (_relabelling || index < 0) return;
             int volts = index == 1 ? 13 : index == 2 ? 18 : 0;
             _settings.LnbVoltage[input] = volts;
             if (_pico.Running) _pico.SetLnbVoltage(input, volts);
@@ -568,6 +704,7 @@ namespace OpenTuner.Linux.UI
                 _settings.WindowHeight = (int)Height;
             }
             if (!_settings.RememberMute) for (int i = 0; i < 4; i++) _settings.Muted[i] = false;
+            try { _chat?.Shutdown(); } catch { }
             _settings.Save();
             _timer.Stop();
             _tsTimer.Stop();

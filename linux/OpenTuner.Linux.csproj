@@ -13,8 +13,8 @@
     <AssemblyName>opentuner</AssemblyName>
     <RootNamespace>OpenTuner.Linux</RootNamespace>
     <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
-    <Version>0.1.7</Version>
-    <InformationalVersion>0.1.7-beta</InformationalVersion>
+    <Version>0.1.8</Version>
+    <InformationalVersion>0.1.8-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>$(NoWarn);CS0618;CA1416;CS0168;CS0219;CS0649;CS0414</NoWarn>
@@ -38,6 +38,7 @@
     <PackageReference Include="LibVLCSharp" Version="3.9.1" />
     <PackageReference Include="LibVLCSharp.Avalonia" Version="3.9.1" />
     <PackageReference Include="Serilog" Version="3.1.1" />
+    <PackageReference Include="SocketIOClient" Version="3.0.8" />
     <PackageReference Include="Serilog.Sinks.File" Version="5.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="5.0.1" />
   </ItemGroup>

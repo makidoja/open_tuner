@@ -1,0 +1,397 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using OpenTuner.Linux.Core;
+using Serilog;
+using SocketIOClient;
+
+namespace OpenTuner.Linux.UI
+{
+    /// <summary>
+    /// BATC QO-100 wideband chat (eshail.batc.org.uk/wb), the same Socket.IO
+    /// room the Windows OpenTuner and the BATC web page use. Closing the
+    /// window hides it so the connection and history stay.
+    /// </summary>
+    public sealed class ChatWindow : Window
+    {
+        private const string Server = "https://eshail.batc.org.uk/";
+        private const int MaxLines = 1500;
+        private static readonly Color NickColour = Color.FromRgb(251, 222, 45);
+        private static readonly Color MsgColour = Color.FromRgb(204, 204, 204);
+        private static readonly Color MineColour = Color.FromRgb(77, 208, 255);
+
+        private readonly LinuxSettings _settings;
+        private readonly Func<int, ReceiverStatus> _status;
+        private readonly Func<int> _receivers;
+        private readonly SelectableTextBlock _chat;
+        private readonly ScrollViewer _chatScroll;
+        private readonly ListBox _users;
+        private readonly TextBox _nick, _message, _dish;
+        private readonly Button _send, _setNick;
+        private readonly TextBlock _connected;
+        private readonly Button[] _report = new Button[4];
+        private SocketIO _client;
+        private int _lines;
+        private bool _closingForReal;
+        private string _myNick = "";
+
+        public ChatWindow(LinuxSettings settings, Func<int, ReceiverStatus> status, Func<int> receivers)
+        {
+            _settings = settings;
+            _status = status;
+            _receivers = receivers;
+            Title = "QO-100 Wideband Chat";
+            Icon = LTheme.AppIcon();
+            Width = Math.Max(600, settings.ChatWidth); Height = Math.Max(400, settings.ChatHeight);
+            MinWidth = 520; MinHeight = 320;
+            Background = LTheme.B(LTheme.Bg);
+            Topmost = settings.ChatStayOnTop;
+
+            // ---- top: nick, connection, stay on top
+            _nick = LTheme.TextBox(); _nick.Width = 150; _nick.Text = settings.ChatNick ?? "";
+            _nick.Watermark = "callsign";
+            _nick.KeyDown += (s, e) => { if (e.Key == Key.Enter) SetNick(); };
+            _setNick = LTheme.Button("SET NICK"); _setNick.Width = 90; _setNick.Height = 30;
+            _setNick.Click += (s, e) => SetNick();
+            _connected = LTheme.Label("Connecting…", 12, true, LTheme.Muted);
+            _connected.VerticalAlignment = VerticalAlignment.Center;
+            var autoLogin = LTheme.Check("Log in on connect");
+            autoLogin.IsChecked = settings.ChatAutoLogin;
+            autoLogin.IsCheckedChanged += (s, e) => _settings.ChatAutoLogin = autoLogin.IsChecked == true;
+            var onTop = LTheme.Check("Stay on top");
+            onTop.IsChecked = settings.ChatStayOnTop;
+            onTop.IsCheckedChanged += (s, e) => { _settings.ChatStayOnTop = onTop.IsChecked == true; Topmost = _settings.ChatStayOnTop; };
+            var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(10, 8, 10, 6) };
+            top.Children.Add(Centre(LTheme.Label("NICK:", 12, true, LTheme.Muted)));
+            top.Children.Add(_nick); top.Children.Add(_setNick);
+            top.Children.Add(Centre(autoLogin)); top.Children.Add(Centre(onTop));
+            top.Children.Add(_connected);
+
+            // ---- signal report row
+            var reports = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 0, 10, 6) };
+            reports.Children.Add(Centre(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted)));
+            for (int rx = 0; rx < 4; rx++)
+            {
+                int r = rx;
+                _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 64; _report[rx].Height = 28;
+                ToolTip.SetTip(_report[rx], "Put a signal report for RX " + (char)('A' + rx) + " in the message box (and the clipboard)");
+                _report[rx].Click += async (s, e) => await SignalReport(r);
+                reports.Children.Add(_report[rx]);
+            }
+            _dish = LTheme.TextBox(); _dish.Width = 80; _dish.Text = settings.ChatDish ?? ""; _dish.Watermark = "e.g. 1.2";
+            _dish.LostFocus += (s, e) => _settings.ChatDish = (_dish.Text ?? "").Trim();
+            reports.Children.Add(Centre(LTheme.Label("  Dish (m):", 12, false, LTheme.Muted)));
+            reports.Children.Add(_dish);
+
+            // ---- users | transcript
+            _users = new ListBox
+            {
+                Background = LTheme.B(LTheme.Surface), Foreground = LTheme.B(MsgColour),
+                FontWeight = FontWeight.SemiBold, FontSize = 12.5, Width = 180
+            };
+            ToolTip.SetTip(_users, "Double-click a name to mention them");
+            _users.DoubleTapped += (s, e) =>
+            {
+                var who = _users.SelectedItem as string;
+                if (string.IsNullOrEmpty(who) || !_message.IsEnabled) return;
+                _message.Text = ((_message.Text ?? "").TrimEnd() + " @" + who + " ").TrimStart();
+                _message.Focus();
+                _message.CaretIndex = _message.Text.Length;
+            };
+            _chat = new SelectableTextBlock
+            {
+                FontFamily = new FontFamily("monospace"), FontSize = Math.Max(9, settings.ChatFontSize),
+                Foreground = LTheme.B(MsgColour), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 6),
+                Inlines = new InlineCollection()
+            };
+            _chatScroll = new ScrollViewer { Content = _chat, Background = LTheme.B(Color.FromRgb(7, 19, 31)), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+
+            // ---- message entry
+            _message = LTheme.TextBox(); _message.IsEnabled = false;
+            _message.Watermark = "Set your nick to chat";
+            _message.KeyDown += (s, e) => { if (e.Key == Key.Enter) SendMessage(); };
+            _send = LTheme.Button("SEND", true); _send.Width = 90; _send.Height = 32; _send.IsEnabled = false;
+            _send.Click += (s, e) => SendMessage();
+            var entry = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+            DockPanel.SetDock(_send, Dock.Right); _send.Margin = new Thickness(8, 0, 0, 0);
+            entry.Children.Add(_send); entry.Children.Add(_message);
+
+            var right = new DockPanel();
+            DockPanel.SetDock(entry, Dock.Bottom);
+            right.Children.Add(entry);
+            right.Children.Add(new Border { Child = _chatScroll, BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1) });
+
+            var body = new DockPanel { Margin = new Thickness(10, 0, 10, 10) };
+            var usersBorder = new Border { Child = _users, BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 8, 0) };
+            DockPanel.SetDock(usersBorder, Dock.Left);
+            body.Children.Add(usersBorder);
+            body.Children.Add(right);
+
+            var root = new DockPanel();
+            DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(reports, Dock.Top);
+            root.Children.Add(top); root.Children.Add(reports); root.Children.Add(body);
+            Content = root;
+
+            Opened += (s, e) => UpdateReportButtons();
+            Activated += (s, e) => UpdateReportButtons();
+        }
+
+        private static Control Centre(Control c) { c.VerticalAlignment = VerticalAlignment.Center; return c; }
+
+        private void UpdateReportButtons()
+        {
+            int n = _receivers();
+            for (int rx = 0; rx < 4; rx++) _report[rx].IsVisible = rx < n;
+        }
+
+        // ------------------------------------------------------------ connection
+
+        public void Connect()
+        {
+            if (_client != null) return;
+            AddLine("", "", "Connecting…");
+            try
+            {
+                _client = new SocketIO(Server, new SocketIOOptions
+                {
+                    Path = "/wb/chat/socket.io",
+                    Query = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("room", "eshail-wb") }
+                });
+                _client.OnConnected += (s, e) => Ui(() =>
+                {
+                    Log.Information("[BATC-CHAT] Connected");
+                    SetConnected(true);
+                    if (_settings.ChatAutoLogin) SetNick();
+                });
+                _client.OnDisconnected += (s, reason) => Ui(() =>
+                {
+                    Log.Information("[BATC-CHAT] Disconnected: " + reason);
+                    SetConnected(false);
+                });
+                _client.OnError += (s, error) => Log.Warning("[BATC-CHAT] Socket.IO error: " + error);
+                _client.On("history", r => { var v = Value(r); Ui(() => { ShowUsers(v); ShowHistory(v); }); });
+                _client.On("nicks", r => { var v = Value(r); Ui(() => ShowUsers(v)); });
+                _client.On("message", r => { var v = Value(r); Ui(() => ShowMessage(v)); });
+                _client.On("viewers", r =>
+                {
+                    var v = Value(r);
+                    JsonElement num;
+                    if (v.ValueKind == JsonValueKind.Object && v.TryGetProperty("num", out num))
+                        Ui(() => Title = "QO-100 Wideband Chat - Viewers: " + num.ToString());
+                });
+                Log.Information("[BATC-CHAT] Connecting to {Server}wb/chat", Server);
+                _client.ConnectAsync().ContinueWith(t =>
+                {
+                    if (!t.IsFaulted) return;
+                    var ex = t.Exception?.GetBaseException();
+                    Log.Error(ex, "[BATC-CHAT] Connection failed");
+                    Ui(() => AddLine("", "", "Chat connection failed: " + (ex != null ? ex.Message : "unknown error")));
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "[BATC-CHAT] Could not start the chat connection");
+                AddLine("", "", "Chat connection failed: " + ex.Message);
+            }
+        }
+
+        private static JsonElement Value(SocketIOResponse r)
+        {
+            try { return r.GetValue(0); } catch { return default(JsonElement); }
+        }
+
+        private static void Ui(Action a) { Dispatcher.UIThread.Post(a); }
+
+        private void SetConnected(bool on)
+        {
+            _connected.Text = on ? "● Connected" : "● Not connected";
+            _connected.Foreground = LTheme.B(on ? LTheme.Green : LTheme.Red);
+            bool canChat = on && _myNick.Length > 0;
+            _message.IsEnabled = _send.IsEnabled = canChat;
+            _message.Watermark = canChat ? "Message (Enter to send)" : on ? "Set your nick to chat" : "Not connected";
+        }
+
+        private class NickInfo { [JsonPropertyName("nick")] public string Nick { get; set; } }
+        private class ChatMessage { [JsonPropertyName("message")] public string Message { get; set; } }
+
+        private void SetNick()
+        {
+            string nick = (_nick.Text ?? "").Trim();
+            if (nick.Length == 0 || nick.Equals("NONICK", StringComparison.OrdinalIgnoreCase)) { _nick.Focus(); return; }
+            _settings.ChatNick = nick;      // keep the user's own capitalisation
+            if (_client == null || !_client.Connected) return;
+            _client.EmitAsync("setnick", new NickInfo { Nick = nick });
+            bool changed = _myNick != nick;
+            _myNick = nick;
+            SetConnected(true);
+            if (changed) AddLine(DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), "Chat", "You are now known as '" + nick + "'");
+            Log.Information("[BATC-CHAT] Nick set to {Nick}", nick);
+        }
+
+        private void SendMessage()
+        {
+            string msg = (_message.Text ?? "").Trim();
+            if (msg.Length == 0 || _client == null || !_client.Connected) return;
+            _client.EmitAsync("message", new ChatMessage { Message = msg });
+            _message.Text = "";
+        }
+
+        // ------------------------------------------------------------ transcript
+
+        private void ShowUsers(JsonElement v)
+        {
+            JsonElement nicks;
+            if (v.ValueKind != JsonValueKind.Object || !v.TryGetProperty("nicks", out nicks) || nicks.ValueKind != JsonValueKind.Array) return;
+            var list = new List<string>();
+            foreach (var n in nicks.EnumerateArray()) list.Add(n.ToString());
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            _users.ItemsSource = list;
+        }
+
+        private void ShowHistory(JsonElement v)
+        {
+            JsonElement history;
+            if (v.ValueKind != JsonValueKind.Object || !v.TryGetProperty("history", out history) || history.ValueKind != JsonValueKind.Array) return;
+            _chat.Inlines.Clear();
+            _lines = 0;
+            foreach (var item in history.EnumerateArray()) ShowMessage(item);
+        }
+
+        private void ShowMessage(JsonElement m)
+        {
+            if (m.ValueKind != JsonValueKind.Object) return;
+            AddLine(Time(Prop(m, "time")), Prop(m, "name"), Prop(m, "message"));
+        }
+
+        private static string Prop(JsonElement e, string name)
+        {
+            JsonElement p;
+            return e.TryGetProperty(name, out p) ? p.ToString() : "";
+        }
+
+        private static string Time(string iso)
+        {
+            DateTime t;
+            return DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)
+                ? t.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) : "";
+        }
+
+        public void AddLine(string time, string nick, string msg)
+        {
+            bool atBottom = _chatScroll.Offset.Y >= _chatScroll.Extent.Height - _chatScroll.Viewport.Height - 30;
+            var inl = _chat.Inlines;
+            if (time.Length > 0) inl.Add(new Run(time + " ") { Foreground = LTheme.B(LTheme.Muted) });
+            if (nick.Length > 0)
+            {
+                bool mine = _myNick.Length > 0 && nick.Equals(_myNick, StringComparison.OrdinalIgnoreCase);
+                inl.Add(new Run("<" + nick + "> ") { Foreground = LTheme.B(mine ? MineColour : NickColour), FontWeight = FontWeight.Bold });
+            }
+            bool mentioned = _myNick.Length > 0 && msg.IndexOf(_myNick, StringComparison.OrdinalIgnoreCase) >= 0 && !nick.Equals(_myNick, StringComparison.OrdinalIgnoreCase);
+            inl.Add(new Run(msg) { Foreground = LTheme.B(mentioned ? LTheme.Green : MsgColour) });
+            inl.Add(new LineBreak());
+            _lines++;
+            // Keep the transcript bounded: drop the oldest lines.
+            while (_lines > MaxLines && inl.Count > 0)
+            {
+                int i = 0;
+                while (i < inl.Count && !(inl[i] is LineBreak)) i++;
+                for (int k = 0; k <= i && inl.Count > 0; k++) inl.RemoveAt(0);
+                _lines--;
+            }
+            if (atBottom) Dispatcher.UIThread.Post(() => _chatScroll.ScrollToEnd(), DispatcherPriority.Background);
+        }
+
+        // ------------------------------------------------------------ signal reports
+
+        /// <summary>"SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}", as Windows.</summary>
+        public static string BuildReport(string template, ReceiverStatus st, string dish)
+        {
+            if (string.IsNullOrWhiteSpace(template)) template = LinuxSettings.DefaultSigReport;
+            string margin = string.IsNullOrWhiteSpace(st.Margin) ? "—" : "D" + st.Margin.Trim();
+            string mer = string.IsNullOrWhiteSpace(st.Mer) ? "—" : st.Mer.Trim() + " dB";
+            string freq = st.FrequencyKHz > 0 ? (st.FrequencyKHz / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) : "—";
+            string report = template
+                .Replace("{SN}", (st.Service ?? "").Trim())
+                .Replace("{SP}", (st.Provider ?? "").Trim())
+                .Replace("{DBM}", margin)
+                .Replace("{MER}", mer)
+                .Replace("{SR}", st.SymbolRate > 0 ? st.SymbolRate.ToString(CultureInfo.InvariantCulture) : "—")
+                .Replace("{FREQ}", freq);
+            string d = FormatDish(dish);
+            if (report.Contains("{DISH}")) report = report.Replace("{DISH}", d);
+            else if (d.Length > 0) report = report.TrimEnd() + " - Dish: " + d;
+            return report;
+        }
+
+        /// <summary>"1.2" -> "1.2m"; text with its own unit is kept as typed.</summary>
+        public static string FormatDish(string dish)
+        {
+            if (string.IsNullOrWhiteSpace(dish)) return "";
+            dish = dish.Trim();
+            double m;
+            return double.TryParse(dish.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out m) ? dish + "m" : dish;
+        }
+
+        private async Task SignalReport(int rx)
+        {
+            var st = _status(rx);
+            if (st == null || !st.Locked)
+            {
+                AddLine("", "", "RX " + (char)('A' + rx) + " is not locked: no signal report.");
+                return;
+            }
+            _settings.ChatDish = (_dish.Text ?? "").Trim();
+            string report = BuildReport(_settings.ChatSigReport, st, _settings.ChatDish);
+            _message.Text = report;
+            try { if (Clipboard != null) await Clipboard.SetTextAsync(report); } catch { }
+        }
+
+        // ------------------------------------------------------------ window
+
+        protected override void OnClosing(WindowClosingEventArgs e)
+        {
+            if (WindowState == WindowState.Normal) { _settings.ChatWidth = (int)Width; _settings.ChatHeight = (int)Height; }
+            _settings.ChatDish = (_dish.Text ?? "").Trim();
+            if (!_closingForReal)
+            {
+                // Keep the connection and transcript: just hide.
+                e.Cancel = true;
+                Hide();
+            }
+            base.OnClosing(e);
+        }
+
+        /// <summary>OpenTuner is closing: disconnect and close.</summary>
+        public void Shutdown()
+        {
+            _closingForReal = true;
+            try { _client?.DisconnectAsync(); } catch { }
+            try { _client?.Dispose(); } catch { }
+            Close();
+        }
+
+        /// <summary>Screenshots: sample transcript without a connection.</summary>
+        public void Demo()
+        {
+            _myNick = "M0CKE";
+            _nick.Text = "M0CKE";
+            SetConnected(true);
+            Title = "QO-100 Wideband Chat - Viewers: 87";
+            _users.ItemsSource = new List<string> { "G1BVI", "G4EWJ", "M0CKE", "M0DTS", "ZR6TG" };
+            AddLine("10:41", "G4EWJ", "Good signal from A71A on 10491.5 this morning");
+            AddLine("10:42", "ZR6TG", "Nice, 9.9 dB MER here");
+            AddLine("10:43", "M0CKE", "SigReport: A71A/QARS - D5.2 - (9.9 dB) - 1500 - 10491.500 - Dish: 1.2m");
+            AddLine("10:44", "G1BVI", "@M0CKE 4 screens working well on the Linux build");
+        }
+    }
+}

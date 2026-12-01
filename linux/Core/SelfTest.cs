@@ -116,6 +116,44 @@ namespace OpenTuner.Linux.Core
             probe.InjectBroadcast("192.168.1.92", "Base IP port 10000");
             Check("Broadcast recorded with base port", probe.DetectedDevices().Count == 1 && probe.DetectedDevices()[0].BasePort == 10000);
 
+            // ---- Quick Tune auto scan / rotate (Windows rules)
+            {
+                var scan = new AutoScan();
+                var tuned = new List<KeyValuePair<int, long>>();
+                scan.TuneRequested += (r, khz, sr) => tuned.Add(new KeyValuePair<int, long>(r, khz));
+                var sigs = new List<ScanSignal> { new ScanSignal(10491.5, 1.5), new ScanSignal(10494.75, 0.333), new ScanSignal(10497.0, 0.333) };
+                var stat = new ReceiverStatus[4];
+                var khzNow = new long[] { 10491500, 10491500, 10491500, 10491500 };
+                var t0 = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+                scan.SetEnabled(0, true);
+                scan.SetEnabled(1, true);
+                scan.Tick(t0, true, 2, sigs, stat, khzNow);
+                Check("Auto scan waits first", tuned.Count == 0 && scan.State[0] == "WAIT");
+                scan.Tick(t0.AddSeconds(11), true, 2, sigs, stat, khzNow);
+                Check("Auto scan tunes RX A and B to different signals, never the beacon",
+                    tuned.Count == 2 && tuned[0].Value == 10494750 && tuned[1].Value == 10497000);
+                stat[0] = new ReceiverStatus { ScanState = 2, FrequencyKHz = 10494750, SymbolRate = 333 };
+                scan.Tick(t0.AddSeconds(14), true, 2, sigs, stat, khzNow);
+                Check("Auto scan keeps a lock", scan.State[0] == "LOCKED");
+                scan.Tick(t0.AddSeconds(16), false, 2, sigs, stat, khzNow);
+                Check("Auto scan waits for receiver", scan.State[0] == "WAITING FOR RX");
+
+                var rot = new AutoScan();
+                var rt = new List<long>();
+                rot.TuneRequested += (r, khz, sr) => rt.Add(khz);
+                rot.SetRotate(0, true);
+                Check("Rotate turns Auto Scan on", rot.Enabled[0]);
+                var at = new long[] { 10494750, 0, 0, 0 };
+                rot.Tick(t0, true, 1, sigs, new ReceiverStatus[4], at);
+                Check("Rotate counts down", rot.State[0].StartsWith("ROTATE ", StringComparison.Ordinal) && rt.Count == 0);
+                rot.Tick(t0.AddSeconds(31), true, 1, sigs, new ReceiverStatus[4], at);
+                Check("Rotate moves on after 30 s", rt.Count == 1 && rt[0] == 10497000);
+            }
+
+            var rep = new ReceiverStatus { ScanState = 2, Service = "A71A", Provider = "QARS", Margin = "5.2", Mer = "9.9", SymbolRate = 1500, FrequencyKHz = 10491500 };
+            Check("Signal report (Windows template)", OpenTuner.Linux.UI.ChatWindow.BuildReport(LinuxSettings.DefaultSigReport, rep, "1.2")
+                == "SigReport: A71A/QARS - D5.2 - (9.9 dB) - 1500 - 10491.500 - Dish: 1.2m");
+
             var ts = new TsStats();
             var pkt = new byte[188 * 7];
             for (int i = 0; i < 7; i++) { pkt[i * 188] = 0x47; if (i < 2) { pkt[i * 188 + 1] = 0x1F; pkt[i * 188 + 2] = 0xFF; } }

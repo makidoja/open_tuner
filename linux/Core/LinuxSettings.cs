@@ -50,6 +50,17 @@ namespace OpenTuner.Linux.Core
         public bool RememberMute { get; set; } = true;
         public bool ShowSpectrum { get; set; } = true;
         public bool AutoConnect { get; set; } = false;
+
+        // ---- BATC wideband chat
+        public const string DefaultSigReport = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}";
+        public string ChatNick { get; set; } = "";
+        public bool ChatAutoLogin { get; set; } = true;
+        public bool ChatStayOnTop { get; set; } = false;
+        public string ChatDish { get; set; } = "";
+        public string ChatSigReport { get; set; } = DefaultSigReport;
+        public int ChatFontSize { get; set; } = 12;
+        public int ChatWidth { get; set; } = 900;
+        public int ChatHeight { get; set; } = 600;
         public string MediaPath { get; set; } = "";
         public int WindowWidth { get; set; } = 1500;
         public int WindowHeight { get; set; } = 900;
@@ -113,6 +124,10 @@ namespace OpenTuner.Linux.Core
             Muted = Fit(Muted, 4, false);
             LnbVoltage = Fit(LnbVoltage, 4, 0);
             if (SecondHost == null) SecondHost = "";
+            if (ChatNick == null) ChatNick = "";
+            if (ChatDish == null) ChatDish = "";
+            if (string.IsNullOrWhiteSpace(ChatSigReport)) ChatSigReport = DefaultSigReport;
+            if (ChatFontSize < 8 || ChatFontSize > 30) ChatFontSize = 12;
             if (SecondBasePort < 1024 || SecondBasePort > 65000) SecondBasePort = 10000;
             if (SecondPicoTuner) Receivers = 2;
             if (Receivers != 1 && Receivers != 2) Receivers = 2;

@@ -36,6 +36,14 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _freq, _lo;
         private readonly ComboBox _sr, _rf;
         private readonly Border _videoHost;
+        private readonly DockPanel _root;
+        private readonly Control _header;
+        private readonly Border _tabsBorder, _tuneBorder;
+        private readonly Grid _bottom, _side, _tuneGrid;
+        private readonly DockPanel _right;
+        private readonly Button _tune;
+        private readonly TextBlock _freqLabel, _loLabel, _srLabel, _rfLabel;
+        private bool _quad, _videoOnly;
         private readonly SignalMeterView _signal;
         private readonly TsInfoView _tsInfo;
         private bool _muted;
@@ -115,7 +123,7 @@ namespace OpenTuner.Linux.UI
                 Background = LTheme.B(Color.FromRgb(10, 23, 38)),
                 Padding = new Thickness(0)
             };
-            var tabsBorder = new Border { Child = tabs, BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1), Background = LTheme.B(Color.FromRgb(10, 23, 38)) };
+            var tabsBorder = _tabsBorder = new Border { Child = tabs, BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1), Background = LTheme.B(Color.FromRgb(10, 23, 38)) };
 
             // ---- tune box
             _freq = LTheme.TextBox(); ToolTip.SetTip(_freq, "Downlink frequency, MHz");
@@ -126,23 +134,22 @@ namespace OpenTuner.Linux.UI
             _rf.Items.Add("RF A"); _rf.Items.Add("RF B");
             _rf.SelectionChanged += (s, e) => { if (_rf.SelectedIndex >= 0 && !_updating) RfPortChanged?.Invoke(Rx, _rf.SelectedIndex); };
             _lo.LostFocus += (s, e) => { long lo; if (TryMHzToKHz(_lo.Text, out lo)) OffsetChanged?.Invoke(Rx, lo); };
-            var tune = LTheme.Button("TUNE", true);
+            var tune = _tune = LTheme.Button("TUNE", true);
             tune.Click += (s, e) => RequestTune();
             _freq.KeyDown += (s, e) => { if (e.Key == Avalonia.Input.Key.Enter) RequestTune(); };
 
-            var tuneGrid = new Grid { RowDefinitions = new RowDefinitions("34,34,34,38"), ColumnDefinitions = new ColumnDefinitions("*,*"), Width = 190, Margin = new Thickness(8, 6) };
-            Grid.SetColumnSpan(_freq, 2); Place(tuneGrid, _freq, 0, 0);
-            Grid.SetColumnSpan(_lo, 2); Place(tuneGrid, _lo, 1, 0);
-            Place(tuneGrid, _sr, 2, 0); Place(tuneGrid, _rf, 2, 1);
-            _sr.Margin = new Thickness(0, 3, 3, 3); _rf.Margin = new Thickness(3, 3, 0, 3);
-            _freq.Margin = _lo.Margin = new Thickness(0, 3);
-            tune.HorizontalAlignment = HorizontalAlignment.Right; tune.Width = 90; tune.Margin = new Thickness(0, 6, 0, 0);
-            Grid.SetColumnSpan(tune, 2); Place(tuneGrid, tune, 3, 0);
-            var tuneBorder = new Border { Child = tuneGrid, BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1), Background = LTheme.B(Color.FromRgb(10, 23, 38)), Margin = new Thickness(8, 0, 0, 0) };
+            var tuneGrid = _tuneGrid = new Grid();
+            _freqLabel = SmallLabel("FREQ"); _loLabel = SmallLabel("LO"); _srLabel = SmallLabel("SR"); _rfLabel = SmallLabel("RF INPUT");
+            foreach (var c in new Control[] { _freqLabel, _loLabel, _srLabel, _rfLabel, _freq, _lo, _sr, _rf, tune }) tuneGrid.Children.Add(c);
+            ArrangeTuneBox(false);
+            var tuneBorder = _tuneBorder = new Border { Child = tuneGrid, BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1), Background = LTheme.B(Color.FromRgb(10, 23, 38)), Margin = new Thickness(8, 0, 0, 0) };
 
-            var bottom = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 172, Margin = new Thickness(0, 8, 0, 0) };
-            Place(bottom, tabsBorder, 0, 0); Place(bottom, tuneBorder, 0, 1);
+            var bottom = _bottom = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 172, Margin = new Thickness(0, 8, 0, 0) };
             Bottom = bottom;
+            // Four receivers: tabs and tune box in a column left of the video (as Windows).
+            _side = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Width = 330, Margin = new Thickness(0, 0, 10, 0) };
+            _right = new DockPanel();
+            _header = header;
 
             // Shown only in full screen, above the video: a way out with the mouse
             // (the native video window can take the keyboard on some desktops).
@@ -156,15 +163,102 @@ namespace OpenTuner.Linux.UI
             };
             exitButton.HorizontalAlignment = HorizontalAlignment.Center;
 
-            var root = new DockPanel();
+            _root = new DockPanel();
             DockPanel.SetDock(_exitStrip, Dock.Top);
-            root.Children.Add(_exitStrip);
             DockPanel.SetDock(header, Dock.Top);
             DockPanel.SetDock(bottom, Dock.Bottom);
-            root.Children.Add(header);
-            root.Children.Add(bottom);
-            root.Children.Add(_videoHost);
-            Child = root;
+            DockPanel.SetDock(_side, Dock.Left);
+            Child = _root;
+            Arrange(false);
+        }
+
+        private static TextBlock SmallLabel(string text)
+        {
+            return new TextBlock { Text = text, FontSize = 10, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 0, 1) };
+        }
+
+        private static void Detach(Control c)
+        {
+            var p = c.Parent as Panel;
+            if (p != null) p.Children.Remove(c);
+            var b = c.Parent as Decorator;
+            if (b != null) b.Child = null;
+        }
+
+        /// <summary>Normal: header, video, tabs + tune box underneath. Quad: tabs + tune box left, header + video right.</summary>
+        private void Arrange(bool quad)
+        {
+            foreach (var c in new Control[] { _exitStrip, _header, _videoHost, _tabsBorder, _tuneBorder, _bottom, _side, _right }) Detach(c);
+            Grid.SetRow(_tabsBorder, 0); Grid.SetColumn(_tabsBorder, 0);
+            if (quad)
+            {
+                Grid.SetRow(_tuneBorder, 1); Grid.SetColumn(_tuneBorder, 0);
+                _tuneBorder.Margin = new Thickness(0, 8, 0, 0);
+                _side.Children.Add(_tabsBorder);
+                _side.Children.Add(_tuneBorder);
+                _right.Children.Add(_header);
+                _right.Children.Add(_videoHost);
+                _root.Children.Add(_exitStrip);
+                _root.Children.Add(_side);
+                _root.Children.Add(_right);
+            }
+            else
+            {
+                Grid.SetRow(_tuneBorder, 0); Grid.SetColumn(_tuneBorder, 1);
+                _tuneBorder.Margin = new Thickness(8, 0, 0, 0);
+                _bottom.Children.Add(_tabsBorder);
+                _bottom.Children.Add(_tuneBorder);
+                _root.Children.Add(_exitStrip);
+                _root.Children.Add(_header);
+                _root.Children.Add(_bottom);
+                _root.Children.Add(_videoHost);
+            }
+            ArrangeTuneBox(quad);
+            _side.IsVisible = quad && !_videoOnly;
+            _bottom.IsVisible = !quad && !_videoOnly;
+        }
+
+        /// <summary>
+        /// Normal: freq / LO / SR+RF / TUNE in a narrow column.
+        /// Quad: two labelled rows, FREQ LO TUNE and SR RF INPUT (as Windows).
+        /// </summary>
+        private void ArrangeTuneBox(bool quad)
+        {
+            var g = _tuneGrid;
+            foreach (var c in new Control[] { _freqLabel, _loLabel, _srLabel, _rfLabel }) c.IsVisible = quad;
+            if (quad)
+            {
+                g.Width = double.NaN;
+                g.Margin = new Thickness(8, 2, 8, 6);
+                g.RowDefinitions = new RowDefinitions("16,32,16,32");
+                g.ColumnDefinitions = new ColumnDefinitions("*,*,84");
+                Pos(_freqLabel, 0, 0, 1); Pos(_loLabel, 0, 1, 1);
+                Pos(_freq, 1, 0, 1); Pos(_lo, 1, 1, 1); Pos(_tune, 1, 2, 1);
+                Pos(_srLabel, 2, 0, 1); Pos(_rfLabel, 2, 1, 1);
+                Pos(_sr, 3, 0, 1); Pos(_rf, 3, 1, 1);
+                _freq.Margin = new Thickness(0, 1, 4, 1); _lo.Margin = new Thickness(4, 1, 4, 1);
+                _sr.Margin = new Thickness(0, 1, 4, 1); _rf.Margin = new Thickness(4, 1, 4, 1);
+                _tune.Width = double.NaN; _tune.HorizontalAlignment = HorizontalAlignment.Stretch;
+                _tune.Margin = new Thickness(4, 1, 0, 1);
+            }
+            else
+            {
+                g.Width = 190;
+                g.Margin = new Thickness(8, 6);
+                g.RowDefinitions = new RowDefinitions("34,34,34,38");
+                g.ColumnDefinitions = new ColumnDefinitions("*,*");
+                Pos(_freq, 0, 0, 2); Pos(_lo, 1, 0, 2);
+                Pos(_sr, 2, 0, 1); Pos(_rf, 2, 1, 1);
+                Pos(_tune, 3, 0, 2);
+                _sr.Margin = new Thickness(0, 3, 3, 3); _rf.Margin = new Thickness(3, 3, 0, 3);
+                _freq.Margin = _lo.Margin = new Thickness(0, 3);
+                _tune.HorizontalAlignment = HorizontalAlignment.Right; _tune.Width = 90; _tune.Margin = new Thickness(0, 6, 0, 0);
+            }
+        }
+
+        private static void Pos(Control c, int row, int col, int span)
+        {
+            Grid.SetRow(c, row); Grid.SetColumn(c, col); Grid.SetColumnSpan(c, span);
         }
 
         private bool _updating;
@@ -184,9 +278,14 @@ namespace OpenTuner.Linux.UI
         /// <summary>Four receivers (2 x 2): shorter tabs / tune box so the video keeps its share.</summary>
         public void SetQuad(bool quad)
         {
-            ((Grid)Bottom).Height = quad ? 156 : 172;
             _videoHost.MinHeight = quad ? 60 : 120;
+            if (quad == _quad) return;
+            _quad = quad;
+            Arrange(quad);
         }
+
+        /// <summary>Quad mode: width of the tabs / tune column (narrower on small screens).</summary>
+        public void SetSideWidth(double width) { _side.Width = width; }
 
         /// <summary>Narrow panels: shorter volume slider so the lock badge and callsign fit.</summary>
         public void SetCompact(bool compact)
@@ -303,8 +402,10 @@ namespace OpenTuner.Linux.UI
         /// <summary>Full screen: hide everything but the video.</summary>
         public void SetVideoOnly(bool on)
         {
+            _videoOnly = on;
             Header.IsVisible = !on;
-            Bottom.IsVisible = !on;
+            _bottom.IsVisible = !on && !_quad;
+            _side.IsVisible = !on && _quad;
             _exitStrip.IsVisible = on;
             Padding = on ? new Thickness(0) : new Thickness(10, 8, 10, 10);
             CornerRadius = on ? new CornerRadius(0) : new CornerRadius(4);

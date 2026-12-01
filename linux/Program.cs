@@ -106,6 +106,7 @@ namespace OpenTuner.Linux
             var quad = new MainWindow(demo: true) { Width = 1920, Height = 1080 };
             quad.DemoQuad(); Shot(quad, "main-quad-1080");
             quad.Width = 1500; quad.Height = 900; Shot(quad, "main-quad-900");
+            Shot(quad.DemoChat(), "chat");
             var settings = new SettingsWindow(new LinuxSettings());
             Shot(settings, "settings");
             var dualSettings = new LinuxSettings { SecondPicoTuner = true, SecondHost = "192.168.1.92" };

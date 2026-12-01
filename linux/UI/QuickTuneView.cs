@@ -44,6 +44,20 @@ namespace OpenTuner.Linux.UI
         private readonly bool[] _rxLocked = new bool[4];
         private readonly string[] _rxName = { "", "", "", "" };
 
+        /// <summary>Signals from the last BATC frame; false if no frame for 10 s.</summary>
+        public bool TryGetSignals(out List<ScanSignal> signals)
+        {
+            signals = null;
+            List<opentuner.signal.Sig> local; DateTime last;
+            lock (_sync) { local = _signals; last = _lastFrame; }
+            if ((DateTime.Now - last).TotalSeconds > 10) return false;
+            signals = new List<ScanSignal>();
+            foreach (var s in local) signals.Add(new ScanSignal(s.frequency, s.sr));
+            return true;
+        }
+
+        public static Color ReceiverColour(int rx) { return RxColour[rx]; }
+
         private static readonly Color[] RxColour = { Color.FromRgb(40, 222, 126), Color.FromRgb(240, 200, 40), Color.FromRgb(90, 190, 255), Color.FromRgb(240, 120, 200) };
 
         public QuickTuneView()
