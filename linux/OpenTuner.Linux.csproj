@@ -15,7 +15,8 @@
     <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
     <Version>0.2.2</Version>
     <InformationalVersion>0.2.2-beta</InformationalVersion>
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- CI passes SourceRevisionId=<commit>: InformationalVersion becomes 0.2.2-beta+<commit>, which the updater compares. -->
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>$(NoWarn);CS0618;CA1416;CS0168;CS0219;CS0649;CS0414</NoWarn>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>

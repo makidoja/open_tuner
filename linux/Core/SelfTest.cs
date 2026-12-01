@@ -196,6 +196,11 @@ namespace OpenTuner.Linux.Core
                     "{\"name\":\"OpenTuner-M0CKE-0.2.1-beta-Linux-Install.run\",\"browser_download_url\":\"https://x/run\"}]}";
                 var u = Updater.Parse(release);
                 Check("Update release parsed (commit, installer)", u != null && u.Commit.StartsWith("0123456") && u.InstallerUrl == "https://x/run");
+                // CI builds must carry their commit, or the updater treats them as local builds.
+                string sha = Environment.GetEnvironmentVariable("GITHUB_SHA");
+                if (!string.IsNullOrEmpty(sha))
+                    Check("Build carries its commit (" + Updater.Version + "+" + Updater.Short(Updater.Commit) + ")",
+                        Updater.Commit.Length > 0 && sha.StartsWith(Updater.Commit, StringComparison.OrdinalIgnoreCase));
             }
 
             var ts = new TsStats();
