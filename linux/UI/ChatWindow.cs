@@ -54,7 +54,7 @@ namespace OpenTuner.Linux.UI
             Title = "QO-100 Wideband Chat";
             Icon = LTheme.AppIcon();
             Width = Math.Max(600, settings.ChatWidth); Height = Math.Max(400, settings.ChatHeight);
-            MinWidth = 600; MinHeight = 320;
+            MinWidth = 900; MinHeight = 320;   // narrower makes the transcript unreadable
             Background = LTheme.B(LTheme.Bg);
             Topmost = settings.ChatStayOnTop;
 
@@ -76,13 +76,21 @@ namespace OpenTuner.Linux.UI
 
             // One line, left to right: nick, set nick, auto log on, stay on top,
             // dish, signal reports, connected. Wraps only if the window is narrow.
-            var top = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 8, 10, 6) };
-            void Add(Control c, double gap = 10) { c.VerticalAlignment = VerticalAlignment.Center; c.Margin = new Thickness(0, 2, gap, 2); top.Children.Add(c); }
+            // Left: nick and options. Right (from DISH on): dish, signal reports, connected.
+            var leftBar = new WrapPanel { Orientation = Orientation.Horizontal };
+            var rightBar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var top = new DockPanel { Margin = new Thickness(10, 8, 10, 6) };
+            DockPanel.SetDock(rightBar, Dock.Right);
+            top.Children.Add(rightBar);
+            top.Children.Add(leftBar);
+            Panel target = leftBar;
+            void Add(Control c, double gap = 10) { c.VerticalAlignment = VerticalAlignment.Center; c.Margin = new Thickness(0, 2, gap, 2); target.Children.Add(c); }
             Add(LTheme.Label("NICK:", 12, true, LTheme.Muted), 6);
             Add(_nick, 6); Add(_setNick, 14);
             Add(autoLogin); Add(onTop, 14);
             _dish = LTheme.TextBox(); _dish.Width = 70; _dish.Text = settings.ChatDish ?? ""; _dish.Watermark = "e.g. 1.2";
             _dish.LostFocus += (s, e) => _settings.ChatDish = (_dish.Text ?? "").Trim();
+            target = rightBar;
             Add(LTheme.Label("DISH (m):", 12, true, LTheme.Muted), 6);
             Add(_dish, 14);
             for (int rx = 0; rx < 4; rx++)

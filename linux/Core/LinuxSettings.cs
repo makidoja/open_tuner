@@ -128,7 +128,7 @@ namespace OpenTuner.Linux.Core
             if (ChatDish == null) ChatDish = "";
             if (string.IsNullOrWhiteSpace(ChatSigReport)) ChatSigReport = DefaultSigReport;
             if (ChatFontSize < 8 || ChatFontSize > 30) ChatFontSize = 12;
-            if (ChatWidth == 900 || ChatWidth == 1060) ChatWidth = 1120;   // 0.1.8 default, too narrow for the one-line header
+            if (ChatWidth < 900 || ChatWidth == 1060) ChatWidth = 1120;   // 0.1.8 default, too narrow for the one-line header
             if (SecondBasePort < 1024 || SecondBasePort > 65000) SecondBasePort = 10000;
             if (SecondPicoTuner) Receivers = 2;
             if (Receivers != 1 && Receivers != 2) Receivers = 2;
