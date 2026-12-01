@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 jobs:
@@ -136,6 +136,19 @@ jobs:
           name: windows-screenshots
           path: screenshots-windows/*.png
           if-no-files-found: ignore
+
+      - name: Publish screenshots to the ci-screenshots-windows branch
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (-not (Test-Path screenshots-windows\*.png)) { exit 0 }
+          cd screenshots-windows
+          git init -q -b ci-screenshots-windows
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add *.png
+          git commit -qm "Windows screenshots for $env:GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$env:GITHUB_REPOSITORY.git" ci-screenshots-windows
 
       - name: Install Inno Setup
         shell: pwsh
