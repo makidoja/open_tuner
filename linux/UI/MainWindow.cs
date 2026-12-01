@@ -95,11 +95,11 @@ namespace OpenTuner.Linux.UI
             _brand.IsVisible = !tight;
             _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
-            _donate.Content = narrow ? "♥" : "♥ DONATE";
             _spectrumCheck.Content = narrow ? "QO-100" : "QO-100 spectrum";
             bool four = _settings.ActiveReceivers == 4;
             _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = four ? (narrow ? 112 : 128) : narrow ? 128 : 150;
             if (four && width < 1750) _hw.IsVisible = false;
+            _donate.Content = narrow || (four && width < 1650) ? "♥" : "♥ DONATE";
             double panel = width / (four ? 2 : Math.Max(1, _settings.ActiveReceivers));
             if (four)
             {
