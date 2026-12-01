@@ -182,7 +182,7 @@ namespace opentuner
             left.Controls.Add(qo100);
 
             // Keep HELP adjacent to CONNECTED, independent of left toolbar content.
-            Panel right = new Panel { Dock = DockStyle.Right, Width = 270, BackColor = Color.Transparent };
+            Panel right = new Panel { Dock = DockStyle.Right, Width = 282, BackColor = Color.Transparent };
             Button help = ToolButton("HELP", delegate { OpenUserManual(); });
             help.Name = "ModernCompactHelpButton";
             help.Dock = DockStyle.Left;
@@ -192,13 +192,17 @@ namespace opentuner
             right.Controls.Add(new Panel { Dock = DockStyle.Left, Width = 6, BackColor = Color.Transparent });
 
             // Support the project (Ko-fi), left of HELP.
-            Button donate = ToolButton("\u2665 DONATE", delegate { OpenUrl(DonateUrl); });
+            // Drawn by hand on one line: as Button text the heart (a fallback-font glyph)
+            // made "\u2665 DONATE" wrap, leaving only a small heart visible.
+            Button donate = ToolButton("", delegate { OpenUrl(DonateUrl); });
             donate.Name = "ModernCompactDonateButton";
+            donate.AccessibleName = "Donate";
             donate.AutoSize = false;
             donate.Dock = DockStyle.Left;
-            donate.Width = 80;
+            donate.Width = 92;
             donate.Margin = new Padding(0);
             donate.ForeColor = Color.FromArgb(255, 120, 130);
+            donate.Paint += PaintDonate;
             new ToolTip().SetToolTip(donate, "Support OpenTuner (M0CKE) development: ko-fi.com/m0cke");
             right.Controls.Add(donate);
 
@@ -443,6 +447,22 @@ namespace opentuner
                 }
                 menu.Items.Add(pick);
             }
+        }
+
+        private static readonly Font DonateHeartFont = new Font("Segoe UI Symbol", 11f);
+
+        private static void PaintDonate(object sender, PaintEventArgs e)
+        {
+            Button b = (Button)sender;
+            const TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            Size heart = TextRenderer.MeasureText(e.Graphics, "\u2665", DonateHeartFont, Size.Empty, flags);
+            Size word = TextRenderer.MeasureText(e.Graphics, "DONATE", b.Font, Size.Empty, flags);
+            const int gap = 4;
+            int x = (b.Width - heart.Width - gap - word.Width) / 2;
+            TextRenderer.DrawText(e.Graphics, "\u2665", DonateHeartFont,
+                new Rectangle(x, 0, heart.Width, b.Height), b.ForeColor, flags | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, "DONATE", b.Font,
+                new Rectangle(x + heart.Width + gap, 0, word.Width + 2, b.Height), b.ForeColor, flags | TextFormatFlags.VerticalCenter);
         }
 
         private static Button ToolButton(string text, Action click)
