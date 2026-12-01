@@ -118,6 +118,25 @@ jobs:
           }
           Write-Host 'Managed runtime libraries present'
 
+      - name: Screenshots (main window, 2 and 4 receivers)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $shots = Join-Path $pwd "screenshots-windows"
+          $p = Start-Process -FilePath "bin\Release\opentuner.exe" -ArgumentList "--screenshot", "`"$shots`"" -WorkingDirectory "bin\Release" -PassThru
+          if (-not $p.WaitForExit(150000)) { Write-Host "Screenshot run timed out"; $p.Kill() }
+          Get-ChildItem $shots -ErrorAction SilentlyContinue | Format-Table Name, Length
+          Get-ChildItem "bin\Release\logs" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 60 }
+          Remove-Item "bin\Release\logs" -Recurse -Force -ErrorAction SilentlyContinue
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-screenshots
+          path: screenshots-windows/*.png
+          if-no-files-found: ignore
+
       - name: Install Inno Setup
         shell: pwsh
         run: |

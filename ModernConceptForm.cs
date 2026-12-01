@@ -131,7 +131,7 @@ namespace opentuner
             LoadPresets();
 
             Shown += delegate { StartBatcSpectrum(); };
-            Shown += delegate { ModernUpdateChecker.CheckOnStartup(this); };
+            Shown += delegate { if (!ModernScreenshotMode.Active) ModernUpdateChecker.CheckOnStartup(this); };
 
             uiTimer = new Timer { Interval = 300 };
             uiTimer.Tick += delegate
@@ -870,11 +870,36 @@ namespace opentuner
             if (MinimumSize != minimum) MinimumSize = minimum;
         }
 
+        // ---- screenshot mode (CI): force a receiver count and allow a window bigger than the screen
+        internal int ScreenshotReceivers;
+        internal bool AllowOversize;
+
+        internal void RefreshReceiverLayoutForScreenshot()
+        {
+            if (ScreenshotReceivers > 0) visibleTuners = Math.Max(visibleTuners, ScreenshotReceivers);
+            ApplyReceiverCount();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            const int WM_GETMINMAXINFO = 0x0024;
+            if (AllowOversize && m.Msg == WM_GETMINMAXINFO)
+            {
+                // MINMAXINFO: ptMaxSize at offset 8, ptMaxTrackSize at offset 24 (POINT = 2 x int).
+                System.Runtime.InteropServices.Marshal.WriteInt32(m.LParam, 8, 4000);
+                System.Runtime.InteropServices.Marshal.WriteInt32(m.LParam, 12, 3000);
+                System.Runtime.InteropServices.Marshal.WriteInt32(m.LParam, 24, 4000);
+                System.Runtime.InteropServices.Marshal.WriteInt32(m.LParam, 28, 3000);
+            }
+        }
+
         private void ApplyReceiverCount()
         {
             // The hardware backend is authoritative after connection, but
             // source selection must also apply its single-RX constraint.
             int displayed = SelectedSourceIsLongmynd() ? 1 : visibleTuners;
+            if (ScreenshotReceivers > 0) displayed = ScreenshotReceivers;
             if (layoutCombo != null && layoutCombo.Enabled)
             {
                 string selection = layoutCombo.SelectedItem as string;

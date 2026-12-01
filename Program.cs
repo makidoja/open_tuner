@@ -45,6 +45,7 @@ namespace opentuner
         [STAThread]
         static void Main(string[] args)
         {
+            ModernScreenshotMode.Parse(args);
             int i = 0;
 
             levelSwitch.MinimumLevel = LogEventLevel.Debug;
@@ -121,7 +122,8 @@ namespace opentuner
                 ModernBatcSpectrumPass.Attach(mainForm);
                 ModernConstellationPass.Attach(mainForm);
 
-                if (!FFmpegEngineAvailable)
+                ModernScreenshotMode.Attach(mainForm);
+                if (!FFmpegEngineAvailable && !ModernScreenshotMode.Active)
                 {
                     mainForm.Shown += delegate
                     {
