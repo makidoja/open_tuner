@@ -30,11 +30,12 @@ namespace opentuner.MediaSources.WinterHill
             // Wide enough for "Winter Hill UDP (BATC 4 RX)  ▼" (it was cut off, hiding the
             // arrow, so it did not look like a selector).
             comboDefaultInterface.Width = 262;
-            groupBox2.Height = 100;
+            groupBox2.Height = 112;
             groupBox2.Controls.Add(new Label
             {
-                Text = "Only the settings for the selected interface are shown; change it to see the others.",
-                Location = new Point(24, 70), Size = new Size(440, 20),
+                Text = "Only the selected interface's settings are shown. For one or two PicoTuners " +
+                       "(up to 4 receivers) choose PicoTuner Ethernet (G4EWJ).",
+                Location = new Point(24, 68), Size = new Size(440, 38),
                 ForeColor = Color.FromArgb(140, 160, 180)
             });
             RefreshInterfaceSettingsLayout();
