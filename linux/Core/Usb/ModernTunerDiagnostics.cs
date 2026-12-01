@@ -50,6 +50,11 @@ namespace opentuner
             lock (Sync) { Latest[0] = new Meters(); Latest[1] = new Meters(); }
         }
 
+        // Called by the shared TunerStatus setters (NimStatus.cs); the Linux source reads TunerStatus directly.
+        public static void UpdateDemodStatus(int tuner, byte value) { }
+        public static void UpdateModcode(int tuner, uint value) { }
+        public static void UpdateConstellation(int tuner, byte[,] value) { }
+
         /// <summary>The Signal tab is on screen: the NIM thread adds fast (~40 ms) meter reads for a second.</summary>
         public static void RequestFastMeters()
         {

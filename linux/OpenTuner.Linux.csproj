@@ -26,6 +26,7 @@
     <Compile Include="../ExtraFeatures/BATCSpectrum/signal.cs" Link="Shared/signal.cs" />
     <!-- Shared with Windows: AGC -> dBm calibration tables (MiniTiouner / PicoTuner). -->
     <Compile Include="../lookups.cs" Link="Shared/lookups.cs" />
+    <Compile Include="../errors.cs" Link="Shared/errors.cs" />
     <!-- Shared with Windows: MiniTiouner NIM drivers (STV0910 demod, STV6120 tuner, STVVGLNA) and the NIM thread. -->
     <Compile Include="../MediaSources/Minitiouner/nim.cs" Link="Shared/Minitiouner/nim.cs" />
     <Compile Include="../MediaSources/Minitiouner/stv0910.cs" Link="Shared/Minitiouner/stv0910.cs" />
