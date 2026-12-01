@@ -82,7 +82,7 @@ namespace OpenTuner.Linux.UI
             _spectrumCheck.Content = narrow ? "QO-100" : "QO-100 spectrum";
             bool four = _settings.ActiveReceivers == 4;
             _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = four ? (narrow ? 112 : 128) : narrow ? 128 : 150;
-            if (four && width < 1500) _hw.IsVisible = false;
+            if (four && width < 1750) _hw.IsVisible = false;
             double panel = width / (four ? 2 : Math.Max(1, _settings.ActiveReceivers));
             foreach (var p in _panels) p.SetCompact(panel < 700);
         }
