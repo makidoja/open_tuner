@@ -294,6 +294,13 @@ namespace opentuner
             rightBar.SizeChanged += delegate { sizeBar(); };
             sizeBar();
             BuildMessageRow(form, split);
+            // Right-click menus (Copy / Paste) are not in the control tree, so
+            // the global theme misses them: white text on the dark menu.
+            foreach (string menuName in new[] { "chatContextMenuStrip", "textInputContextStrip" })
+            {
+                ContextMenuStrip menu = Field<ContextMenuStrip>(form, menuName);
+                if (menu != null) ModernWindowTheme.ThemeContextMenu(menu);
+            }
             // Narrower than this the transcript wraps into an unreadable column.
             form.MinimumSize = new Size(900, 420);
             // Dock order: the Fill split container must be in front of the Top bar.
