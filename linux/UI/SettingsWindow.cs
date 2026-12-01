@@ -72,7 +72,7 @@ namespace OpenTuner.Linux.UI
             detect.Click += (s, e) => RefreshUsb();
             var setup = LTheme.Button("SET UP ACCESS…"); setup.Width = 130; setup.Height = 30;
             setup.Click += async (s, e) => await SetUpUsbAccess();
-            var copyCmd = LTheme.Button("COPY COMMAND"); copyCmd.Width = 120; copyCmd.Height = 30;
+            var copyCmd = LTheme.Button("COPY COMMAND"); copyCmd.Width = 132; copyCmd.Height = 30;
             copyCmd.Click += async (s, e) =>
             {
                 string m; var found = UsbNimInterface.Detect(_usbInterface.SelectedIndex, out m);
