@@ -178,18 +178,40 @@ namespace OpenTuner.Linux.Core
                 catch (ObjectDisposedException) { return; }
                 catch (SocketException) { return; }
                 Interlocked.Exchange(ref _lastBroadcastTicks, DateTime.UtcNow.Ticks);
-                string ip = ParseBroadcastIp(Encoding.ASCII.GetString(r.Buffer), r.RemoteEndPoint);
-                if (ip == null || _s == null || !_s.AutoDiscover || ip == _host[0] || ip == _host[1]) continue;
+                string text = Encoding.ASCII.GetString(r.Buffer);
+                string ip = ParseBroadcastIp(text, r.RemoteEndPoint);
+                if (ip == null) continue;
+                int basePort = RecordBroadcast(ip, text);
+
+                if (_s == null || !_s.AutoDiscover || ip == _host[0] || ip == _host[1]) continue;
                 if (!Dual)
                 {
+                    if (basePort > 0 && basePort != _s.BasePort)
+                    {
+                        // Another PicoTuner is the one on our port: leave this one alone.
+                        if (AnyDeviceOnPort(_s.BasePort)) continue;
+                        if (_portWarned.Add(ip))
+                            Log.Warning("PicoTuner at {Ip} broadcasts base port {Port} but Settings use {Ours}: change one to match (Settings > PicoTuner tools)",
+                                ip, basePort, _s.BasePort);
+                    }
                     _host[0] = ip;
                     Log.Information("PicoTuner discovered at " + ip);
                     HostLearned?.Invoke(0, ip);
                 }
+                else if (basePort > 0)
+                {
+                    // Two PicoTuners: the base port in the broadcast says which is which.
+                    int unit = basePort == _s.BasePort ? 0 : basePort == _s.SecondBasePort ? 1 : -1;
+                    if (unit < 0 || UnitLive(unit)) continue;
+                    _host[unit] = ip;
+                    if (unit == 1) _s.SecondHost = ip;
+                    Log.Information("PicoTuner {Unit} discovered at {Ip} (base port {Port})", unit + 1, ip, basePort);
+                    HostLearned?.Invoke(unit, ip);
+                }
                 else if (string.IsNullOrWhiteSpace(_host[1]) && !string.IsNullOrWhiteSpace(_host[0]) && UnitLive(0))
                 {
-                    // Two PicoTuners broadcast on the same port: a new address,
-                    // once the first unit is talking, is the second one.
+                    // Firmware without the base port line: a new address, once
+                    // the first unit is talking, is the second one.
                     _host[1] = ip;
                     _s.SecondHost = ip;
                     Log.Information("Second PicoTuner discovered at " + ip);
@@ -204,7 +226,104 @@ namespace OpenTuner.Linux.Core
             }
         }
 
-        /// <summary>Sender address, or the "IP address: x.x.x.x" line in the broadcast text.</summary>
+        /// <summary>Remember the unit and its base port; tell the PicoTuner tools window.</summary>
+        private int RecordBroadcast(string ip, string text)
+        {
+            int basePort = ParseBroadcastBasePort(text);
+            lock (_devices)
+            {
+                DetectedPicoTuner d;
+                if (!_devices.TryGetValue(ip, out d))
+                {
+                    d = new DetectedPicoTuner { Address = ip };
+                    _devices[ip] = d;
+                    Log.Information("PicoTuner broadcast from {Ip} (base port {Port})", ip, basePort > 0 ? basePort.ToString() : "not sent");
+                }
+                else if (basePort > 0 && d.BasePort > 0 && basePort != d.BasePort)
+                    Log.Information("PicoTuner {Ip} now on base port {Port} (was {Old})", ip, basePort, d.BasePort);
+                if (basePort > 0) d.BasePort = basePort;
+                d.LastSeenUtc = DateTime.UtcNow;
+            }
+            Broadcast?.Invoke(ip, basePort, text);
+            return basePort;
+        }
+
+        /// <summary>Screenshots / tests: process a broadcast as if it arrived on UDP 9997.</summary>
+        public void InjectBroadcast(string ip, string text) { RecordBroadcast(ip, text); }
+
+        // ---- PicoTuner tools (same commands as the Windows broadcast listener)
+
+        private readonly Dictionary<string, DetectedPicoTuner> _devices = new Dictionary<string, DetectedPicoTuner>();
+        private readonly HashSet<string> _portWarned = new HashSet<string>();
+
+        private bool AnyDeviceOnPort(int basePort)
+        {
+            lock (_devices)
+                foreach (var d in _devices.Values)
+                    if (d.BasePort == basePort && (DateTime.UtcNow - d.LastSeenUtc).TotalSeconds < 30) return true;
+            return false;
+        }
+
+        /// <summary>(address, base port or 0, full text) for every UDP 9997 broadcast.</summary>
+        public event Action<string, int, string> Broadcast;
+
+        public List<DetectedPicoTuner> DetectedDevices()
+        {
+            lock (_devices)
+            {
+                var list = new List<DetectedPicoTuner>();
+                foreach (var d in _devices.Values) list.Add(d.Clone());
+                list.Sort((a, b) => string.CompareOrdinal(a.Address, b.Address));
+                return list;
+            }
+        }
+
+        /// <summary>"Base IP port 9900" line of the PicoTuner broadcast; 0 if absent.</summary>
+        public static int ParseBroadcastBasePort(string text)
+        {
+            foreach (string raw in (text ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = raw.Trim();
+                int pos = line.IndexOf("Base IP port", StringComparison.OrdinalIgnoreCase);
+                if (pos < 0) continue;
+                string tail = line.Substring(pos + "Base IP port".Length).Trim().TrimStart(':', '=').Trim();
+                int end = 0;
+                while (end < tail.Length && char.IsDigit(tail[end])) end++;
+                int port;
+                if (end > 0 && int.TryParse(tail.Substring(0, end), NumberStyles.Integer, CultureInfo.InvariantCulture, out port)) return port;
+            }
+            return 0;
+        }
+
+        /// <summary>The firmware accepts even base ports ending in 00..14 (e.g. 9900, 10000).</summary>
+        public static bool ValidPicoBasePort(int port)
+        {
+            return port >= 1024 && port <= 65400 && port % 2 == 0 && port % 100 <= 14;
+        }
+
+        /// <summary>
+        /// Send a maintenance command ("[to@wh] bip=10000", "reset=147",
+        /// "reboot=258", "bootsel=369") to a PicoTuner's control port.
+        /// </summary>
+        public bool SendControl(string address, int basePort, string command)
+        {
+            IPAddress a;
+            if (!IPAddress.TryParse(address, out a) || basePort <= 0) return false;
+            int port = (basePort / 100) * 100 + 20;
+            try
+            {
+                var bytes = Encoding.ASCII.GetBytes(command);
+                lock (_cmdSock) _cmdSock.Send(bytes, bytes.Length, new IPEndPoint(a, port));
+                Log.Information("PicoTuner tools: {Cmd} -> {Ip}:{Port}", command, address, port);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "PicoTuner tools: {Cmd} to {Ip}:{Port} failed", command, address, port);
+                return false;
+            }
+        }
+
         public static string ParseBroadcastIp(string text, IPEndPoint sender)
         {
             if (sender != null && sender.Address != null && !IPAddress.Any.Equals(sender.Address))
@@ -646,6 +765,14 @@ namespace OpenTuner.Linux.Core
 
 namespace OpenTuner.Linux.Core
 {
+    public sealed class DetectedPicoTuner
+    {
+        public string Address = "";
+        public int BasePort;              // 0 until a broadcast with "Base IP port" arrives
+        public DateTime LastSeenUtc;
+        public DetectedPicoTuner Clone() { return (DetectedPicoTuner)MemberwiseClone(); }
+    }
+
     /// <summary>RF level from the STV6120 AGC, using the MiniTiouner calibration tables (lookups.cs).</summary>
     public static class RfLevel
     {

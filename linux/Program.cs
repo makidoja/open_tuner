@@ -110,6 +110,10 @@ namespace OpenTuner.Linux
             Shot(settings, "settings");
             var dualSettings = new LinuxSettings { SecondPicoTuner = true, SecondHost = "192.168.1.92" };
             Shot(new SettingsWindow(dualSettings), "settings-dual");
+            var pico = new PicoTunerIp();
+            var tools = new PicoTunerToolsWindow(pico, u => u == 0 ? 9900 : 10000, (u, ip, port) => { });
+            tools.Demo();
+            Shot(tools, "picotuner-tools");
             return 0;
         }
     }

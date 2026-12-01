@@ -111,7 +111,7 @@ namespace OpenTuner.Linux.UI
             var settingsButton = TopButton("SETTINGS");
             settingsButton.Click += async (s, e) =>
             {
-                var w = new SettingsWindow(_settings);
+                var w = new SettingsWindow(_settings, _pico);
                 if (await w.ShowDialog<bool>(this)) ApplySettingsChange();
             };
             var snapshotsButton = TopButton("SNAPSHOTS");

@@ -13,8 +13,8 @@
     <AssemblyName>opentuner</AssemblyName>
     <RootNamespace>OpenTuner.Linux</RootNamespace>
     <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
-    <Version>0.1.6</Version>
-    <InformationalVersion>0.1.6-beta</InformationalVersion>
+    <Version>0.1.7</Version>
+    <InformationalVersion>0.1.7-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>$(NoWarn);CS0618;CA1416;CS0168;CS0219;CS0649;CS0414</NoWarn>

@@ -16,14 +16,24 @@ namespace OpenTuner.Linux.UI
         private readonly TextBlock _error;
         private readonly ComboBox _receivers, _player;
         private readonly CheckBox _discover, _rememberMute, _autoConnect, _second;
+        private readonly PicoTunerIp _pico;
 
-        public SettingsWindow(LinuxSettings settings)
+        public SettingsWindow(LinuxSettings settings, PicoTunerIp pico = null)
         {
             _s = settings;
+            _pico = pico;
             Title = "OpenTuner (M0CKE) - Settings";
             Icon = LTheme.AppIcon();
-            Width = 640; Height = 720;
-            CanResize = false;
+            Width = 660; Height = 760;
+            MinWidth = 560; MinHeight = 400;
+            // Never taller than the screen: SAVE / CANCEL are pinned at the bottom either way.
+            Opened += (s, e) =>
+            {
+                var screen = Screens?.ScreenFromWindow(this) ?? Screens?.Primary;
+                if (screen == null) return;
+                double h = screen.WorkingArea.Height / screen.Scaling - 60;
+                if (Height > h) { Height = Math.Max(MinHeight, h); Position = new PixelPoint(Position.X, screen.WorkingArea.Y + 10); }
+            };
             Background = LTheme.B(LTheme.Bg);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
@@ -57,6 +67,29 @@ namespace OpenTuner.Linux.UI
                 "away from the first. Firewall: sudo ufw allow 10001,10041:10042/udp", 11);
             secondNote.TextWrapping = TextWrapping.Wrap;
             second.Add("", secondNote, 46);
+            var tools = LTheme.Button("PICOTUNER TOOLS…  (find units, set base port)"); tools.Height = 30;
+            tools.HorizontalAlignment = HorizontalAlignment.Left;
+            tools.IsEnabled = _pico != null;
+            tools.Click += async (s, e) =>
+            {
+                var w = new PicoTunerToolsWindow(_pico, unit => CurrentPort(unit), (unit, ip, port) =>
+                {
+                    if (unit == 0)
+                    {
+                        _host.Text = ip;
+                        _port.Text = port.ToString(CultureInfo.InvariantCulture);
+                    }
+                    else
+                    {
+                        _second.IsChecked = true;
+                        _host2.Text = ip;
+                        _port2.Text = port.ToString(CultureInfo.InvariantCulture);
+                    }
+                    _error.Text = "";
+                });
+                await w.ShowDialog(this);
+            };
+            second.Add("", tools, 40);
             void SyncSecond()
             {
                 bool on = _second.IsChecked == true;
@@ -91,7 +124,7 @@ namespace OpenTuner.Linux.UI
             var cancel = LTheme.Button("CANCEL"); cancel.Width = 110; cancel.Height = 34;
             save.Click += (s, e) => { if (Apply()) Close(true); };
             cancel.Click += (s, e) => Close(false);
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
             buttons.Children.Add(cancel);
             buttons.Children.Add(save);
 
@@ -105,9 +138,30 @@ namespace OpenTuner.Linux.UI
             stack.Children.Add(note);
             _error = LTheme.Label("", 12, true, LTheme.Red);
             _error.TextWrapping = TextWrapping.Wrap;
-            stack.Children.Add(_error);
-            stack.Children.Add(buttons);
-            Content = new ScrollViewer { Content = stack, Padding = new Thickness(16) };
+            var footer = new Border
+            {
+                Background = LTheme.B(LTheme.Surface),
+                BorderBrush = LTheme.B(LTheme.Border),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(16, 10),
+                Child = new DockPanel { Children = { buttons, _error } }
+            };
+            DockPanel.SetDock(buttons, Dock.Right);
+            _error.VerticalAlignment = VerticalAlignment.Center;
+            _error.Margin = new Thickness(0, 0, 12, 0);
+            DockPanel.SetDock(footer, Dock.Bottom);
+            var root = new DockPanel();
+            root.Children.Add(footer);
+            root.Children.Add(new ScrollViewer { Content = stack, Padding = new Thickness(16) });
+            Content = root;
+        }
+
+        private int CurrentPort(int unit)
+        {
+            int p;
+            var box = unit == 0 ? _port : _port2;
+            if (unit == 1 && _second.IsChecked != true) return -1000;
+            return int.TryParse(box.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out p) ? p : -1000;
         }
 
         private static TextBlock Section(string text)

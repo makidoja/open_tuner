@@ -108,6 +108,14 @@ namespace OpenTuner.Linux.Core
             var unit2 = StatusParser.Parse("$0,2\n$1,DVB-S2\n$6,10499.250\n$9,333\n", 10000, 2);
             Check("Dual: unit 2 status id 2 -> local RX 2", unit2.Count > 0 && unit2.TrueForAll(u => u.Key == 1));
 
+            Check("Broadcast base port", PicoTunerIp.ParseBroadcastBasePort("PicoTuner WH\nBase IP port 10000\n") == 10000
+                && PicoTunerIp.ParseBroadcastBasePort("Base IP port: 9900") == 9900 && PicoTunerIp.ParseBroadcastBasePort("IP address: 1.2.3.4") == 0);
+            Check("Valid PicoTuner base ports", PicoTunerIp.ValidPicoBasePort(9900) && PicoTunerIp.ValidPicoBasePort(10014)
+                && !PicoTunerIp.ValidPicoBasePort(9950) && !PicoTunerIp.ValidPicoBasePort(9901));
+            var probe = new PicoTunerIp();
+            probe.InjectBroadcast("192.168.1.92", "Base IP port 10000");
+            Check("Broadcast recorded with base port", probe.DetectedDevices().Count == 1 && probe.DetectedDevices()[0].BasePort == 10000);
+
             var ts = new TsStats();
             var pkt = new byte[188 * 7];
             for (int i = 0; i < 7; i++) { pkt[i * 188] = 0x47; if (i < 2) { pkt[i * 188 + 1] = 0x1F; pkt[i * 188 + 2] = 0xFF; } }
