@@ -392,6 +392,20 @@ namespace opentuner
 
             Rectangle content = new Rectangle(b.Padding.Left + 2, 0,
                 b.Width - b.Padding.Horizontal - 4 - (selector ? 16 : 0), b.Height);
+            if (text.StartsWith("●", StringComparison.Ordinal) || text.StartsWith("•", StringComparison.Ordinal))
+            {
+                // "● RECORD": a bigger red dot, centred with the text (the glyph sat low and small).
+                string rest = text.Substring(1).TrimStart();
+                Size ts = TextRenderer.MeasureText(g, rest, b.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                int dot = Math.Max(8, b.Font.Height / 2 + 1), gap = 5;
+                int x = (b.Width - (dot + gap + ts.Width)) / 2;
+                float cy = b.Height / 2f;
+                using (SolidBrush red = new SolidBrush(b.Enabled ? Color.FromArgb(235, 64, 64) : Blend(Color.FromArgb(235, 64, 64), fill, 0.55f)))
+                    g.FillEllipse(red, x, cy - dot / 2f, dot, dot);
+                TextRenderer.DrawText(g, rest, b.Font, new Rectangle(x + dot + gap, 0, ts.Width + 4, b.Height), fore,
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                text = "";
+            }
             if (text.Length > 0)
             {
                 // "&Save": the & marks the keyboard shortcut, it is not shown.
