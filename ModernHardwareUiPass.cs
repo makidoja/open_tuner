@@ -281,11 +281,7 @@ namespace opentuner
                     BackColor = Color.FromArgb(10, 24, 39),
                     Anchor = AnchorStyles.Right | AnchorStyles.Bottom
                 };
-                tunerBox.Paint += delegate(object sender, PaintEventArgs e)
-                {
-                    using (Pen p = new Pen(Border))
-                        e.Graphics.DrawRectangle(p, 0, 0, tunerBox.Width - 1, tunerBox.Height - 1);
-                };
+                // Rounded frame drawn by ModernRoundedStyle (name ModernTunerControlBox*).
                 controls.Controls.Add(tunerBox);
                 tunerControlBoxes[tuner] = tunerBox;
 

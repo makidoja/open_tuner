@@ -248,11 +248,10 @@ namespace opentuner
                 }
                 if (tune != null)
                 {
-                    // TUNE sits in the first row beside the LO "L" box, so the
-                    // box is only two rows tall and the information tabs above
-                    // get the space.
+                    // TUNE sits on the bottom row beside RF INPUT, so the box is only
+                    // two rows tall and the information tabs above get the space.
                     int tuneX = Math.Min(right + half + gap, left + full - 70);
-                    tune.Bounds = new Rectangle(tuneX, 19, 70, fieldHeight);
+                    tune.Bounds = new Rectangle(tuneX, 65, 70, 30);
                     tune.Font = CachedFont("Segoe UI Semibold", 8f);
                     tune.BringToFront();
                 }

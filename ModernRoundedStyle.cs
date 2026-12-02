@@ -113,6 +113,16 @@ namespace opentuner
                 return;
             }
 
+            Panel framePanel = c as Panel;
+            if (framePanel != null && framePanel.Name != null &&
+                (framePanel.Name.StartsWith("ModernTunerControlBox", StringComparison.Ordinal) ||
+                 framePanel.Name.StartsWith("ModernReceiverInfoTabs", StringComparison.Ordinal)))
+            {
+                styled.Add(framePanel);
+                RoundPanel(framePanel);
+                return;
+            }
+
             Panel p = c as Panel;
             if (p != null && p.Name != null &&
                 (p.Name.StartsWith("ModernFrequencyBorder", StringComparison.Ordinal) ||
@@ -226,6 +236,63 @@ namespace opentuner
                 l.Text, l.ForeColor, l.Font);
             l.BackColorChanged += delegate { l.Invalidate(); };
             l.Invalidate();
+        }
+
+        // ------------------------------------------------------------ panels
+
+        private static readonly HashSet<Panel> roundedPanels = new HashSet<Panel>();
+        private static readonly Color PanelBorder = Color.FromArgb(37, 67, 94);
+
+        /// <summary>
+        /// The tabs panel and the tune box: the panel is clipped to a rounded shape
+        /// (so its children are too) and its parent draws the rounded frame just
+        /// outside it, where no child can paint over it.
+        /// </summary>
+        private static void RoundPanel(Panel p)
+        {
+            roundedPanels.Add(p);
+            p.BorderStyle = BorderStyle.None;
+            Action clip = delegate
+            {
+                if (p.Width < 4 || p.Height < 4) return;
+                using (GraphicsPath path = RoundRect(new Rectangle(0, 0, p.Width, p.Height), Radius))
+                {
+                    Region old = p.Region;
+                    p.Region = new Region(path);
+                    if (old != null) old.Dispose();
+                }
+                if (p.Parent != null) p.Parent.Invalidate(Rectangle.Inflate(p.Bounds, 3, 3));
+            };
+            p.SizeChanged += delegate { clip(); };
+            p.LocationChanged += delegate { if (p.Parent != null) p.Parent.Invalidate(); };
+            p.VisibleChanged += delegate { if (p.Parent != null) p.Parent.Invalidate(); };
+            p.ParentChanged += delegate { FramePanelsIn(p.Parent); clip(); };
+            p.Disposed += delegate { roundedPanels.Remove(p); };
+            FramePanelsIn(p.Parent);
+            clip();
+        }
+
+        private static readonly HashSet<Control> panelFrameParents = new HashSet<Control>();
+
+        private static void FramePanelsIn(Control parent)
+        {
+            if (parent == null || panelFrameParents.Contains(parent)) return;
+            panelFrameParents.Add(parent);
+            parent.Disposed += delegate { panelFrameParents.Remove(parent); };
+            parent.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                foreach (Control c in parent.Controls)
+                {
+                    Panel p = c as Panel;
+                    if (p == null || !p.Visible || !roundedPanels.Contains(p)) continue;
+                    Rectangle r = new Rectangle(p.Left - 1, p.Top - 1, p.Width + 1, p.Height + 1);
+                    using (GraphicsPath path = RoundRect(r, Radius + 1))
+                    using (Pen pen = new Pen(PanelBorder))
+                        e.Graphics.DrawPath(pen, path);
+                }
+            };
+            parent.Invalidate();
         }
 
         // ------------------------------------------------------------ fields
