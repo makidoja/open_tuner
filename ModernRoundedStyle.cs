@@ -127,7 +127,7 @@ namespace opentuner
             if (p != null && p.Name != null &&
                 (p.Name.StartsWith("ModernFrequencyBorder", StringComparison.Ordinal) ||
                  p.Name.StartsWith("ModernLoBorder", StringComparison.Ordinal) ||
-                 p.Name == "ModernChatMessageFrame"))
+                 p.Name == "ModernChatMessageFrame" || p.Name == "ModernChatField"))
             {
                 styled.Add(p);
                 RoundField(p);

@@ -69,14 +69,44 @@ namespace opentuner
             return f == null ? null : f.GetValue(form) as T;
         }
 
+        // Every control in the top bar is RowHeight tall with no top margin, and text is
+        // centred vertically in it, so captions, boxes, buttons and tick boxes line up.
+        private const int RowHeight = 30;
+
         private static Label Caption(string text)
         {
-            return new Label
+            Label l = new Label
             {
-                Text = text, AutoSize = true, ForeColor = Muted, BackColor = Surface,
+                Text = text, ForeColor = Muted, BackColor = Surface,
                 Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
-                Margin = new Padding(0, 9, 4, 0)
+                Margin = new Padding(0, 0, 4, 0)
             };
+            FitToRow(l);
+            return l;
+        }
+
+        /// <summary>Fixed row height, width from the text, text centred vertically.</summary>
+        private static void FitToRow(Control c)
+        {
+            Size preferred = c.GetPreferredSize(Size.Empty);
+            if (c is Label) { ((Label)c).AutoSize = false; ((Label)c).TextAlign = ContentAlignment.MiddleLeft; }
+            if (c is CheckBox) { ((CheckBox)c).AutoSize = false; ((CheckBox)c).CheckAlign = ContentAlignment.MiddleLeft; ((CheckBox)c).TextAlign = ContentAlignment.MiddleLeft; }
+            c.Size = new Size(preferred.Width + 2, RowHeight);
+            c.Margin = new Padding(c.Margin.Left, 0, c.Margin.Right, 0);
+        }
+
+        /// <summary>A borderless TextBox in a rounded field (ModernRoundedStyle) of the row height.</summary>
+        private static Panel RowField(TextBox box, int width)
+        {
+            Panel field = new Panel { Name = "ModernChatField", Size = new Size(width, RowHeight), BackColor = Surface2, Margin = Padding.Empty };
+            box.BorderStyle = BorderStyle.None;
+            box.BorderStyleChanged += delegate { if (box.BorderStyle != BorderStyle.None) box.BorderStyle = BorderStyle.None; };
+            box.Margin = Padding.Empty;
+            box.Width = width - 14;
+            box.Location = new Point(7, Math.Max(2, (RowHeight - box.Height) / 2));
+            box.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            field.Controls.Add(box);
+            return field;
         }
 
         private static readonly Color Muted = Color.FromArgb(142, 165, 190);
@@ -103,6 +133,8 @@ namespace opentuner
             message.Parent = null;
             message.Dock = DockStyle.Fill;
             message.BorderStyle = BorderStyle.None;
+            // The chat form's own layout code sets a border again later; the rounded frame is the border.
+            message.BorderStyleChanged += delegate { if (message.BorderStyle != BorderStyle.None) message.BorderStyle = BorderStyle.None; };
             message.BackColor = Surface2;
             message.ForeColor = Text;
             message.Font = new Font("Segoe UI", 11f);
@@ -181,7 +213,7 @@ namespace opentuner
                 Font = new Font("Segoe UI", 10f), Margin = new Padding(0, 4, 0, 0)
             };
             nick.HandleCreated += delegate { SendMessage(nick.Handle, EM_SETCUEBANNER, (IntPtr)1, "callsign"); };
-            Button setNickButton = new Button { Name = "ModernChatSetNick", Text = "SET NICK", Width = 84, Height = 28, Margin = new Padding(0, 3, 0, 0) };
+            Button setNickButton = new Button { Name = "ModernChatSetNick", Text = "SET NICK", Width = 84, Height = RowHeight, Margin = Padding.Empty };
             StyleButton(setNickButton, Green, Green);
             setNickButton.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
             tips.SetToolTip(setNickButton, "Log in to the BATC chat with this nickname, or change it");
@@ -219,8 +251,9 @@ namespace opentuner
                 Name = "ModernChatAutoLogOn", Text = "Auto log on", AutoSize = true,
                 Checked = settings != null && settings.gui_autologin,
                 ForeColor = Text, BackColor = Surface, Font = new Font("Segoe UI", 9.5f),
-                Margin = new Padding(0, 7, 0, 0)
+                Margin = Padding.Empty
             };
+            FitToRow(autoLogOn);
             autoLogOn.CheckedChanged += delegate { if (settings != null) settings.gui_autologin = autoLogOn.Checked; };
             tips.SetToolTip(autoLogOn, "Set your nickname automatically when the chat connects");
             if (onTop != null)
@@ -231,7 +264,8 @@ namespace opentuner
                 onTop.ForeColor = Text;
                 onTop.BackColor = Surface;
                 onTop.Font = new Font("Segoe UI", 9.5f);
-                onTop.Margin = new Padding(0, 7, 0, 0);
+                onTop.Margin = Padding.Empty;
+                FitToRow(onTop);
             }
 
             // ---- dish
@@ -256,8 +290,8 @@ namespace opentuner
                 reports[i].Text = "RX " + (char)('A' + i);
                 StyleButton(reports[i], Text, Border);
                 reports[i].AutoEllipsis = false;
-                reports[i].Size = new Size(52, 28);
-                reports[i].Margin = new Padding(0, 3, 0, 0);
+                reports[i].Size = new Size(56, RowHeight);
+                reports[i].Margin = Padding.Empty;
                 tips.SetToolTip(reports[i], "Put a signal report for RX " + (char)('A' + i) + " in the message box (and the clipboard)");
             }
 
@@ -266,17 +300,20 @@ namespace opentuner
             {
                 Name = "ModernChatConnected", AutoSize = true, Text = "● Connecting…",
                 ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
-                Margin = new Padding(0, 8, 0, 0)
+                Margin = Padding.Empty
             };
+            FitToRow(connected);
+            // Status text changes ("Connected", "Disconnected"): keep the width fitting it.
+            connected.TextChanged += delegate { connected.Width = TextRenderer.MeasureText(connected.Text, connected.Font).Width + 6; };
 
             add(Caption("NICK:"), 4);
-            add(nick, 6);
+            add(RowField(nick, 130), 6);
             add(setNickButton, 16);
             add(autoLogOn, 10);
             if (onTop != null) add(onTop, 16);
             target = rightBar;
             add(Caption("DISH (m):"), 4);
-            add(dish, 16);
+            add(RowField(dish, 80), 16);
             add(Caption("SIG REPORT:"), 4);
             for (int i = 0; i < 4; i++)
                 if (reports[i] != null) add(reports[i], i == 3 ? 16 : 6);
