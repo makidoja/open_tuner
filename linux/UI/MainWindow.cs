@@ -39,7 +39,9 @@ namespace OpenTuner.Linux.UI
         private readonly Control[] _scanRow = new Control[4];
         private bool _syncingScan;
         private readonly TextBlock _hw, _statusText;
-        private readonly CheckBox _spectrumCheck;
+        // QO-100 SPECTRUM: a button, green when the spectrum is open, red when closed (as on Windows).
+        private readonly Button _spectrumButton;
+        private static readonly Color SpectrumOn = Color.FromRgb(17, 91, 59), SpectrumOff = Color.FromRgb(112, 30, 38);
         private readonly DispatcherTimer _timer, _tsTimer;
         private readonly bool _demo;
         private int _fullScreenRx = -1;
@@ -97,7 +99,7 @@ namespace OpenTuner.Linux.UI
             _brand.IsVisible = !tight;
             _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
-            _spectrumCheck.Content = narrow ? "QO-100" : "QO-100 spectrum";
+            _spectrumButton.Content = narrow ? "QO-100" : "QO-100 SPECTRUM";
             bool four = _settings.ActiveReceivers == 4;
             // 4 RX: "1 LNB A: 18 V (H)" needs ~170 px; below 1900 px use the short form "1A: 18 V".
             bool compact = four && width < 1900;
@@ -149,8 +151,10 @@ namespace OpenTuner.Linux.UI
             _chatButton.Click += (s, e) => OpenChat();
             var snapshotsButton = TopButton("SNAPSHOTS");
             snapshotsButton.Click += (s, e) => OpenFolder(SnapshotFolder);
-            _spectrumCheck = new CheckBox { Content = "QO-100 spectrum", IsChecked = _settings.ShowSpectrum, Foreground = LTheme.B(LTheme.Text), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0) };
-            _spectrumCheck.IsCheckedChanged += (s, e) => ShowSpectrum(_spectrumCheck.IsChecked == true);
+            _spectrumButton = TopButton("QO-100 SPECTRUM");
+            _spectrumButton.Foreground = LTheme.B(Colors.White);
+            ToolTip.SetTip(_spectrumButton, "Show or hide the BATC wideband QO-100 spectrum");
+            _spectrumButton.Click += (s, e) => ShowSpectrum(!_settings.ShowSpectrum);
             _hw = new TextBlock { FontSize = 12.5, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
             _lnbA = LnbCombo("LNB A"); _lnbB = LnbCombo("LNB B");
             _lnbA.SelectedIndex = LnbIndex(_settings.LnbVoltage[0]);
@@ -187,7 +191,7 @@ namespace OpenTuner.Linux.UI
             left.Children.Add(settingsButton);
             left.Children.Add(snapshotsButton);
             left.Children.Add(_chatButton);
-            left.Children.Add(_spectrumCheck);
+            left.Children.Add(_spectrumButton);
             left.Children.Add(_hw);
             left.Children.Add(_lnbA);
             left.Children.Add(_lnbB);
@@ -616,6 +620,9 @@ namespace OpenTuner.Linux.UI
         private void ShowSpectrum(bool on)
         {
             _settings.ShowSpectrum = on;
+            try { _settings.Save(); } catch { }   // remembered for next start
+            _spectrumButton.Background = LTheme.B(on ? SpectrumOn : SpectrumOff);
+            _spectrumButton.BorderBrush = LTheme.B(on ? Color.FromRgb(38, 140, 86) : Color.FromRgb(168, 52, 62));
             _spectrumCard.IsVisible = on && _fullScreenRx < 0;
             if (_demo) { _spectrum.ShowDemo(); return; }
             if (on) _spectrum.Start(); else _spectrum.Stop();
