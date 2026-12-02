@@ -1,5 +1,6 @@
 using opentuner.MediaSources.WinterHill;
 using opentuner.MediaSources.Minitiouner;
+using opentuner.MediaSources.Longmynd;
 
 namespace opentuner
 {
@@ -16,6 +17,8 @@ namespace opentuner
             {
                 WinterHillSource wh = BackendWinterHill();
                 if (wh != null) return wh.ModernSupportsLnbPower;
+                LongmyndSource lm = videoSource as LongmyndSource;
+                if (lm != null) return lm.ModernSupportsLnbPower;
                 MinitiounerSource usb = videoSource as MinitiounerSource;
                 return usb != null && usb.ModernSupportsLnbPower;
             }
@@ -34,6 +37,8 @@ namespace opentuner
         {
             WinterHillSource wh = BackendWinterHill();
             if (wh != null) return wh.ModernGetLnbVoltage(output);
+            LongmyndSource lm = videoSource as LongmyndSource;
+            if (lm != null) return lm.ModernGetLnbVoltage(output);
             MinitiounerSource usb = videoSource as MinitiounerSource;
             return usb == null ? 0 : usb.ModernGetLnbVoltage(output);
         }
@@ -42,6 +47,8 @@ namespace opentuner
         {
             WinterHillSource wh = BackendWinterHill();
             if (wh != null) { wh.ModernSetLnbVoltage(output, volts); return; }
+            LongmyndSource lm = videoSource as LongmyndSource;
+            if (lm != null) { lm.ModernSetLnbVoltage(output, volts); return; }
             MinitiounerSource usb = videoSource as MinitiounerSource;
             if (usb != null) usb.ModernSetLnbVoltage(output, volts);
         }
@@ -50,6 +57,8 @@ namespace opentuner
         {
             WinterHillSource wh = BackendWinterHill();
             if (wh != null) return wh.ModernGetRfInput(tuner);
+            LongmyndSource lm = videoSource as LongmyndSource;
+            if (lm != null) return lm.ModernGetRfInput(tuner);
             MinitiounerSource usb = videoSource as MinitiounerSource;
             return usb == null ? "—" : usb.ModernGetRfInput(tuner);
         }
@@ -58,6 +67,8 @@ namespace opentuner
         {
             WinterHillSource wh = BackendWinterHill();
             if (wh != null) { wh.ModernSetRfInput(tuner, input); return; }
+            LongmyndSource lm = videoSource as LongmyndSource;
+            if (lm != null) { lm.ModernSetRfInput(tuner, input); return; }
             MinitiounerSource usb = videoSource as MinitiounerSource;
             if (usb != null) usb.ModernSetRfInput(tuner, input);
         }
@@ -66,6 +77,8 @@ namespace opentuner
         {
             WinterHillSource wh = BackendWinterHill();
             if (wh != null) return wh.ModernGetOffset(tuner);
+            LongmyndSource lm = videoSource as LongmyndSource;
+            if (lm != null) return lm.ModernGetOffset(tuner);
             MinitiounerSource usb = videoSource as MinitiounerSource;
             return usb == null ? 0 : usb.ModernGetOffset(tuner);
         }
@@ -74,6 +87,8 @@ namespace opentuner
         {
             WinterHillSource wh = BackendWinterHill();
             if (wh != null) { wh.ModernSetOffset(tuner, offsetKHz); return; }
+            LongmyndSource lm = videoSource as LongmyndSource;
+            if (lm != null) { lm.ModernSetOffset(tuner, offsetKHz); return; }
             MinitiounerSource usb = videoSource as MinitiounerSource;
             if (usb != null) usb.ModernSetOffset(tuner, offsetKHz);
         }

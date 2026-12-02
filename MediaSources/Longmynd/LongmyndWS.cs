@@ -36,7 +36,8 @@ namespace opentuner.MediaSources.Longmynd
 
         private void WSSetFrequency(uint frequency, uint symbol_rate)
         {
-            controlWS.Send("C" + (frequency - _settings.Offset1).ToString() + "," + symbol_rate.ToString());
+            // ToIfKHz: a frequency below the LO is already an IF (no uint wrap-around).
+            controlWS.Send("C" + ToIfKHz(frequency).ToString() + "," + symbol_rate.ToString());
         }
 
         private void connectWebsockets()
@@ -170,6 +171,7 @@ namespace opentuner.MediaSources.Longmynd
             }
 
 
+            RememberReportedHardware(mm.packet.rx.rfport, mm.packet.rx.lnb_voltage_enabled, mm.packet.rx.lnb_voltage_polarisation_h);
             current_frequency_0 = (uint)mm.packet.rx.frequency;
             current_sr_0 = (uint)mm.packet.rx.symbolrate;
 

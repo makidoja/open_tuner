@@ -48,7 +48,7 @@ namespace opentuner.MediaSources.Longmynd
             Log.Information(frequency.ToString() + " - " + symbol_rate.ToString());
             Log.Information("freq set: " + _settings.CmdTopic + "frequency");
             Log.Information("sr set: " + _settings.CmdTopic + "sr");
-            SendMqttStatus(_settings.CmdTopic + "frequency", (frequency - _settings.Offset1).ToString());
+            SendMqttStatus(_settings.CmdTopic + "frequency", ToIfKHz(frequency).ToString());
             SendMqttStatus(_settings.CmdTopic + "sr", (symbol_rate).ToString());
         }
 
