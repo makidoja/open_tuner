@@ -169,16 +169,23 @@ namespace opentuner
                 Text = "QO-100 SPECTRUM",
                 Appearance = Appearance.Button,
                 FlatStyle = FlatStyle.Flat,
-                AutoSize = true,
-                MinimumSize = new Size(0, 30),
-                Padding = new Padding(8, 0, 8, 0),
+                // Same height, top and spacing as the other toolbar buttons.
+                AutoSize = false,
+                Height = 30,
+                Padding = new Padding(0),
                 Checked = false,
                 ForeColor = Color.White,
                 BackColor = Color.Transparent,
                 Font = new Font("Segoe UI Semibold", 8.25f),
-                Margin = new Padding(6, 3, 0, 0),
+                Margin = new Padding(0, 0, 5, 0),
                 Cursor = Cursors.Hand
             };
+            Action fitQo100 = delegate
+            {
+                qo100.Width = TextRenderer.MeasureText(qo100.Text, qo100.Font).Width + 18;
+            };
+            fitQo100();
+            qo100.TextChanged += delegate { fitQo100(); };   // "QO-100" on narrow windows
             qo100.FlatAppearance.BorderSize = 0;
             qo100.Paint += (s, e) =>
             {
