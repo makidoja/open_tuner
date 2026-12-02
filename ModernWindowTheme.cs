@@ -56,6 +56,8 @@ namespace opentuner
                         {
                             Apply(form);
                         }
+                        // Rounded buttons, fields and selectors (as the Linux version) on every window.
+                        ModernRoundedStyle.AttachForm(form);
 
                         StyledForms.Add(form.Handle);
                     }

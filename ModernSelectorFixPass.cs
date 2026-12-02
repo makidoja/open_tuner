@@ -31,15 +31,22 @@ namespace opentuner
         internal static void StyleDialogSelectors(Form form)
         {
             if (form == null || form.IsDisposed) return;
-            StyleDialogSelectorsRecursive(form.Controls);
+            StyleDialogSelectorsRecursive(form.Controls, false);
         }
 
-        private static void StyleDialogSelectorsRecursive(Control.ControlCollection controls)
+        /// <summary>Any dialog: only pick-from-list combos become themed selectors (typed ones stay).</summary>
+        internal static void StyleDialogListSelectors(Control root)
+        {
+            if (root == null || root.IsDisposed) return;
+            StyleDialogSelectorsRecursive(root.Controls, true);
+        }
+
+        private static void StyleDialogSelectorsRecursive(Control.ControlCollection controls, bool listOnly)
         {
             foreach (Control c in controls)
             {
                 ComboBox combo = c as ComboBox;
-                if (combo != null && combo.Visible)
+                if (combo != null && combo.Visible && (!listOnly || combo.DropDownStyle == ComboBoxStyle.DropDownList))
                 {
                     string safeName = string.IsNullOrWhiteSpace(combo.Name)
                         ? "Combo" + combo.GetHashCode().ToString("X")
@@ -53,7 +60,7 @@ namespace opentuner
                 }
 
                 if (c.HasChildren)
-                    StyleDialogSelectorsRecursive(c.Controls);
+                    StyleDialogSelectorsRecursive(c.Controls, listOnly);
             }
         }
 

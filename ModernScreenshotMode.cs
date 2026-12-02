@@ -45,6 +45,15 @@ namespace opentuner
                     () => Save(form, "windows-main-4rx-1500"),
                     () => { form.ScreenshotReceivers = 2; form.RefreshReceiverLayoutForScreenshot(); form.Bounds = new Rectangle(0, 0, 1280, 800); },
                     () => Save(form, "windows-main-2rx-1280"),
+                    // Dialogs, to check the rounded style there too.
+                    () => OpenDialog(() => { var w = new MediaSources.WinterHill.WinterHillSettings(); w.DefaultInterface = 2; return new MediaSources.WinterHill.WinterHillSettingsForm(w); }),
+                    () => SaveDialog("windows-dialog-winterhill"),
+                    () => OpenDialog(() => { var m = new MainSettings(); return new settingsForm(ref m); }),
+                    () => SaveDialog("windows-dialog-media-settings"),
+                    () => OpenDialog(() => { var m = new MediaSources.Minitiouner.MinitiounerSettings(); return new MediaSources.Minitiouner.MinitiounerSettingsForm(ref m); }),
+                    () => SaveDialog("windows-dialog-minitiouner"),
+                    () => OpenDialog(() => { var c = new ExtraFeatures.BATCWebchat.WebChatSettings(); var f = new WebChatForm(c, null); ModernBatcChatEnhancements.Attach(f, c); f.Size = new Size(1120, 640); return f; }),
+                    () => SaveDialog("windows-dialog-batc-chat"),
                     () => Application.Exit()
                 };
                 int step = 0;
@@ -58,6 +67,23 @@ namespace opentuner
                 };
                 timer.Start();
             };
+        }
+
+        private static Form dialog;
+
+        private static void OpenDialog(Func<Form> make)
+        {
+            dialog = make();
+            dialog.StartPosition = FormStartPosition.Manual;
+            dialog.Location = new Point(40, 40);
+            dialog.Show();
+        }
+
+        private static void SaveDialog(string name)
+        {
+            if (dialog == null) return;
+            try { Save(dialog, name); }
+            finally { try { dialog.Close(); dialog.Dispose(); } catch { } dialog = null; }
         }
 
         private static void Save(Form form, string name)

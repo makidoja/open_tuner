@@ -95,8 +95,9 @@ namespace opentuner
             StyleButton(send, Muted, Accent);
             send.Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
             // A bordered box around the single-line TextBox gives a clear, taller input line.
-            Panel frame = new Panel { Dock = DockStyle.Fill, BackColor = Border, Padding = new Padding(1), Margin = Padding.Empty };
-            Panel inner = new Panel { Dock = DockStyle.Fill, BackColor = Surface2, Padding = new Padding(8, 7, 8, 0) };
+            // Drawn rounded by ModernRoundedStyle (name "ModernChatMessageFrame").
+            Panel frame = new Panel { Name = "ModernChatMessageFrame", Dock = DockStyle.Fill, BackColor = Border, Padding = new Padding(3), Margin = Padding.Empty };
+            Panel inner = new Panel { Dock = DockStyle.Fill, BackColor = Surface2, Padding = new Padding(6, 5, 6, 0) };
             Panel gap = new Panel { Dock = DockStyle.Right, Width = 8, BackColor = Surface };
 
             message.Parent = null;

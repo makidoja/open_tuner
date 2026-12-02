@@ -25,14 +25,48 @@ namespace opentuner
         private static readonly Dictionary<Button, PaintEventHandler> contentPainters = new Dictionary<Button, PaintEventHandler>();
         private static readonly HashSet<string> TabTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "Current", "TS Info", "Tuner Data", "Signal" };
-        private static bool attached;
+        private static readonly HashSet<Form> attachedForms = new HashSet<Form>();
+        private static readonly Dictionary<TextBox, int> roundedBoxes = new Dictionary<TextBox, int>();
+        private static readonly HashSet<Control> framedParents = new HashSet<Control>();
 
+        /// <summary>Main window: styled once it is shown.</summary>
         public static void Attach(Form form)
         {
-            if (attached || form == null) return;
-            attached = true;
-            form.Shown += delegate { Walk(form); };
-            Hook(form);
+            if (form == null) return;
+            form.Shown += delegate { AttachForm(form); };
+        }
+
+        /// <summary>
+        /// Any window (called for every open form by ModernWindowTheme): dialogs
+        /// (Source / Media settings, BATC Chat …) get rounded buttons, text boxes and,
+        /// for pick-from-list combos, the same rounded selector as the main window.
+        /// </summary>
+        public static void AttachForm(Form form)
+        {
+            if (form == null || form.IsDisposed || attachedForms.Contains(form)) return;
+            attachedForms.Add(form);
+            form.Disposed += delegate { attachedForms.Remove(form); };
+            try
+            {
+                bool dialog = !(form is ModernConceptForm);
+                if (dialog) ModernSelectorFixPass.StyleDialogListSelectors(form);
+                Walk(form);
+                Hook(form);
+                if (dialog) HookTabs(form);
+            }
+            catch { }
+        }
+
+        private static void HookTabs(Control c)
+        {
+            TabControl tabs = c as TabControl;
+            if (tabs != null)
+                tabs.SelectedIndexChanged += delegate
+                {
+                    // Combos on a tab that was hidden were skipped; style them when shown.
+                    try { ModernSelectorFixPass.StyleDialogListSelectors(tabs.SelectedTab); Walk(tabs.SelectedTab); } catch { }
+                };
+            foreach (Control child in c.Controls) HookTabs(child);
         }
 
         /// <summary>For a button that draws its own content (e.g. DONATE): drawn after the rounded background.</summary>
@@ -74,11 +108,81 @@ namespace opentuner
             Panel p = c as Panel;
             if (p != null && p.Name != null &&
                 (p.Name.StartsWith("ModernFrequencyBorder", StringComparison.Ordinal) ||
-                 p.Name.StartsWith("ModernLoBorder", StringComparison.Ordinal)))
+                 p.Name.StartsWith("ModernLoBorder", StringComparison.Ordinal) ||
+                 p.Name == "ModernChatMessageFrame"))
             {
                 styled.Add(p);
                 RoundField(p);
+                return;
             }
+
+            TextBox t = c as TextBox;
+            if (t != null && !t.Multiline && t.BorderStyle == BorderStyle.FixedSingle && t.Parent != null && !InsideRoundedField(t))
+            {
+                styled.Add(t);
+                RoundTextBox(t);
+            }
+        }
+
+        private static bool InsideRoundedField(Control c)
+        {
+            for (Control p = c.Parent; p != null; p = p.Parent)
+                if (p is Panel && styled.Contains(p)) return true;
+            return false;
+        }
+
+        // ------------------------------------------------------------ plain text boxes
+
+        /// <summary>
+        /// A bordered TextBox becomes borderless, inset a little, and its parent draws
+        /// the rounded field around it (the TextBox window itself can't be rounded).
+        /// </summary>
+        private static void RoundTextBox(TextBox t)
+        {
+            int oldHeight = t.Height;
+            Rectangle old = t.Bounds;
+            t.BorderStyle = BorderStyle.None;
+            int dy = Math.Max(3, (oldHeight - t.Height) / 2);
+            if (t.Dock == DockStyle.None)
+            {
+                t.Bounds = new Rectangle(old.Left + 5, old.Top + (oldHeight - t.Height) / 2,
+                    Math.Max(10, old.Width - 10), t.Height);
+            }
+            roundedBoxes[t] = dy;
+
+            Control parent = t.Parent;
+            EventHandler redraw = delegate { if (t.Parent != null) t.Parent.Invalidate(); };
+            t.LocationChanged += redraw; t.SizeChanged += redraw; t.VisibleChanged += redraw;
+            t.Enter += redraw; t.Leave += redraw; t.EnabledChanged += redraw;
+            t.ParentChanged += delegate { FrameParent(t.Parent); };
+            t.Disposed += delegate { roundedBoxes.Remove(t); };
+            FrameParent(parent);
+            parent.Invalidate();
+        }
+
+        private static void FrameParent(Control parent)
+        {
+            if (parent == null || framedParents.Contains(parent)) return;
+            framedParents.Add(parent);
+            parent.Disposed += delegate { framedParents.Remove(parent); };
+            parent.Paint += (s, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                foreach (Control c in parent.Controls)
+                {
+                    TextBox t = c as TextBox;
+                    int dy;
+                    if (t == null || !t.Visible || !roundedBoxes.TryGetValue(t, out dy)) continue;
+                    Rectangle r = new Rectangle(t.Left - 5, t.Top - dy, t.Width + 9, t.Height + dy * 2 - 1);
+                    using (GraphicsPath path = RoundRect(r, Radius))
+                    using (SolidBrush brush = new SolidBrush(t.BackColor))
+                    using (Pen pen = new Pen(t.Focused ? FieldFocus : FieldBorder))
+                    {
+                        e.Graphics.FillPath(brush, path);
+                        e.Graphics.DrawPath(pen, path);
+                    }
+                }
+            };
         }
 
         // ------------------------------------------------------------ fields
@@ -89,8 +193,9 @@ namespace opentuner
             SetDoubleBuffered(border);
             border.Paint += (s, e) =>
             {
-                TextBox t = FirstTextBox(border);
-                Color fill = t != null ? t.BackColor : Color.FromArgb(18, 38, 60);
+                TextBox t = FindTextBox(border);
+                Control first = border.Controls.Count > 0 ? border.Controls[0] : null;
+                Color fill = first != null ? first.BackColor : Color.FromArgb(18, 38, 60);
                 bool focus = t != null && t.Focused;
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 Rectangle r = new Rectangle(0, 0, border.Width - 1, border.Height - 1);
@@ -102,19 +207,25 @@ namespace opentuner
                     e.Graphics.DrawPath(pen, path);
                 }
             };
-            TextBox tb = FirstTextBox(border);
+            TextBox tb = FindTextBox(border);
             if (tb != null)
             {
                 tb.Enter += delegate { border.Invalidate(); };
                 tb.Leave += delegate { border.Invalidate(); };
             }
+            foreach (Control child in border.Controls)
+                child.BackColorChanged += delegate { border.Invalidate(); };
             border.Invalidate();
         }
 
-        private static TextBox FirstTextBox(Control c)
+        private static TextBox FindTextBox(Control c)
         {
             foreach (Control child in c.Controls)
+            {
                 if (child is TextBox) return (TextBox)child;
+                TextBox inner = FindTextBox(child);
+                if (inner != null) return inner;
+            }
             return null;
         }
 
