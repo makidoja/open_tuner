@@ -325,7 +325,9 @@ namespace opentuner
                 b.Width - b.Padding.Horizontal - 4 - (selector ? 16 : 0), b.Height);
             if (text.Length > 0)
             {
-                TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix |
+                // "&Save": the & marks the keyboard shortcut, it is not shown.
+                TextFormatFlags flags = TextFormatFlags.SingleLine |
+                    (b.UseMnemonic ? TextFormatFlags.HidePrefix : TextFormatFlags.NoPrefix) |
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | Align(b.TextAlign, selector);
                 TextRenderer.DrawText(g, text, b.Font, content, fore, flags);
             }
