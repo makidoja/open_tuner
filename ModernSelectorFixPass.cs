@@ -52,7 +52,12 @@ namespace opentuner
                         ? "Combo" + combo.GetHashCode().ToString("X")
                         : combo.Name;
                     Button button = ReplaceSelector(combo, "ModernDialog_" + safeName, false);
-                    if (button != null)
+                    if (button != null && listOnly)
+                    {
+                        // Any dialog: keep the combo's own row (rows can be tightly packed).
+                        button.Bounds = new Rectangle(combo.Left, combo.Top - 1, combo.Width, combo.Height + 2);
+                    }
+                    else if (button != null)
                     {
                         button.Height = Math.Max(30, combo.Height + 4);
                         button.Width = combo.Width;

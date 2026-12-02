@@ -26,7 +26,7 @@ namespace opentuner
         private static readonly HashSet<string> TabTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "Current", "TS Info", "Tuner Data", "Signal" };
         private static readonly HashSet<Form> attachedForms = new HashSet<Form>();
-        private static readonly Dictionary<TextBox, int> roundedBoxes = new Dictionary<TextBox, int>();
+        private static readonly Dictionary<TextBoxBase, int> roundedBoxes = new Dictionary<TextBoxBase, int>();
         private static readonly HashSet<Control> framedParents = new HashSet<Control>();
 
         /// <summary>Main window: styled once it is shown.</summary>
@@ -124,8 +124,10 @@ namespace opentuner
                 return;
             }
 
-            TextBox t = c as TextBox;
-            if (t != null && !t.Multiline && t.BorderStyle == BorderStyle.FixedSingle && t.Parent != null && !InsideRoundedField(t))
+            // TextBox and MaskedTextBox (IP address fields); not RichTextBox.
+            TextBoxBase t = c as TextBoxBase;
+            if (t != null && !(t is RichTextBox) && !t.Multiline && t.BorderStyle == BorderStyle.FixedSingle &&
+                t.Parent != null && !InsideRoundedField(t))
             {
                 styled.Add(t);
                 RoundTextBox(t);
@@ -145,7 +147,7 @@ namespace opentuner
         /// A bordered TextBox becomes borderless, inset a little, and its parent draws
         /// the rounded field around it (the TextBox window itself can't be rounded).
         /// </summary>
-        private static void RoundTextBox(TextBox t)
+        private static void RoundTextBox(TextBoxBase t)
         {
             int oldHeight = t.Height;
             Rectangle old = t.Bounds;
@@ -178,7 +180,7 @@ namespace opentuner
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 foreach (Control c in parent.Controls)
                 {
-                    TextBox t = c as TextBox;
+                    TextBoxBase t = c as TextBoxBase;
                     int dy;
                     if (t == null || !t.Visible || !roundedBoxes.TryGetValue(t, out dy)) continue;
                     Rectangle r = new Rectangle(t.Left - 5, t.Top - dy, t.Width + 9, t.Height + dy * 2 - 1);
