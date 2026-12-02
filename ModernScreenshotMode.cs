@@ -52,6 +52,8 @@ namespace opentuner
                     () => SaveDialog("windows-dialog-media-settings"),
                     () => OpenDialog(() => { var m = new MediaSources.Minitiouner.MinitiounerSettings(); return new MediaSources.Minitiouner.MinitiounerSettingsForm(ref m); }),
                     () => SaveDialog("windows-dialog-minitiouner"),
+                    () => OpenDialog(() => { var l = new MediaSources.Longmynd.LongmyndSettings(); return new MediaSources.Longmynd.LongmyndSettingsForm(ref l); }),
+                    () => SaveDialog("windows-dialog-longmynd"),
                     () => OpenDialog(() => { var c = new ExtraFeatures.BATCWebchat.WebChatSettings(); var f = new WebChatForm(c, null); ModernBatcChatEnhancements.Attach(f, c); f.Size = new Size(1120, 640); return f; }),
                     () => SaveDialog("windows-dialog-batc-chat"),
                     () => Application.Exit()
