@@ -37,7 +37,7 @@ namespace opentuner.MediaSources.Longmynd
 
         private void BuildAdvancedGroup()
         {
-            const int extra = 150;
+            const int extra = 150;   // height of the group (+ margin)
             GroupBox group = new GroupBox
             {
                 Text = "Advanced",
@@ -52,7 +52,7 @@ namespace opentuner.MediaSources.Longmynd
             group.Controls.Add(txtTsAddress);
             group.Controls.Add(new Label
             {
-                Text = "Blank = this PC. A multicast address (224–239.x.x.x) lets several PCs watch.",
+                Text = "Blank = this PC. A multicast address lets several PCs watch.",
                 Location = new Point(labelX, 54), Size = new Size(group.Width - 30, 18), ForeColor = Color.FromArgb(140, 160, 180)
             });
 
@@ -72,9 +72,9 @@ namespace opentuner.MediaSources.Longmynd
             group.Controls.Add(checkTestMode);
 
             Controls.Add(group);
-            btnCancel.Top += extra;
-            btnSave.Top += extra;
-            ClientSize = new Size(ClientSize.Width, ClientSize.Height + extra);
+            // Buttons under the new group, and the window just tall enough for them.
+            btnCancel.Top = btnSave.Top = group.Bottom + 12;
+            ClientSize = new Size(ClientSize.Width, btnSave.Bottom + 14);
         }
 
         private void btnCancel_Click(object sender, EventArgs e)
