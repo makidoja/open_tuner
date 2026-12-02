@@ -136,7 +136,7 @@ jobs:
         run: |
           v=${{ steps.ver.outputs.version }}
           {
-            echo "Latest OpenTuner (M0CKE) for Linux beta build. OpenTuner updates itself from here (UPDATE button)."
+            echo "Latest OpenTuner (M0CKE) for Linux build. OpenTuner updates itself from here (UPDATE button)."
             echo ""
             echo "**Install:** download \`OpenTuner-M0CKE-$v-Linux-Install.run\` and run \`sh OpenTuner-M0CKE-$v-Linux-Install.run\` (no sudo). It installs for your user with a menu entry; run a newer one to upgrade."
             echo ""
@@ -151,7 +151,29 @@ jobs:
           gh release delete linux-beta --cleanup-tag -y --repo "$GITHUB_REPOSITORY" || true
           gh release create linux-beta *.run *.AppImage *.tar.gz --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "OpenTuner M0CKE for Linux $v (beta build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
+            --title "OpenTuner M0CKE for Linux $v (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
+
+      # A stable version (no "-beta" etc.) also gets its own permanent release, once.
+      # Not marked "latest": that stays the Windows release, which the Windows update check reads.
+      # In-app updates keep coming from linux-beta above.
+      - name: Publish the Linux release for a stable version
+        if: ${{ inputs.release_tag == '' && github.ref == 'refs/heads/linux-desktop' && !contains(steps.ver.outputs.version, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.ver.outputs.version }}
+          tag="Linux-v$v"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag already released"; exit 0
+          fi
+          {
+            cat linux/RELEASE_NOTES.md
+            echo ""
+            echo "Commit: ${GITHUB_SHA}"
+          } > stable-notes.md
+          gh release create "$tag" *.run *.AppImage *.tar.gz --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest=false \
+            --title "OpenTuner M0CKE for Linux $v" --notes-file stable-notes.md
 
       - name: Attach to release
         if: ${{ inputs.release_tag != '' }}
