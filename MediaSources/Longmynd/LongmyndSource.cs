@@ -72,6 +72,7 @@ namespace opentuner.MediaSources.Longmynd
         public override void Close()
         {
             _settingsManager.SaveSettings(_settings);
+            StopTestMode();
 
             if (_settings.DefaultInterface == 0)
             {
@@ -165,6 +166,7 @@ namespace opentuner.MediaSources.Longmynd
 
         private void Udp_client_DataReceived(object sender, byte[] e)
         {
+            if (_settings.TestMode) TestModeData();
             if (!playing) { return; }
 
             CountTsBytes(e.Length);
@@ -186,8 +188,8 @@ namespace opentuner.MediaSources.Longmynd
         {
             _parent = Parent;
 
-            // open udp port
-            udp_client = new UDPClient(_settings.TS_Port);
+            // open udp port (a multicast TS address is joined)
+            udp_client = CreateTsClient();
             udp_client.ConnectionStatusChanged += Udp_client_ConnectionStatusChanged;
             udp_client.DataReceived += Udp_client_DataReceived;
             udp_client.Connect();
@@ -217,8 +219,20 @@ namespace opentuner.MediaSources.Longmynd
             _LocalIp = CommonFunctions.PickLocalIp(detected_ips, lmHost);
             Serilog.Log.Information("Longmynd: TS address for this PC " + (_LocalIp ?? "(none)") +
                 " (detected: " + string.Join(", ", detected_ips) + ")");
+            // A TS address in the settings (e.g. a multicast group) is what Longmynd is told to send to.
+            if (ConfiguredTsAddress.Length > 0)
+            {
+                _LocalIp = ConfiguredTsAddress;
+                Serilog.Log.Information("Longmynd: TS address from the settings " + _LocalIp);
+            }
 
             this.VideoChangeCB = VideoChangeCB;
+
+            if (_settings.TestMode)
+            {
+                StartTestMode();
+                return 1;
+            }
 
             // Connect last: status messages arriving before the properties and video
             // callback exist made the handlers fail.
@@ -270,6 +284,7 @@ namespace opentuner.MediaSources.Longmynd
 
         public override void SetFrequency(int device, uint frequency, uint symbol_rate, bool offset_included)
         {
+            if (_settings.TestMode) return;   // no Longmynd control in test mode
             switch (_settings.DefaultInterface)
             {
                 case 0: 

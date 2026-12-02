@@ -27,6 +27,54 @@ namespace opentuner.MediaSources.Longmynd
             txtBaseCmdTopic.Text = _settings.CmdTopic;
             txtTuner1FreqOffset.Text = _settings.Offset1.ToString();
             txtTSPort.Text = _settings.TS_Port.ToString();
+            BuildAdvancedGroup();
+        }
+
+        // TS address / multicast, frequency correction and test mode (from DH1RK's fork).
+        private TextBox txtTsAddress;
+        private TextBox txtFreqCorrection;
+        private CheckBox checkTestMode;
+
+        private void BuildAdvancedGroup()
+        {
+            const int extra = 150;
+            GroupBox group = new GroupBox
+            {
+                Text = "Advanced",
+                Location = new Point(groupBox1.Left, groupBox1.Bottom + 10),
+                Size = new Size(groupBox1.Width, extra - 14),
+                ForeColor = groupBox1.ForeColor
+            };
+            int labelX = 20, boxX = txtTuner1FreqOffset.Left, boxW = txtTuner1FreqOffset.Width;
+
+            group.Controls.Add(new Label { Text = "TS address:", Location = new Point(labelX, 30), AutoSize = true });
+            txtTsAddress = new TextBox { Location = new Point(boxX, 27), Width = boxW, Text = _settings.TS_Address ?? "" };
+            group.Controls.Add(txtTsAddress);
+            group.Controls.Add(new Label
+            {
+                Text = "Blank = this PC. A multicast address (224–239.x.x.x) lets several PCs watch.",
+                Location = new Point(labelX, 54), Size = new Size(group.Width - 30, 18), ForeColor = Color.FromArgb(140, 160, 180)
+            });
+
+            group.Controls.Add(new Label { Text = "Freq correction (ppm):", Location = new Point(labelX, 81), AutoSize = true });
+            txtFreqCorrection = new TextBox
+            {
+                Location = new Point(boxX, 78), Width = 90,
+                Text = _settings.FreqCorrectionPpm.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+            };
+            group.Controls.Add(txtFreqCorrection);
+
+            checkTestMode = new CheckBox
+            {
+                Text = "Test mode: only receive the TS, no Longmynd control",
+                Location = new Point(labelX, 108), AutoSize = true, Checked = _settings.TestMode
+            };
+            group.Controls.Add(checkTestMode);
+
+            Controls.Add(group);
+            btnCancel.Top += extra;
+            btnSave.Top += extra;
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height + extra);
         }
 
         private void btnCancel_Click(object sender, EventArgs e)
@@ -66,6 +114,25 @@ namespace opentuner.MediaSources.Longmynd
                 return;
             }
 
+            string tsAddress = txtTsAddress.Text.Trim();
+            System.Net.IPAddress parsed;
+            if (tsAddress.Length > 0 && !System.Net.IPAddress.TryParse(tsAddress, out parsed))
+            {
+                MessageBox.Show("Invalid TS address (leave it blank for this PC)");
+                return;
+            }
+
+            double ppm;
+            if (!double.TryParse(txtFreqCorrection.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out ppm) || Math.Abs(ppm) > 1000)
+            {
+                MessageBox.Show("Invalid frequency correction (ppm, e.g. 0 or -2.5)");
+                return;
+            }
+
+            _settings.TS_Address = tsAddress;
+            _settings.FreqCorrectionPpm = ppm;
+            _settings.TestMode = checkTestMode.Checked;
             _settings.DefaultInterface = (byte)comboHardwareInterface.SelectedIndex;
             _settings.TS_Port = tsport;
             _settings.LongmyndWSHost = txtWSIpAddress.Text;

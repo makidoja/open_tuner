@@ -37,7 +37,7 @@ namespace opentuner.MediaSources.Longmynd
         private void WSSetFrequency(uint frequency, uint symbol_rate)
         {
             // ToIfKHz: a frequency below the LO is already an IF (no uint wrap-around).
-            controlWS.Send("C" + ToIfKHz(frequency).ToString() + "," + symbol_rate.ToString());
+            controlWS.Send("C" + TuneIfKHz(frequency).ToString() + "," + symbol_rate.ToString());
         }
 
         private void connectWebsockets()
@@ -57,11 +57,59 @@ namespace opentuner.MediaSources.Longmynd
             controlWS.OnMessage += Controlws_OnMessage;
             controlWS.OnOpen += Controlws_OnOpen;
             controlWS.ConnectAsync();
+
+            // Watchdog (DH1RK): now and then longmynd sends nothing to a new monitor connection
+            // although it is open. After 5 s without a message the monitor socket is replaced.
+            System.Threading.Interlocked.Exchange(ref _lastMonitorMessage, Clock.ElapsedMilliseconds);
+            _monitorWatchdog?.Dispose();
+            _monitorWatchdog = new System.Threading.Timer(MonitorWatchdogTick, null, 2000, 2000);
+        }
+
+        private long _lastMonitorMessage;
+        private System.Threading.Timer _monitorWatchdog;
+        private const int MonitorSilenceMs = 5000;
+
+        private void MonitorWatchdogTick(object state)
+        {
+            WebSocket ws = monitorWS;
+            if (_closing || ws == null || ws.ReadyState != WebSocketState.Open) return;
+            if (Clock.ElapsedMilliseconds - System.Threading.Interlocked.Read(ref _lastMonitorMessage) < MonitorSilenceMs) return;
+
+            Log.Warning("Longmynd: no monitor message for " + MonitorSilenceMs / 1000 + " s, reconnecting");
+            System.Threading.Interlocked.Exchange(ref _lastMonitorMessage, Clock.ElapsedMilliseconds);
+            Task.Run(() => RecreateMonitorSocket(ws));
+        }
+
+        // A new socket object rather than Connect() on the old one (reconnecting the same
+        // WebSocketSharp object can fail). The old one's handlers are removed first so its
+        // close doesn't start a second reconnect.
+        private void RecreateMonitorSocket(WebSocket old)
+        {
+            try
+            {
+                if (_closing) return;
+                old.OnOpen -= Monitorws_OnOpen;
+                old.OnMessage -= Monitorws_OnMessage;
+                old.OnClose -= Monitorws_OnClose;
+                string url = "ws://" + _settings.LongmyndWSHost + ":" + _settings.LongmyndWSPort.ToString() + "/ ";
+                WebSocket fresh = new WebSocket(url, "monitor");
+                fresh.OnOpen += Monitorws_OnOpen;
+                fresh.OnMessage += Monitorws_OnMessage;
+                fresh.OnClose += Monitorws_OnClose;
+                monitorWS = fresh;
+                try { old.Close(); } catch { }
+                fresh.ConnectAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning("Longmynd monitor reconnect failed: " + ex.Message);
+            }
         }
 
         private void Monitorws_OnOpen(object sender, EventArgs e)
         {
             debug("Success: Monitor WS Open");
+            System.Threading.Interlocked.Exchange(ref _lastMonitorMessage, Clock.ElapsedMilliseconds);
             _connected = true;
             _ts_address_checked = false;    // new connection: check the TS address again
         }
@@ -122,6 +170,8 @@ namespace opentuner.MediaSources.Longmynd
         private void CloseWebsockets()
         {
             _closing = true;
+            try { _monitorWatchdog?.Dispose(); } catch { }
+            _monitorWatchdog = null;
             WebSocket monitor = monitorWS;
             WebSocket control = controlWS;
             Task.Run(() =>
@@ -135,6 +185,7 @@ namespace opentuner.MediaSources.Longmynd
         {
             // A failing status message must not end the connection or flood the log:
             // log the first failure, then every 100th.
+            System.Threading.Interlocked.Exchange(ref _lastMonitorMessage, Clock.ElapsedMilliseconds);
             try
             {
                 HandleMonitorMessage(e.Data);
@@ -172,7 +223,7 @@ namespace opentuner.MediaSources.Longmynd
 
 
             RememberReportedHardware(mm.packet.rx.rfport, mm.packet.rx.lnb_voltage_enabled, mm.packet.rx.lnb_voltage_polarisation_h);
-            current_frequency_0 = (uint)mm.packet.rx.frequency;
+            current_frequency_0 = ReportedIfKHz(mm.packet.rx.frequency);   // frequency correction taken off
             current_sr_0 = (uint)mm.packet.rx.symbolrate;
 
             UpdatePropertiesWs(mm);

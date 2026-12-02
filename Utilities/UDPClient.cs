@@ -53,6 +53,18 @@ namespace opentuner.Utilities
             listenThread = new Thread(ListenForData);
         }
 
+        // Listens on a multicast group (from DH1RK's fork): several receivers can share the port.
+        public UDPClient(int port, IPAddress multicastGroup)
+        {
+            this.port = port;
+            udpClient = new UdpClient(AddressFamily.InterNetwork);
+            udpClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            udpClient.Client.Bind(new IPEndPoint(IPAddress.Any, port));
+            udpClient.JoinMulticastGroup(multicastGroup);
+            isListening = false;
+            listenThread = new Thread(ListenForData);
+        }
+
         public UDPClient(int port, int ID)
         {
             _id = ID;

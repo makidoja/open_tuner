@@ -35,6 +35,14 @@ namespace opentuner.Utilities
             return detected[0];
         }
 
+        // IPv4 multicast range 224.0.0.0 - 239.255.255.255
+        public static bool IsMulticast(System.Net.IPAddress address)
+        {
+            if (address == null || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
+            byte first = address.GetAddressBytes()[0];
+            return first >= 224 && first <= 239;
+        }
+
         public static List<string> determineIP()
         {
             List<IPAddress> detected = new List<IPAddress>();

@@ -48,7 +48,7 @@ namespace opentuner.MediaSources.Longmynd
             Log.Information(frequency.ToString() + " - " + symbol_rate.ToString());
             Log.Information("freq set: " + _settings.CmdTopic + "frequency");
             Log.Information("sr set: " + _settings.CmdTopic + "sr");
-            SendMqttStatus(_settings.CmdTopic + "frequency", ToIfKHz(frequency).ToString());
+            SendMqttStatus(_settings.CmdTopic + "frequency", TuneIfKHz(frequency).ToString());
             SendMqttStatus(_settings.CmdTopic + "sr", (symbol_rate).ToString());
         }
 
@@ -196,6 +196,7 @@ namespace opentuner.MediaSources.Longmynd
                 case "dt/longmynd/carrier_frequency":
                     if ( uint.TryParse(Message, out current_frequency_0))
                     {
+                        current_frequency_0 = ReportedIfKHz(current_frequency_0);   // frequency correction taken off
                         _tuner1_properties.UpdateValue("requested_freq", "(" + GetFrequency(0, true).ToString("N0") + ") (" + GetFrequency(0, false).ToString("N0") + ")");
                     }
                     break;
