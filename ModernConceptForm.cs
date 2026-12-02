@@ -294,9 +294,6 @@ namespace opentuner
                     state == ReceiverButtonState.Ready ? Accent : Color.FromArgb(75, 84, 95);
                 Color border = state == ReceiverButtonState.Connected ? Color.FromArgb(38, 140, 86) :
                     state == ReceiverButtonState.Ready ? Accent : Color.FromArgb(108, 119, 131);
-                e.Graphics.Clear(fill);
-                using (Pen pen = new Pen(border))
-                    e.Graphics.DrawRectangle(pen, 0, 0, connect.Width - 1, connect.Height - 1);
                 // Render the label from the very same state as the fill, never
                 // from the control's potentially stale native Text property.
                 string label = state == ReceiverButtonState.Connected ? "CONNECTED" :
@@ -304,8 +301,7 @@ namespace opentuner
                     state == ReceiverButtonState.Connecting ? "CONNECTING" :
                     state == ReceiverButtonState.Resetting ? "RESETTING" :
                     state == ReceiverButtonState.Offline ? "OFFLINE" : "WAITING";
-                TextRenderer.DrawText(e.Graphics, label, connect.Font, connect.ClientRectangle,
-                    Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                ModernRoundedStyle.PaintPill(e.Graphics, connect, fill, border, label, Color.White, connect.Font);
             };
             // An explicit recovery route if the receiver does not answer ICMP.
             ContextMenuStrip recoveryMenu = new ContextMenuStrip();

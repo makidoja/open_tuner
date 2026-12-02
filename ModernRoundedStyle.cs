@@ -105,6 +105,14 @@ namespace opentuner
                 return;
             }
 
+            Label lockLabel = c as Label;
+            if (lockLabel != null && lockLabel.Name != null && lockLabel.Name.StartsWith("ModernReceiverLock", StringComparison.Ordinal))
+            {
+                styled.Add(lockLabel);
+                RoundLockLabel(lockLabel);
+                return;
+            }
+
             Panel p = c as Panel;
             if (p != null && p.Name != null &&
                 (p.Name.StartsWith("ModernFrequencyBorder", StringComparison.Ordinal) ||
@@ -183,6 +191,39 @@ namespace opentuner
                     }
                 }
             };
+        }
+
+        // ------------------------------------------------------------ pills
+
+        /// <summary>
+        /// Rounded filled shape with centred text, for controls that paint themselves
+        /// (CONNECT, the lock badge, the QO-100 SPECTRUM toggle).
+        /// </summary>
+        public static void PaintPill(Graphics g, Control c, Color fill, Color border, string text, Color fore, Font font)
+        {
+            g.Clear(SolidParentColour(c));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = new Rectangle(0, 0, c.Width - 1, c.Height - 1);
+            using (GraphicsPath path = RoundRect(r, Radius))
+            using (SolidBrush brush = new SolidBrush(fill))
+            using (Pen pen = new Pen(border))
+            {
+                g.FillPath(brush, path);
+                g.DrawPath(pen, path);
+            }
+            if (!string.IsNullOrEmpty(text))
+                TextRenderer.DrawText(g, text, font, new Rectangle(0, 0, c.Width, c.Height), fore,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                    TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+
+        private static void RoundLockLabel(Label l)
+        {
+            SetDoubleBuffered(l);
+            l.Paint += (s, e) => PaintPill(e.Graphics, l, l.BackColor, Blend(l.BackColor, Color.White, 0.10f),
+                l.Text, l.ForeColor, l.Font);
+            l.BackColorChanged += delegate { l.Invalidate(); };
+            l.Invalidate();
         }
 
         // ------------------------------------------------------------ fields

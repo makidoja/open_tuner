@@ -163,19 +163,33 @@ namespace opentuner
             sourceSettingsButton = ToolButton("SOURCE SETTINGS ▼", delegate { ShowSourceMenu(backend, sourceCombo); });
             left.Controls.Add(sourceSettingsButton);
 
+            // A toggle button rather than a tick box: green when the spectrum is open, red when closed.
             CheckBox qo100 = new CheckBox
             {
-                Text = "QO-100 spectrum",
+                Text = "QO-100 SPECTRUM",
+                Appearance = Appearance.Button,
+                FlatStyle = FlatStyle.Flat,
                 AutoSize = true,
+                MinimumSize = new Size(0, 30),
+                Padding = new Padding(8, 0, 8, 0),
                 Checked = false,
-                ForeColor = Color.FromArgb(242, 247, 252),
+                ForeColor = Color.White,
                 BackColor = Color.Transparent,
-                Font = new Font("Segoe UI Semibold", 8.5f),
-                Margin = new Padding(10, 7, 0, 0),
+                Font = new Font("Segoe UI Semibold", 8.25f),
+                Margin = new Padding(6, 3, 0, 0),
                 Cursor = Cursors.Hand
+            };
+            qo100.FlatAppearance.BorderSize = 0;
+            qo100.Paint += (s, e) =>
+            {
+                bool on = qo100.Checked;
+                Color fill = on ? Color.FromArgb(17, 91, 59) : Color.FromArgb(112, 30, 38);
+                Color edge = on ? Color.FromArgb(38, 140, 86) : Color.FromArgb(168, 52, 62);
+                ModernRoundedStyle.PaintPill(e.Graphics, qo100, fill, edge, qo100.Text, Color.White, qo100.Font);
             };
             qo100.CheckedChanged += delegate
             {
+                qo100.Invalidate();
                 SetSpectrumVisible(qo100.Checked);
                 backend.BackendShowQo100Spectrum = qo100.Checked;   // remembered for next start
             };
@@ -243,7 +257,7 @@ namespace opentuner
             { "SOURCE SETTINGS ▼", "SOURCE ▼" },
             { "BATC CHAT", "CHAT" },
             { "RECORDINGS", "RECORDS" },
-            { "QO-100 spectrum", "QO-100" },
+            { "QO-100 SPECTRUM", "QO-100" },
         };
         private static int topBarStage = -1;
         private static bool fittingTopBar;
