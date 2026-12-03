@@ -28,7 +28,11 @@ namespace OpenTuner.Linux.UI
         public event Action<int, long> OffsetChanged;            // rx, LO kHz
 
         private readonly TextBlock _dot, _title, _service, _bigFreq, _merText, _marginText, _data1, _data2;
-        private readonly Button _mute, _snapshot, _full;
+        private readonly Button _snapshot, _full;
+        // The speaker is the mute control (no MUTE button): white with sound waves,
+        // red with a line through it when muted. Click to toggle.
+        private readonly Border _speaker;
+        private readonly Avalonia.Controls.Shapes.Path _speakerBody, _speakerWaves, _speakerSlash;
         private readonly Border _lockBadge;
         private readonly TextBlock _lockText;
         private readonly Slider _volume;
@@ -67,9 +71,31 @@ namespace OpenTuner.Linux.UI
             // ---- header
             _dot = new TextBlock { Text = "●", FontSize = 14, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center };
             _title = new TextBlock { Text = "RX " + (char)('A' + rx), FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
-            _mute = LTheme.Button("MUTE");
-            _mute.MinWidth = 64;
-            _mute.Click += (s, e) => SetMuted(!_muted, true);
+            _speakerBody = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M1,8 L5,8 L11,3 L11,19 L5,14 L1,14 Z"), Fill = LTheme.B(LTheme.Text), Stretch = Stretch.None
+            };
+            _speakerWaves = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M14,8 Q16,11 14,14 M16.5,5.5 Q21,11 16.5,16.5"),
+                Stroke = LTheme.B(LTheme.Text), StrokeThickness = 1.8, StrokeLineCap = PenLineCap.Round, Stretch = Stretch.None
+            };
+            _speakerSlash = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M1,21 L21,1"), Stroke = LTheme.B(LTheme.Red), StrokeThickness = 2.2,
+                StrokeLineCap = PenLineCap.Round, Stretch = Stretch.None, IsVisible = false
+            };
+            var glyph = new Grid { Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            glyph.Children.Add(_speakerBody); glyph.Children.Add(_speakerWaves); glyph.Children.Add(_speakerSlash);
+            _speaker = new Border
+            {
+                Child = glyph, Width = 34, Height = 30, Background = Brushes.Transparent, CornerRadius = new CornerRadius(5),
+                Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand)
+            };
+            ToolTip.SetTip(_speaker, "Mute / unmute");
+            _speaker.PointerPressed += (s, e) => SetMuted(!_muted, true);
+            _speaker.PointerEntered += (s, e) => _speaker.Background = LTheme.B(LTheme.Surface2);
+            _speaker.PointerExited += (s, e) => _speaker.Background = Brushes.Transparent;
             _volume = new Slider { Minimum = 0, Maximum = 100, Value = 70, Width = 100, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0) };
             // The Fluent slider draws its thumb ~8 px below its middle: lift it level with the buttons.
             _volume.RenderTransform = new Avalonia.Media.TranslateTransform(0, -8);
@@ -86,9 +112,9 @@ namespace OpenTuner.Linux.UI
             _service = new TextBlock { Text = "", FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
             var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,*"), Height = 34, Margin = new Thickness(0, 0, 0, 6) };
-            Add(header, _dot, 0); Add(header, _title, 1); Add(header, _mute, 2); Add(header, _volume, 3);
+            Add(header, _dot, 0); Add(header, _title, 1); Add(header, _speaker, 2); Add(header, _volume, 3);
             Add(header, _snapshot, 4); Add(header, _full, 5); Add(header, _lockBadge, 6); Add(header, _service, 7);
-            _mute.Margin = new Thickness(0, 2, 0, 2);
+            _speaker.Margin = new Thickness(0, 2, 0, 2);
             _snapshot.Margin = new Thickness(4, 2, 4, 2);
             _full.Margin = new Thickness(0, 2, 0, 2);
             Header = header;
@@ -360,8 +386,10 @@ namespace OpenTuner.Linux.UI
         public void SetMuted(bool muted, bool raise)
         {
             _muted = muted;
-            _mute.Content = muted ? "UNMUTE" : "MUTE";
-            LTheme.Paint(_mute, muted ? Color.FromRgb(90, 40, 40) : LTheme.Surface2, muted ? LTheme.RedBorder : LTheme.Border);
+            var colour = LTheme.B(muted ? LTheme.Red : LTheme.Text);
+            _speakerBody.Fill = colour;
+            _speakerWaves.IsVisible = !muted;
+            _speakerSlash.IsVisible = muted;
             if (raise) MuteChanged?.Invoke(Rx, muted);
         }
 
