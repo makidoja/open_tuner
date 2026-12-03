@@ -108,6 +108,19 @@ namespace OpenTuner.Linux.Core
             var unit2 = StatusParser.Parse("$0,2\n$1,DVB-S2\n$6,10499.250\n$9,333\n", 10000, 2);
             Check("Dual: unit 2 status id 2 -> local RX 2", unit2.Count > 0 && unit2.TrueForAll(u => u.Key == 1));
 
+            // ---- BATC WinterHill (Raspberry Pi): one unit, receivers 1-4, own address / base port
+            var whs = new LinuxSettings { ReceiverType = 2, WinterHillHost = "192.168.1.50", WinterHillBasePort = 9900,
+                Host = "192.168.1.91", BasePort = 9800, SecondPicoTuner = true, SecondBasePort = 10000 };
+            Check("WinterHill: 4 receivers, no second PicoTuner", whs.ActiveReceivers == 4 && !whs.DualPico);
+            Check("WinterHill: its own address and base port", whs.IpHost == "192.168.1.50" && whs.IpBasePort == 9900);
+            Check("WinterHill: RX D is receiver 4 on the one unit",
+                PicoTunerIp.UnitOf(whs, 3) == 0 && PicoTunerIp.LocalOf(whs, 3) == 3 && PicoTunerIp.BasePortOf(whs, 0) == 9900);
+            Check("WinterHill: RX D tune command rcv=4", PicoTunerIp.TuneCommand(whs, 3, 10499250, 333).StartsWith("[to@wh] rcv=4,freq=10499250,"));
+            Check("WinterHill: RX D TS on 9944", PicoTunerIp.BasePortOf(whs, PicoTunerIp.UnitOf(whs, 3)) + 41 + PicoTunerIp.LocalOf(whs, 3) == 9944);
+            var whStatus = StatusParser.Parse("$0,4\n$1,DVB-S2\n$6,10499.250\n$9,333\n", 9900, 4);
+            Check("WinterHill: status id 4 -> RX D", whStatus.Count > 0 && whStatus.TrueForAll(u => u.Key == 3));
+            Check("PicoTuner mode unaffected", new LinuxSettings { Host = "192.168.1.91", BasePort = 9800 }.IpBasePort == 9800);
+
             Check("Broadcast base port", PicoTunerIp.ParseBroadcastBasePort("PicoTuner WH\nBase IP port 10000\n") == 10000
                 && PicoTunerIp.ParseBroadcastBasePort("Base IP port: 9900") == 9900 && PicoTunerIp.ParseBroadcastBasePort("IP address: 1.2.3.4") == 0);
             Check("Valid PicoTuner base ports", PicoTunerIp.ValidPicoBasePort(9900) && PicoTunerIp.ValidPicoBasePort(10014)

@@ -118,7 +118,7 @@ namespace OpenTuner.Linux.Core
         public string Host => _host[0];
         public string HostOf(int unit) { return _host[unit]; }
         public int Receivers => _s == null ? 2 : _s.ActiveReceivers;
-        public bool Dual => _s != null && _s.SecondPicoTuner;
+        public bool Dual => _s != null && _s.DualPico;
 
         /// <summary>A PicoTuner broadcast was heard recently (it is powered and on the network).</summary>
         public bool Seen => Ago(_lastBroadcastTicks) < 10 || UnitLive(0, 10) || UnitLive(1, 10);
@@ -130,9 +130,11 @@ namespace OpenTuner.Linux.Core
         public bool UnitLive(int unit, double seconds = 4) { return Ago(_lastStatusTicks[unit]) < seconds; }
 
         // ---- receiver -> unit mapping (same as the Windows dual PicoTuner support)
-        public static int UnitOf(LinuxSettings s, int rx) { return s.SecondPicoTuner && rx >= 2 ? 1 : 0; }
-        public static int LocalOf(LinuxSettings s, int rx) { return s.SecondPicoTuner ? rx % 2 : rx; }
-        public static int BasePortOf(LinuxSettings s, int unit) { return unit == 1 ? s.SecondBasePort : s.BasePort; }
+        // A BATC WinterHill is one unit with receivers 1-4 (local = rx); two PicoTuners are two
+        // units with receivers 1-2 each.
+        public static int UnitOf(LinuxSettings s, int rx) { return s.DualPico && rx >= 2 ? 1 : 0; }
+        public static int LocalOf(LinuxSettings s, int rx) { return s.DualPico ? rx % 2 : rx; }
+        public static int BasePortOf(LinuxSettings s, int unit) { return unit == 1 ? s.SecondBasePort : s.IpBasePort; }
 
         private static double Ago(long ticks)
         {
@@ -183,16 +185,17 @@ namespace OpenTuner.Linux.Core
                 if (ip == null) continue;
                 int basePort = RecordBroadcast(ip, text);
 
-                if (_s == null || !_s.AutoDiscover || ip == _host[0] || ip == _host[1]) continue;
+                // A BATC WinterHill doesn't broadcast: PicoTuner broadcasts must not change its address.
+                if (_s == null || !_s.AutoDiscover || _s.WinterHillMode || ip == _host[0] || ip == _host[1]) continue;
                 if (!Dual)
                 {
-                    if (basePort > 0 && basePort != _s.BasePort)
+                    if (basePort > 0 && basePort != _s.IpBasePort)
                     {
                         // Another PicoTuner is the one on our port: leave this one alone.
-                        if (AnyDeviceOnPort(_s.BasePort)) continue;
+                        if (AnyDeviceOnPort(_s.IpBasePort)) continue;
                         if (_portWarned.Add(ip))
                             Log.Warning("PicoTuner at {Ip} broadcasts base port {Port} but Settings use {Ours}: change one to match (Settings > PicoTuner tools)",
-                                ip, basePort, _s.BasePort);
+                                ip, basePort, _s.IpBasePort);
                     }
                     _host[0] = ip;
                     Log.Information("PicoTuner discovered at " + ip);
@@ -347,7 +350,7 @@ namespace OpenTuner.Linux.Core
         {
             if (Running) return;
             _s = settings;
-            if (string.IsNullOrWhiteSpace(_host[0]) || !_s.AutoDiscover || _host[0] == _host[1]) _host[0] = _s.Host;
+            if (string.IsNullOrWhiteSpace(_host[0]) || !_s.AutoDiscover || _s.WinterHillMode || _host[0] == _host[1]) _host[0] = _s.IpHost;
             _host[1] = _s.SecondHost ?? "";
             if (Dual && !LinuxSettings.BasePortsCompatible(_s.BasePort, _s.SecondBasePort))
                 throw new InvalidOperationException("the second PicoTuner's base port must be at least 100 away from " + _s.BasePort);
@@ -465,6 +468,7 @@ namespace OpenTuner.Linux.Core
                 {
                     _host[unit] = sender;
                     if (unit == 1) _s.SecondHost = sender;
+                    else if (_s.WinterHillMode) _s.WinterHillHost = sender;
                     Log.Information("PicoTuner {Unit} control address learned from status packets: {Sender}", unit + 1, sender);
                     HostLearned?.Invoke(unit, sender);
                 }
@@ -478,7 +482,7 @@ namespace OpenTuner.Linux.Core
         /// <summary>Parse one status packet (may hold several receivers) and raise events.</summary>
         public void ApplyStatusPacket(string data, int unit = 0)
         {
-            int unitReceivers = Dual ? 2 : _s.Receivers;
+            int unitReceivers = Dual ? 2 : _s.ActiveReceivers;   // 4 for a BATC WinterHill
             var updates = StatusParser.Parse(data, BasePortOf(_s, unit), unitReceivers, _unknownLogged);
             foreach (var u in updates)
             {

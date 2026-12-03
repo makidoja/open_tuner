@@ -20,8 +20,25 @@ namespace OpenTuner.Linux.Core
         /// <summary>This PC's address for the TS; empty = pick the one on the receiver's subnet.</summary>
         public string LocalIp { get; set; } = "";
 
-        // ---- receiver type: 0 = PicoTuner / WinterHill over IP, 1 = MiniTiouner on USB
+        // ---- receiver type: 0 = PicoTuner (WinterHill mode) over IP, 1 = MiniTiouner on USB,
+        //      2 = BATC WinterHill (Raspberry Pi, 4 receivers) over IP
         public int ReceiverType { get; set; } = 0;
+        [JsonIgnore]
+        public bool WinterHillMode => ReceiverType == 2;
+
+        // ---- BATC WinterHill (4 receivers): its own address and base port, so switching
+        //      between it and PicoTuners doesn't mean retyping them. Base port must be xx00.
+        public string WinterHillHost { get; set; } = "";
+        public int WinterHillBasePort { get; set; } = 9900;
+
+        /// <summary>Address / base port of the IP receiver in use (PicoTuner 1 or the WinterHill).</summary>
+        [JsonIgnore]
+        public string IpHost => WinterHillMode ? WinterHillHost : Host;
+        [JsonIgnore]
+        public int IpBasePort => WinterHillMode ? WinterHillBasePort : BasePort;
+        /// <summary>Two PicoTuners (RX C/D on the second): only with the PicoTuner receiver type.</summary>
+        [JsonIgnore]
+        public bool DualPico => SecondPicoTuner && ReceiverType == 0;
         /// <summary>USB interface: 0 = auto (PicoTuner, then FTDI module), 1 = FTDI module, 2 = PicoTuner (USB).</summary>
         public int UsbInterface { get; set; } = 0;
         /// <summary>Receivers on the USB board (1 for most FTDI modules, 2 for PicoTuner / dual boards); found at start-up.</summary>
@@ -47,7 +64,7 @@ namespace OpenTuner.Linux.Core
 
         /// <summary>Receivers on screen: 4 with a second PicoTuner, otherwise 1 or 2.</summary>
         [JsonIgnore]
-        public int ActiveReceivers => UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : SecondPicoTuner ? 4 : Receivers;
+        public int ActiveReceivers => UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : WinterHillMode || DualPico ? 4 : Receivers;
 
         /// <summary>RF input (0 = A, 1 = B) for a receiver from the default RF input choice.</summary>
         public int DefaultRfPort(int rx)
@@ -174,7 +191,9 @@ namespace OpenTuner.Linux.Core
             if (ChatNick == null) ChatNick = "";
             UsbDefaultLoKHz = Fit(UsbDefaultLoKHz, 2, 9750000L);
             UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
-            if (ReceiverType < 0 || ReceiverType > 1) ReceiverType = 0;
+            if (ReceiverType < 0 || ReceiverType > 2) ReceiverType = 0;
+            if (WinterHillHost == null) WinterHillHost = "";
+            if (WinterHillBasePort < 1024 || WinterHillBasePort > 65000) WinterHillBasePort = 9900;
             if (UsbInterface < 0 || UsbInterface > 2) UsbInterface = 0;
             if (UsbDefaultRfInput < 0 || UsbDefaultRfInput > 3) UsbDefaultRfInput = 0;
             if (UsbDefaultFrequencyKHz <= 0) UsbDefaultFrequencyKHz = 10491500;

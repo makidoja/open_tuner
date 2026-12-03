@@ -101,10 +101,11 @@ namespace OpenTuner.Linux.UI
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
             _spectrumButton.Content = narrow ? "QO-100" : "QO-100 SPECTRUM";
             bool four = _settings.ActiveReceivers == 4;
-            // 4 RX: "1 LNB A: 18 V (H)" needs ~170 px; below 1900 px use the short form "1A: 18 V".
-            bool compact = four && width < 1900;
-            if (compact != _lnbCompact) { _lnbCompact = compact; LabelLnbs(four); }
-            _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = four ? (compact ? (narrow ? 104 : 118) : 172) : narrow ? 128 : 150;
+            bool fourLnbs = _settings.DualPico;   // a BATC WinterHill has 4 receivers but 2 LNB supplies
+            // Two PicoTuners: "1 LNB A: 18 V (H)" needs ~170 px; below 1900 px use the short form "1A: 18 V".
+            bool compact = fourLnbs && width < 1900;
+            if (compact != _lnbCompact) { _lnbCompact = compact; LabelLnbs(fourLnbs); }
+            _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = fourLnbs ? (compact ? (narrow ? 104 : 118) : 172) : narrow ? 128 : 150;
             if (four && width < 2100) _hw.IsVisible = false;
             _donate.Content = narrow || (four && width < 1650) ? "♥" : "♥ DONATE";
             double panel = width / (four ? 2 : Math.Max(1, _settings.ActiveReceivers));
@@ -288,7 +289,9 @@ namespace OpenTuner.Linux.UI
             _usb.Bind(_settings);
             _pico.HostLearned += (unit, ip) => Dispatcher.UIThread.Post(() =>
             {
-                if (unit == 1) _settings.SecondHost = ip; else _settings.Host = ip;
+                if (unit == 1) _settings.SecondHost = ip;
+                else if (_settings.WinterHillMode) _settings.WinterHillHost = ip;
+                else _settings.Host = ip;
                 UpdateHardwareLabel();
             });
 
@@ -318,7 +321,7 @@ namespace OpenTuner.Linux.UI
             UpdateHardwareLabel();
             RefreshConnectionState();
             for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
-            _statusText.Text = "OpenTuner (M0CKE) for Linux " + Updater.Version + "  •  Receiver: " + (_settings.UsbMode ? "MiniTiouner (USB)" : "PicoTuner / WinterHill (IP)") + "  •  Player: " + _settings.Player +
+            _statusText.Text = "OpenTuner (M0CKE) for Linux " + Updater.Version + "  •  Receiver: " + (_settings.UsbMode ? "MiniTiouner (USB)" : _settings.WinterHillMode ? "BATC WinterHill (IP, 4 RX)" : "PicoTuner (IP)") + "  •  Player: " + _settings.Player +
                 "  •  Log: " + Program.LogFolder;
         }
 
@@ -608,8 +611,8 @@ namespace OpenTuner.Linux.UI
                 p.SetQuad(n == 4);
             }
             _spectrum.Receivers = n;
-            _lnbC.IsVisible = _lnbD.IsVisible = n == 4;
-            LabelLnbs(n == 4);
+            _lnbC.IsVisible = _lnbD.IsVisible = _settings.DualPico;   // WinterHill: LNB A / B only
+            LabelLnbs(_settings.DualPico);
             ShowScanRows(n);
             _specTitle.Text = n == 4 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
                 : n == 2 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B"
@@ -650,8 +653,13 @@ namespace OpenTuner.Linux.UI
                 _hw.Text = "HW: " + (_usb.Running ? _usb.DeviceName : kinds[_settings.UsbInterface]);
                 return;
             }
-            string first = string.IsNullOrWhiteSpace(_pico.Host) ? _settings.Host : _pico.Host;
-            if (_settings.SecondPicoTuner)
+            string first = string.IsNullOrWhiteSpace(_pico.Host) ? _settings.IpHost : _pico.Host;
+            if (_settings.WinterHillMode)
+            {
+                _hw.Text = "HW: WinterHill " + (string.IsNullOrWhiteSpace(first) ? "?" : first);
+                return;
+            }
+            if (_settings.DualPico)
             {
                 string second = string.IsNullOrWhiteSpace(_pico.HostOf(1)) ? _settings.SecondHost : _pico.HostOf(1);
                 _hw.Text = "HW: PicoTuner " + first + " + " + (string.IsNullOrWhiteSpace(second) ? "?" : second);
@@ -678,11 +686,12 @@ namespace OpenTuner.Linux.UI
                 {
                     _pico.Start(_settings);
                     _active = _pico;
-                    if (_settings.SecondPicoTuner)
+                    if (_settings.DualPico)
                         Log.Information("Connected to two PicoTuners: {Host} base {Port} (RX A/B), {Host2} base {Port2} (RX C/D)",
                             _pico.Host, _settings.BasePort, _pico.HostOf(1), _settings.SecondBasePort);
                     else
-                        Log.Information("Connected to PicoTuner/WinterHill at {Host}, base port {Port}", _pico.Host, _settings.BasePort);
+                        Log.Information("Connected to {Kind} at {Host}, base port {Port}", _settings.WinterHillMode ? "BATC WinterHill (4 RX)" : "PicoTuner",
+                            _pico.Host, _settings.IpBasePort);
                 }
                 catch (Exception ex)
                 {

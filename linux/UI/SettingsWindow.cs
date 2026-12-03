@@ -25,7 +25,8 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _defaultFreq, _defaultLoA, _defaultLoB;
         private readonly CheckBox _useDefaults;
         private readonly TextBlock _usbFound, _usbAccess;
-        private readonly Control[] _ipSections, _usbSections;
+        private readonly Control[] _ipSections, _usbSections, _whSections;
+        private readonly TextBox _whHost, _whPort, _whLocalIp;
 
         public SettingsWindow(LinuxSettings settings, PicoTunerIp pico = null)
         {
@@ -49,8 +50,9 @@ namespace OpenTuner.Linux.UI
             // ---- receiver type
             var typeGrid = new LTheme.FieldGrid(220);
             _type = LTheme.Combo();
-            _type.Items.Add("PicoTuner / WinterHill over IP (network)");
+            _type.Items.Add("PicoTuner over IP (WinterHill mode, network)");
             _type.Items.Add("MiniTiouner on USB (FTDI module or PicoTuner)");
+            _type.Items.Add("BATC WinterHill, 4 receivers (Raspberry Pi, network)");
             _type.SelectedIndex = _s.ReceiverType;
             typeGrid.Add("Receiver", _type);
 
@@ -125,6 +127,23 @@ namespace OpenTuner.Linux.UI
                 _defaultFreq.IsEnabled = _defaultSr.IsEnabled = _defaultLoA.IsEnabled = _defaultLoB.IsEnabled =
                     _defaultRf.IsEnabled = _defaultLnbA.IsEnabled = _defaultLnbB.IsEnabled = on;
             };
+
+            // ---- BATC WinterHill (Raspberry Pi), 4 receivers: own address and base port
+            var wh = new LTheme.FieldGrid(220);
+            _whHost = LTheme.TextBox(); _whHost.Text = _s.WinterHillHost;
+            _whHost.Watermark = "e.g. 192.168.1.50";
+            wh.Add("WinterHill address", _whHost);
+            _whPort = LTheme.TextBox(); _whPort.Text = _s.WinterHillBasePort.ToString(CultureInfo.InvariantCulture);
+            wh.Add("UDP base port", _whPort);
+            _whLocalIp = LTheme.TextBox(); _whLocalIp.Text = _s.LocalIp;
+            _whLocalIp.Watermark = "automatic";
+            wh.Add("This PC's address (for the TS)", _whLocalIp);
+            var whNote = LTheme.Label("The WinterHill sends each receiver's TS to the PC that last tuned it. Its base port ends in 00 " +
+                "(9900 by default) and must differ from any PicoTuner's by at least 100. It does not broadcast, so enter its address. " +
+                "Firewall: sudo ufw allow 9901,9941:9944/udp", 11);
+            whNote.TextWrapping = TextWrapping.Wrap;
+            whNote.MaxWidth = 370;
+            wh.Add("", whNote, 62);
 
             var receiver = new LTheme.FieldGrid(220);
             _host = LTheme.TextBox(); _host.Text = _s.Host;
@@ -221,7 +240,7 @@ namespace OpenTuner.Linux.UI
             var stack = new StackPanel { Spacing = 10 };
             stack.Children.Add(Section("RECEIVER TYPE"));
             stack.Children.Add(LTheme.Card(typeGrid.Grid));
-            var ipHead = Section("RECEIVER  (PicoTuner / WinterHill over IP)");
+            var ipHead = Section("RECEIVER  (PicoTuner over IP, WinterHill mode)");
             var ipCard = LTheme.Card(receiver.Grid);
             var secondHead = Section("SECOND PICOTUNER  (Winter Hill mode, RX C / D)");
             var secondCard = LTheme.Card(second.Grid);
@@ -229,8 +248,11 @@ namespace OpenTuner.Linux.UI
             var usbCard = LTheme.Card(usb.Grid);
             var defHead = Section("MINITIOUNER DEFAULT TUNER SETTINGS");
             var defCard = LTheme.Card(defaults.Grid);
-            foreach (var c in new Control[] { ipHead, ipCard, secondHead, secondCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
+            var whHead = Section("BATC WINTERHILL  (4 receivers, RX A – D)");
+            var whCard = LTheme.Card(wh.Grid);
+            foreach (var c in new Control[] { ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
             _ipSections = new Control[] { ipHead, ipCard, secondHead, secondCard };
+            _whSections = new Control[] { whHead, whCard };
             _usbSections = new Control[] { usbHead, usbCard, defHead, defCard };
             _type.SelectionChanged += (s, e) => ShowType();
             ShowType();
@@ -300,9 +322,10 @@ namespace OpenTuner.Linux.UI
 
         private void ShowType()
         {
-            bool usb = _type.SelectedIndex == 1;
-            foreach (var c in _ipSections) c.IsVisible = !usb;
+            bool usb = _type.SelectedIndex == 1, winterHill = _type.SelectedIndex == 2;
+            foreach (var c in _ipSections) c.IsVisible = _type.SelectedIndex == 0;
             foreach (var c in _usbSections) c.IsVisible = usb;
+            foreach (var c in _whSections) c.IsVisible = winterHill;
             if (usb) RefreshUsb();
         }
 
@@ -387,6 +410,19 @@ namespace OpenTuner.Linux.UI
                     return false;
                 }
             }
+            if (_type.SelectedIndex == 2)
+            {
+                int whPort;
+                System.Net.IPAddress whIp;
+                string whHost = (_whHost.Text ?? "").Trim();
+                if (!System.Net.IPAddress.TryParse(whHost, out whIp))
+                { _error.Text = "Enter the WinterHill's IP address, e.g. 192.168.1.50."; _whHost.Focus(); return false; }
+                if (!int.TryParse(_whPort.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out whPort) ||
+                    whPort < 1024 || whPort > 65000 || whPort % 100 != 0)
+                { _error.Text = "The WinterHill base port must end in 00, e.g. 9900."; _whPort.Focus(); return false; }
+                _s.WinterHillHost = whHost;
+                _s.WinterHillBasePort = whPort;
+            }
             long defaultKHz, loA, loB;
             if (_type.SelectedIndex == 1)
             {
@@ -411,7 +447,7 @@ namespace OpenTuner.Linux.UI
             _s.AutoDiscover = _discover.IsChecked == true;
             _s.BasePort = port;
             _s.Receivers = _receivers.SelectedIndex == 0 ? 1 : 2;
-            _s.LocalIp = (_localIp.Text ?? "").Trim();
+            _s.LocalIp = ((_type.SelectedIndex == 2 ? _whLocalIp.Text : _localIp.Text) ?? "").Trim();
             _s.Player = _player.SelectedIndex == 1 ? "MPV" : "VLC";
             _s.RememberMute = _rememberMute.IsChecked == true;
             _s.AutoConnect = _autoConnect.IsChecked == true;
