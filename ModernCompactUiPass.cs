@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace opentuner
@@ -405,7 +406,9 @@ namespace opentuner
                     backend.BackendSelectedSourceIndex = index;
                     if (hiddenSourceCombo != null && index >= 0 && index < hiddenSourceCombo.Items.Count)
                         hiddenSourceCombo.SelectedIndex = index;
-                    backend.BackendShowSourceSettings(index);
+                    ModernConceptForm modern = Application.OpenForms.OfType<ModernConceptForm>().FirstOrDefault();
+                    if (modern != null) modern.ShowSourceSettingsAndApply(index);
+                    else backend.BackendShowSourceSettings(index);
                 };
                 menu.Items.Add(item);
             }

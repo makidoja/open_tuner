@@ -279,7 +279,7 @@ namespace opentuner
             p.Controls.Add(layoutCombo);
 
             Button source = FlatButton("SOURCE SETTINGS", false); source.Width = 126; source.Height = 32;
-            source.Click += delegate { if (sourceCombo.SelectedIndex >= 0) backend.BackendShowSourceSettings(sourceCombo.SelectedIndex); RefreshPicoProbeTarget(); };
+            source.Click += delegate { if (sourceCombo.SelectedIndex >= 0) ShowSourceSettingsAndApply(sourceCombo.SelectedIndex); };
             p.Controls.Add(source);
 
             Button connect = FlatButton("CONNECT", true); connect.Width = 86; connect.Height = 32; connect.Click += delegate { ToggleConnection(); };
@@ -676,6 +676,54 @@ namespace opentuner
             picoProbeConsecutiveSuccesses = 0;
             allowManualConnect = false;
             Serilog.Log.Information("[PICO-PROBE] Reset started; waiting for new device response");
+        }
+
+        /// <summary>
+        /// Source settings dialog, then use what was changed straight away: the CONNECT
+        /// check follows the new address / interface (it used to keep the old one until
+        /// OpenTuner was restarted), and a running receiver offers to reconnect with them.
+        /// </summary>
+        internal void ShowSourceSettingsAndApply(int index)
+        {
+            string before = SettingsSnapshot();
+            backend.BackendShowSourceSettings(index);
+            bool changed = !string.Equals(before, SettingsSnapshot(), StringComparison.Ordinal);
+            Serilog.Log.Information("[SETTINGS] Source settings closed; changed={Changed}", changed);
+
+            RefreshPicoProbeTarget();
+            if (!changed) { RefreshConnectionState(); return; }
+
+            // A reset PicoTuner is no longer awaited if the interface was changed away from it.
+            if (picoResetPending && string.IsNullOrWhiteSpace(picoProbeHost))
+            {
+                picoResetPending = false;
+                Serilog.Log.Information("[SETTINGS] PicoTuner reset wait cancelled: interface changed");
+            }
+            // The new target is probed straight away (RefreshPicoProbeTarget): CONNECT
+            // lights within a few seconds when the receiver answers.
+
+            if (backend.BackendSourceInitialised && !switchingConnection)
+            {
+                DialogResult answer = MessageBox.Show(
+                    "The new settings are used when the receiver connects.\n\nDisconnect now, so you can CONNECT with them?",
+                    "OpenTuner", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (answer == DialogResult.Yes) ToggleConnection();
+            }
+            RefreshConnectionState();
+        }
+
+        private static string SettingsSnapshot()
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings");
+                if (!System.IO.Directory.Exists(dir)) return "";
+                var sb = new System.Text.StringBuilder();
+                foreach (string f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    sb.Append(f).Append('\n').Append(System.IO.File.ReadAllText(f)).Append('\n');
+                return sb.ToString();
+            }
+            catch { return Guid.NewGuid().ToString(); }   // can't tell: treat as changed
         }
 
         private void RefreshPicoProbeTarget()
