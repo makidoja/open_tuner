@@ -334,6 +334,15 @@ namespace opentuner
             }
         }
 
+        /// <summary>The info and volume bars of the receiver's current player (older ones are stale).</summary>
+        public Control[] BackendCurrentOverlays(int tuner)
+        {
+            List<Control> list = new List<Control>();
+            if (tuner >= 0 && tuner < info_display.Count && info_display[tuner] != null) list.Add(info_display[tuner]);
+            if (tuner >= 0 && tuner < volume_display.Count && volume_display[tuner] != null) list.Add(volume_display[tuner]);
+            return list.ToArray();
+        }
+
         public Control[] BackendTakeVideoControls(int tuner)
         {
             if (tuner < 0 || tuner >= video_panels.Length || video_panels[tuner] == null)

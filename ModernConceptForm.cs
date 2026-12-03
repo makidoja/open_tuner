@@ -1441,6 +1441,28 @@ namespace opentuner
             arrangedVideoControls.Clear();
         }
 
+        private void RemoveStaleOverlays(Control host, Control[] current)
+        {
+            // Nothing known about the current player yet: leave everything alone.
+            if (current == null || current.Length == 0) return;
+            HashSet<Control> keep = new HashSet<Control>(current.Where(c => c != null));
+            foreach (Control c in host.Controls.Cast<Control>().ToArray())
+            {
+                if (keep.Contains(c) || !(c is StreamInfoContainer || c is VolumeInfoContainer)) continue;
+                try
+                {
+                    host.Controls.Remove(c);
+                    arrangedVideoControls.Remove(c);
+                    c.Dispose();
+                    Serilog.Log.Information("Removed an old {Type} from {Host}", c.GetType().Name, host.Name);
+                }
+                catch (Exception ex)
+                {
+                    Serilog.Log.Warning(ex, "Removing an old video overlay");
+                }
+            }
+        }
+
         internal void AdoptVideoControls()
         {
             for (int i = 0; i < Math.Min(4, visibleTuners); i++)
@@ -1482,6 +1504,11 @@ namespace opentuner
                         overlays.Add(c);
                     }
                 }
+
+                // An info / volume bar from an earlier player for this receiver (the player is
+                // set up again e.g. when RX C/D start) must go, or the bars stack up above the
+                // video ("double bar" in v1.7.0).
+                RemoveStaleOverlays(videoHosts[i], backend.BackendCurrentOverlays(i));
 
                 if (needsReorder)
                 {
