@@ -47,7 +47,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\bin\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Never package user data: settings, logs, snapshots and recordings live next to the exe and
+; must survive an update (installing over an older version keeps them).
+Source: "..\bin\Release\*"; DestDir: "{app}"; Excludes: "\settings\*,\settings,\logs\*,\logs,\snapshots\*,\snapshots,\Screenshots\*,\Screenshots,\Videos\*,\Videos"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\OpenTunerModern.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\OpenTuner-User-Manual.html"; DestDir: "{app}\Help"; Flags: ignoreversion
 
