@@ -1,17 +1,18 @@
-## OpenTuner (M0CKE) for Linux 1.0
+## OpenTuner (M0CKE) for Linux 1.0.1
 
-The first full release of OpenTuner for Linux: a native DATV receiver for QO-100 with the same layout as the Windows version.
+### New
 
-- **PicoTuner / WinterHill over IP**, with a second PicoTuner for **4 receivers** (RX A–D, 2 × 2 layout).
-- **MiniTiouner over USB** (PicoTuner or FTDI module), with default tuner settings.
-- **BATC Wideband Quick Tune**: click a signal to tune, with Auto Scan and Rotate 30s for each receiver. The **QO-100 SPECTRUM** button (green open, red closed) shows or hides it.
-- **BATC Chat** with DISH and SIG REPORT buttons, plus right-click Copy / Paste.
-- **Current, TS Info, Tuner Data and Signal** tabs: dials, LEDs, constellation and a 120 s bitrate graph.
-- **LNB supplies** and RF inputs for each receiver.
-- Installs for your user with a menu entry (no sudo), **updates itself from GitHub** with the UPDATE button, and includes a full user manual under **HELP**.
+- **BATC WinterHill (Raspberry Pi, 4 receivers)** is now its own receiver type in **SETTINGS → Receiver**, with its own address and base port (kept separately from the PicoTuner settings, so you can switch between them without retyping). RX A–D in the 2 × 2 layout, LNB A and B.
+- **Mute with the speaker icon**: click the speaker in a receiver's header to mute / unmute. Muted, it turns red with a line through it. The MUTE button has gone.
 
-New since 0.2.2-beta: the QO-100 SPECTRUM button, the HELP manual, smaller Quick Tune tick boxes, full LNB labels in 4-receiver mode, and working in-app updates.
+Tested with a MiniTiouner (FTDI), one and two PicoTuners in WinterHill mode, and a BATC WinterHill on a Raspberry Pi, including switching between them.
 
-**Install:** download `OpenTuner-M0CKE-1.0.0-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.0-Linux-Install.run` (no sudo). Copies installed from a beta update with the UPDATE button.
+### OpenTuner for Linux
+
+- PicoTuner / WinterHill over IP (up to 4 receivers with two PicoTuners), BATC WinterHill (4 receivers), MiniTiouner over USB.
+- BATC Wideband Quick Tune with Auto Scan / Rotate 30s, BATC Chat, Current / TS Info / Tuner Data / Signal tabs, LNB supplies.
+- Installs for your user with a menu entry (no sudo), updates itself from GitHub (UPDATE button), user manual under HELP.
+
+**Install:** download `OpenTuner-M0CKE-1.0.1-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.1-Linux-Install.run` (no sudo). Installed copies update with the UPDATE button.
 
 Feedback and bug reports: jim@m0cke.co.uk. If OpenTuner is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
