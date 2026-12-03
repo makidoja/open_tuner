@@ -391,17 +391,17 @@ namespace opentuner
                 {
                     volIcon.AutoSize = false;
                     volIcon.Bounds = new Rectangle(x, 5, speakerWidth, 27);
-                    volIcon.Font = CachedFont("Segoe UI Emoji", tight ? 13f : 16f);
+                    volIcon.Text = "";   // drawn speaker (ModernConceptForm.PaintSpeaker)
                     volIcon.TextAlign = ContentAlignment.MiddleCenter;
                 }
                 x += speakerWidth + 3;
-                int volumeWidth = veryTight ? 48 : tight ? 55 : Math.Max(65, Math.Min(115, header.ClientSize.Width - 620));
+                int volumeWidth = veryTight ? 48 : tight ? 55 : Math.Max(65, Math.Min(125, header.ClientSize.Width - 552));
                 // The TrackBar draws its channel and thumb near the top of its bounds, so
                 // offset it down to put the thumb on the same centre line as the speaker
                 // glyph and the 27 px buttons (y 5..32).
                 if (volume != null) volume.Bounds = new Rectangle(x, 7, volumeWidth, 30);
                 x += volumeWidth + (tight ? 2 : 5);
-                if (mute != null) { mute.Bounds = new Rectangle(x, 5, tight ? 48 : 64, 27); x += tight ? 50 : 68; }
+                if (mute != null) mute.Visible = false;   // the speaker icon mutes now
                 if (record != null) { record.Bounds = new Rectangle(x, 5, tight ? 72 : 89, 27); x += tight ? 74 : 93; }
                 // "▣ SNAPSHOT" wrapped onto two lines in the 27 px button, leaving only
                 // the glyph visible. Use the word alone (ModernReceiverUiPass finds the

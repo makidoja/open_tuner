@@ -546,18 +546,23 @@ namespace opentuner
             marginLabels[tuner] = new Label { Text = "Margin  — dB", Location = new Point(445, 55), AutoSize = true, MinimumSize = new Size(100, 24), ForeColor = Text };
             controls.Controls.Add(marginLabels[tuner]);
 
-            Label volIcon = new Label { Name = "ModernReceiverSpeaker" + tuner, Text = "🔊", Location = new Point(4, 99), Size = new Size(28, 26), ForeColor = Text, TextAlign = ContentAlignment.MiddleCenter };
+            // The speaker is the mute control: click to mute / unmute. Drawn white with sound
+            // waves, or red with a line through it when muted (the MUTE button is gone).
+            Label volIcon = new Label { Name = "ModernReceiverSpeaker" + tuner, Text = "", Location = new Point(4, 99), Size = new Size(28, 26), ForeColor = Text, Cursor = Cursors.Hand };
+            ToolTip speakerTip = new ToolTip();
+            speakerTip.SetToolTip(volIcon, "Mute / unmute");
+            volIcon.Paint += (s2, e2) => PaintSpeaker(e2.Graphics, volIcon.ClientRectangle, IsMuted(tuner));
+            volIcon.Click += delegate { ToggleMute(tuner); };
             controls.Controls.Add(volIcon);
             volumeBars[tuner] = new TrackBar { Name = "ModernReceiverVolume" + tuner, Minimum = 0, Maximum = 100, Value = 60, TickStyle = TickStyle.None, Location = new Point(34, 96), Width = 160, Height = 30, BackColor = Surface };
             volumeBars[tuner].Scroll += delegate { savedVolume[tuner] = volumeBars[tuner].Value; backend.BackendSetVolume(tuner, volumeBars[tuner].Value); muteButtons[tuner].Text = volumeBars[tuner].Value == 0 ? "UNMUTE" : "MUTE"; };
             controls.Controls.Add(volumeBars[tuner]);
             muteButtons[tuner] = FlatButton("MUTE", false); muteButtons[tuner].Name = "ModernReceiverMute" + tuner; muteButtons[tuner].Location = new Point(200, 95); muteButtons[tuner].Size = new Size(74, 32);
-            muteButtons[tuner].Click += delegate
-            {
-                int current = backend.BackendGetVolume(tuner);
-                if (current > 0) { savedVolume[tuner] = current; backend.BackendSetVolume(tuner, 0); volumeBars[tuner].Value = 0; muteButtons[tuner].Text = "UNMUTE"; }
-                else { int v = Math.Max(20, savedVolume[tuner]); backend.BackendSetVolume(tuner, v); volumeBars[tuner].Value = v; muteButtons[tuner].Text = "MUTE"; }
-            };
+            muteButtons[tuner].Click += delegate { ToggleMute(tuner); };
+            // Kept (hidden) as the mute state; the speaker icon is the control now.
+            muteButtons[tuner].Visible = false;
+            muteButtons[tuner].VisibleChanged += (s3, e3) => { Button b = (Button)s3; if (b.Visible) b.Visible = false; };
+            muteButtons[tuner].TextChanged += delegate { volIcon.Invalidate(); };
             controls.Controls.Add(muteButtons[tuner]);
 
             Button record = FlatButton("● RECORD", false); record.Name = "ModernReceiverRecord" + tuner; record.Location = new Point(282, 95); record.Size = new Size(88, 32); controls.Controls.Add(record);
@@ -855,6 +860,54 @@ namespace opentuner
             {
                 for (int i = 0; i < visibleTuners; i++) RestoreStartupAudio(i);
                 audioInitialised = true;
+            }
+        }
+
+        private bool IsMuted(int tuner)
+        {
+            return muteButtons[tuner] != null && muteButtons[tuner].Text == "UNMUTE";
+        }
+
+        private void ToggleMute(int tuner)
+        {
+            int current = backend.BackendGetVolume(tuner);
+            if (current > 0) { savedVolume[tuner] = current; backend.BackendSetVolume(tuner, 0); volumeBars[tuner].Value = 0; muteButtons[tuner].Text = "UNMUTE"; }
+            else { int v = Math.Max(20, savedVolume[tuner]); backend.BackendSetVolume(tuner, v); volumeBars[tuner].Value = v; muteButtons[tuner].Text = "MUTE"; }
+        }
+
+        private static readonly Color MutedRed = Color.FromArgb(235, 64, 64);
+
+        /// <summary>Speaker glyph: white with sound waves, or red with a line through it when muted.</summary>
+        internal static void PaintSpeaker(Graphics g, Rectangle r, bool muted)
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float s = Math.Min(r.Width, r.Height) * 0.72f;
+            float x = r.Left + (r.Width - s) / 2f, y = r.Top + (r.Height - s) / 2f;
+            Color colour = muted ? MutedRed : Color.FromArgb(232, 240, 248);
+            using (SolidBrush brush = new SolidBrush(colour))
+            {
+                // box + cone
+                PointF[] body =
+                {
+                    new PointF(x + s * 0.06f, y + s * 0.36f), new PointF(x + s * 0.26f, y + s * 0.36f),
+                    new PointF(x + s * 0.52f, y + s * 0.12f), new PointF(x + s * 0.52f, y + s * 0.88f),
+                    new PointF(x + s * 0.26f, y + s * 0.64f), new PointF(x + s * 0.06f, y + s * 0.64f)
+                };
+                g.FillPolygon(brush, body);
+            }
+            using (Pen pen = new Pen(colour, Math.Max(1.6f, s * 0.08f)))
+            {
+                pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                if (muted)
+                {
+                    // line through the speaker
+                    g.DrawLine(pen, x + s * 0.02f, y + s * 0.96f, x + s * 0.98f, y + s * 0.04f);
+                }
+                else
+                {
+                    g.DrawArc(pen, x + s * 0.40f, y + s * 0.30f, s * 0.30f, s * 0.40f, -55, 110);
+                    g.DrawArc(pen, x + s * 0.34f, y + s * 0.14f, s * 0.56f, s * 0.72f, -55, 110);
+                }
             }
         }
 
