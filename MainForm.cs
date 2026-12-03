@@ -372,14 +372,14 @@ namespace opentuner
         /// connect with "Invoke or BeginInvoke cannot be called ... until the window handle has
         /// been created"): post it through a visible window, or show it straight away.
         /// </summary>
-        private static void ShowNoteLater(string text, string caption)
+        private static void ShowNoteLater(string text, string caption, MessageBoxIcon icon = MessageBoxIcon.Information)
         {
             Form host = null;
             foreach (Form f in Application.OpenForms)
                 if (f != null && !f.IsDisposed && f.IsHandleCreated && f.Visible) { host = f; break; }
             MethodInvoker show = delegate
             {
-                MessageBox.Show(text, caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(text, caption, MessageBoxButtons.OK, icon);
             };
             try
             {
@@ -810,13 +810,9 @@ namespace opentuner
                 if (!playerFallbackWarned)
                 {
                     playerFallbackWarned = true;
-                    BeginInvoke((MethodInvoker)delegate
-                    {
-                        MessageBox.Show(this,
-                            "The " + name + " player could not be started (" + ex.Message + ").\n\n" +
-                            "VLC is being used instead. Please reinstall OpenTuner or choose another player in MEDIA SETTINGS.",
-                            "OpenTuner - media player", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    });
+                    ShowNoteLater("The " + name + " player could not be started (" + ex.Message + ").\n\n" +
+                        "VLC is being used instead. Please reinstall OpenTuner or choose another player in MEDIA SETTINGS.",
+                        "OpenTuner - media player", MessageBoxIcon.Warning);
                 }
                 return ConfigureVideoPlayer(nr, 0, seperate_window);
             }

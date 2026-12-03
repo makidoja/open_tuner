@@ -629,7 +629,10 @@ namespace opentuner
             {
                 if (backend.BackendSourceInitialised)
                 {
-                    bool resetPico = backend.BackendUsesPicoEthernet;
+                    // No PicoTuner RESET on disconnect: in WinterHill mode a reset also resets
+                    // the unit's control port (base port), so the next connect couldn't reach it.
+                    // RESET stays available from the PicoTuner tools.
+                    bool resetPico = false;
                     if (resetPico) picoResetPending = true;
                     connectionPill.Text = "DISCONNECTING";
                     connectionPill.Enabled = false;
