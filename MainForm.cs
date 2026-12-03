@@ -372,7 +372,26 @@ namespace opentuner
 
             videoSource = MediaSource;
 
+            // PicoTuner Ethernet: make the address / base port settings match what the units
+            // broadcast before the ports are opened (a wrong base port gave no pictures).
+            string picoNote = null;
+            var picoSource = videoSource as opentuner.MediaSources.WinterHill.WinterHillSource;
+            if (picoSource != null)
+            {
+                try { picoNote = picoSource.ModernCheckPicoBroadcasts(1600); }
+                catch (Exception ex) { Log.Warning(ex, "PicoTuner broadcast check failed"); }
+            }
+
             int video_players_required = videoSource.Initialize(ChangeVideo, PropertiesPage);
+
+            if (picoNote != null && video_players_required >= 0)
+            {
+                string note = picoNote;
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    MessageBox.Show(note, "OpenTuner - PicoTuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                });
+            }
 
             if (video_players_required < 0)
             {
