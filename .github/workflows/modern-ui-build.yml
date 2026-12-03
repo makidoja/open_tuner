@@ -124,7 +124,7 @@ jobs:
         run: |
           # Run from a COPY of the release folder: running OpenTuner creates settings\*.json
           # (defaults), logs etc. next to the exe, and those must never reach the installer
-          # (1.6.5 - 1.7.2 overwrote users' settings with defaults this way).
+          # (1.6.5 - 1.7.3 overwrote users' settings with defaults this way).
           $shots = Join-Path $pwd "screenshots-windows"
           $run = Join-Path $env:RUNNER_TEMP "opentuner-screenshot-run"
           Remove-Item $run -Recurse -Force -ErrorAction SilentlyContinue
@@ -198,6 +198,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: OpenTuner-Windows-Installer-v1.7.2
+          name: OpenTuner-Windows-Installer-v1.7.3
           path: installer-output/*.exe
           if-no-files-found: error
