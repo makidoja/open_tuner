@@ -366,6 +366,32 @@ namespace opentuner
             }
         }
 
+        /// <summary>
+        /// A message shown once the connect has finished. This MainForm is hidden in the modern UI
+        /// and may have no window handle, so it must not BeginInvoke itself (1.7.2 failed the
+        /// connect with "Invoke or BeginInvoke cannot be called ... until the window handle has
+        /// been created"): post it through a visible window, or show it straight away.
+        /// </summary>
+        private static void ShowNoteLater(string text, string caption)
+        {
+            Form host = null;
+            foreach (Form f in Application.OpenForms)
+                if (f != null && !f.IsDisposed && f.IsHandleCreated && f.Visible) { host = f; break; }
+            MethodInvoker show = delegate
+            {
+                MessageBox.Show(text, caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            try
+            {
+                if (host != null) host.BeginInvoke(show);
+                else show();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Could not show note: " + text);
+            }
+        }
+
         private bool SourceConnectCore(OTSource MediaSource)
         {
             Log.Information("Connecting to " + MediaSource.GetName());
@@ -385,13 +411,7 @@ namespace opentuner
             int video_players_required = videoSource.Initialize(ChangeVideo, PropertiesPage);
 
             if (picoNote != null && video_players_required >= 0)
-            {
-                string note = picoNote;
-                BeginInvoke((MethodInvoker)delegate
-                {
-                    MessageBox.Show(note, "OpenTuner - PicoTuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                });
-            }
+                ShowNoteLater(picoNote, "OpenTuner - PicoTuner");
 
             if (video_players_required < 0)
             {
