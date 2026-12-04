@@ -25,7 +25,8 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _defaultFreq, _defaultLoA, _defaultLoB;
         private readonly CheckBox _useDefaults;
         private readonly TextBlock _usbFound, _usbAccess;
-        private readonly Control[] _ipSections, _usbSections, _whSections;
+        private readonly Control[] _ipSections, _usbSections, _whSections, _secondSections, _combinedSections;
+        private readonly ComboBox _combinedNet;
         private readonly TextBox _whHost, _whPort, _whLocalIp;
 
         public SettingsWindow(LinuxSettings settings, PicoTunerIp pico = null)
@@ -53,6 +54,7 @@ namespace OpenTuner.Linux.UI
             _type.Items.Add("PicoTuner over IP (WinterHill mode, network)");
             _type.Items.Add("MiniTiouner on USB (FTDI module or PicoTuner)");
             _type.Items.Add("BATC WinterHill, 4 receivers (Raspberry Pi, network)");
+            _type.Items.Add("MiniTiouner on USB (RX A/B) + network receiver (RX C/D)");
             _type.SelectedIndex = _s.ReceiverType;
             typeGrid.Add("Receiver", _type);
 
@@ -127,6 +129,20 @@ namespace OpenTuner.Linux.UI
                 _defaultFreq.IsEnabled = _defaultSr.IsEnabled = _defaultLoA.IsEnabled = _defaultLoB.IsEnabled =
                     _defaultRf.IsEnabled = _defaultLnbA.IsEnabled = _defaultLnbB.IsEnabled = on;
             };
+
+            // ---- USB + network: which network receiver gives RX C / D
+            var combined = new LTheme.FieldGrid(220);
+            _combinedNet = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+            _combinedNet.Items.Add("PicoTuner (WinterHill mode)");
+            _combinedNet.Items.Add("BATC WinterHill (Raspberry Pi)");
+            _combinedNet.SelectedIndex = _s.CombinedNetType == 2 ? 1 : 0;
+            _combinedNet.SelectionChanged += (s2, e2) => ShowType();
+            combined.Add("Network receiver for RX C / D", _combinedNet);
+            var combinedNote = LTheme.Label("RX A / B: the MiniTiouner on USB (settings below). RX C / D: receivers 1 and 2 " +
+                "of the network receiver. LNB: USB A / B and NET A / B.", 11);
+            combinedNote.TextWrapping = TextWrapping.Wrap;
+            combinedNote.MaxWidth = 370;
+            combined.Add("", combinedNote, 46);
 
             // ---- BATC WinterHill (Raspberry Pi), 4 receivers: own address and base port
             var wh = new LTheme.FieldGrid(220);
@@ -248,11 +264,15 @@ namespace OpenTuner.Linux.UI
             var usbCard = LTheme.Card(usb.Grid);
             var defHead = Section("MINITIOUNER DEFAULT TUNER SETTINGS");
             var defCard = LTheme.Card(defaults.Grid);
-            var whHead = Section("BATC WINTERHILL  (4 receivers, RX A – D)");
+            var whHead = Section("BATC WINTERHILL  (Raspberry Pi)");
             var whCard = LTheme.Card(wh.Grid);
-            foreach (var c in new Control[] { ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
-            _ipSections = new Control[] { ipHead, ipCard, secondHead, secondCard };
+            var combinedHead = Section("USB + NETWORK  (RX A / B on USB, RX C / D on the network)");
+            var combinedCard = LTheme.Card(combined.Grid);
+            foreach (var c in new Control[] { combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
+            _ipSections = new Control[] { ipHead, ipCard };
+            _secondSections = new Control[] { secondHead, secondCard };
             _whSections = new Control[] { whHead, whCard };
+            _combinedSections = new Control[] { combinedHead, combinedCard };
             _usbSections = new Control[] { usbHead, usbCard, defHead, defCard };
             _type.SelectionChanged += (s, e) => ShowType();
             ShowType();
@@ -322,8 +342,14 @@ namespace OpenTuner.Linux.UI
 
         private void ShowType()
         {
-            bool usb = _type.SelectedIndex == 1, winterHill = _type.SelectedIndex == 2;
-            foreach (var c in _ipSections) c.IsVisible = _type.SelectedIndex == 0;
+            int type = _type.SelectedIndex;
+            bool combined = type == 3;
+            bool usb = type == 1 || combined;
+            bool winterHill = type == 2 || (combined && _combinedNet.SelectedIndex == 1);
+            bool pico = type == 0 || (combined && _combinedNet.SelectedIndex == 0);
+            foreach (var c in _combinedSections) c.IsVisible = combined;
+            foreach (var c in _ipSections) c.IsVisible = pico;
+            foreach (var c in _secondSections) c.IsVisible = type == 0;   // two PicoTuners: PicoTuner type only
             foreach (var c in _usbSections) c.IsVisible = usb;
             foreach (var c in _whSections) c.IsVisible = winterHill;
             if (usb) RefreshUsb();
@@ -410,7 +436,8 @@ namespace OpenTuner.Linux.UI
                     return false;
                 }
             }
-            if (_type.SelectedIndex == 2)
+            bool usesWinterHill = _type.SelectedIndex == 2 || (_type.SelectedIndex == 3 && _combinedNet.SelectedIndex == 1);
+            if (usesWinterHill)
             {
                 int whPort;
                 System.Net.IPAddress whIp;
@@ -424,7 +451,7 @@ namespace OpenTuner.Linux.UI
                 _s.WinterHillBasePort = whPort;
             }
             long defaultKHz, loA, loB;
-            if (_type.SelectedIndex == 1)
+            if (_type.SelectedIndex == 1 || _type.SelectedIndex == 3)
             {
                 if (!ReceiverPanel.TryMHzToKHz(_defaultFreq.Text, out defaultKHz) || defaultKHz < 100000)
                 { _error.Text = "Enter the MiniTiouner start frequency in MHz, e.g. 10491.500."; _defaultFreq.Focus(); return false; }
@@ -435,6 +462,7 @@ namespace OpenTuner.Linux.UI
             }
             _s.CheckUpdates = _checkUpdates.IsChecked == true;
             _s.ReceiverType = _type.SelectedIndex;
+            _s.CombinedNetType = _combinedNet.SelectedIndex == 1 ? 2 : 0;
             _s.UsbInterface = _usbInterface.SelectedIndex;
             _s.UsbUseDefaults = _useDefaults.IsChecked == true;
             _s.UsbDefaultSymbolRate = ReceiverPanel.SymbolRates[Math.Max(0, _defaultSr.SelectedIndex)];
@@ -447,7 +475,7 @@ namespace OpenTuner.Linux.UI
             _s.AutoDiscover = _discover.IsChecked == true;
             _s.BasePort = port;
             _s.Receivers = _receivers.SelectedIndex == 0 ? 1 : 2;
-            _s.LocalIp = ((_type.SelectedIndex == 2 ? _whLocalIp.Text : _localIp.Text) ?? "").Trim();
+            _s.LocalIp = ((usesWinterHill ? _whLocalIp.Text : _localIp.Text) ?? "").Trim();
             _s.Player = _player.SelectedIndex == 1 ? "MPV" : "VLC";
             _s.RememberMute = _rememberMute.IsChecked == true;
             _s.AutoConnect = _autoConnect.IsChecked == true;

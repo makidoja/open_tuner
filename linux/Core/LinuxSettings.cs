@@ -26,6 +26,15 @@ namespace OpenTuner.Linux.Core
         [JsonIgnore]
         public bool WinterHillMode => ReceiverType == 2;
 
+        // ---- 3 = MiniTiouner on USB (RX A / B) + a network receiver (RX C / D)
+        [JsonIgnore]
+        public bool CombinedMode => ReceiverType == 3;
+        /// <summary>Combined mode's network receiver: 0 = PicoTuner (WinterHill mode), 2 = BATC WinterHill.</summary>
+        public int CombinedNetType { get; set; } = 0;
+        /// <summary>The network receiver in use is a BATC WinterHill (on its own or for RX C / D).</summary>
+        [JsonIgnore]
+        public bool UsesWinterHill => WinterHillMode || (CombinedMode && CombinedNetType == 2);
+
         // ---- BATC WinterHill (4 receivers): its own address and base port, so switching
         //      between it and PicoTuners doesn't mean retyping them. Base port must be xx00.
         public string WinterHillHost { get; set; } = "";
@@ -33,9 +42,9 @@ namespace OpenTuner.Linux.Core
 
         /// <summary>Address / base port of the IP receiver in use (PicoTuner 1 or the WinterHill).</summary>
         [JsonIgnore]
-        public string IpHost => WinterHillMode ? WinterHillHost : Host;
+        public string IpHost => UsesWinterHill ? WinterHillHost : Host;
         [JsonIgnore]
-        public int IpBasePort => WinterHillMode ? WinterHillBasePort : BasePort;
+        public int IpBasePort => UsesWinterHill ? WinterHillBasePort : BasePort;
         /// <summary>Two PicoTuners (RX C/D on the second): only with the PicoTuner receiver type.</summary>
         [JsonIgnore]
         public bool DualPico => SecondPicoTuner && ReceiverType == 0;
@@ -64,7 +73,21 @@ namespace OpenTuner.Linux.Core
 
         /// <summary>Receivers on screen: 4 with a second PicoTuner, otherwise 1 or 2.</summary>
         [JsonIgnore]
-        public int ActiveReceivers => UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : WinterHillMode || DualPico ? 4 : Receivers;
+        public int ActiveReceivers
+        {
+            get
+            {
+                int n = UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : WinterHillMode || DualPico || CombinedMode ? 4 : Receivers;
+                return ReceiverLimit > 0 ? Math.Min(n, ReceiverLimit) : n;
+            }
+        }
+
+        /// <summary>
+        /// Use only the first N receivers (not saved). The network side of USB + network uses
+        /// receivers 1 and 2 only, so a BATC WinterHill's RX 3 / 4 are left alone.
+        /// </summary>
+        [JsonIgnore]
+        public int ReceiverLimit { get; set; } = 0;
 
         /// <summary>RF input (0 = A, 1 = B) for a receiver from the default RF input choice.</summary>
         public int DefaultRfPort(int rx)
@@ -191,7 +214,8 @@ namespace OpenTuner.Linux.Core
             if (ChatNick == null) ChatNick = "";
             UsbDefaultLoKHz = Fit(UsbDefaultLoKHz, 2, 9750000L);
             UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
-            if (ReceiverType < 0 || ReceiverType > 2) ReceiverType = 0;
+            if (ReceiverType < 0 || ReceiverType > 3) ReceiverType = 0;
+            if (CombinedNetType != 0 && CombinedNetType != 2) CombinedNetType = 0;
             if (WinterHillHost == null) WinterHillHost = "";
             if (WinterHillBasePort < 1024 || WinterHillBasePort > 65000) WinterHillBasePort = 9900;
             if (UsbInterface < 0 || UsbInterface > 2) UsbInterface = 0;

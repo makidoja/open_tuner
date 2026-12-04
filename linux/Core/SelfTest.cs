@@ -121,6 +121,23 @@ namespace OpenTuner.Linux.Core
             Check("WinterHill: status id 4 -> RX D", whStatus.Count > 0 && whStatus.TrueForAll(u => u.Key == 3));
             Check("PicoTuner mode unaffected", new LinuxSettings { Host = "192.168.1.91", BasePort = 9800 }.IpBasePort == 9800);
 
+            // ---- USB (RX A/B) + network receiver (RX C/D)
+            var cs = new LinuxSettings { ReceiverType = 3, CombinedNetType = 0, Host = "192.168.1.91", BasePort = 9800,
+                SecondPicoTuner = true, WinterHillHost = "192.168.1.50", WinterHillBasePort = 9900 };
+            cs.FrequencyKHz[2] = 10497750; cs.SymbolRate[2] = 333; cs.RfPort[3] = 1; cs.LnbVoltage[2] = 18; cs.OffsetKHz[3] = 0;
+            Check("Combined: 4 receivers, not two PicoTuners", cs.ActiveReceivers == 4 && !cs.DualPico && !cs.UsbMode && !cs.WinterHillMode);
+            var net = CombinedSource.NetworkSettings(cs);
+            Check("Combined: network side is a 2-RX PicoTuner on its own port", net.ReceiverType == 0 && !net.DualPico && net.ActiveReceivers == 2 &&
+                net.IpHost == "192.168.1.91" && net.IpBasePort == 9800);
+            Check("Combined: RX C/D tuning, LO, RF input, LNB are the network receiver's 1/2",
+                net.FrequencyKHz[0] == 10497750 && net.SymbolRate[0] == 333 && net.RfPort[1] == 1 && net.LnbVoltage[0] == 18 && net.OffsetKHz[1] == 0);
+            Check("Combined: RX C tunes the network receiver's rcv=1", PicoTunerIp.TuneCommand(net, 0, 10497750, 333).StartsWith("[to@wh] rcv=1,freq=10497750,"));
+            Check("Combined: settings copy is separate", !ReferenceEquals(net.FrequencyKHz, cs.FrequencyKHz));
+            cs.CombinedNetType = 2;
+            var netWh = CombinedSource.NetworkSettings(cs);
+            Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&
+                netWh.IpHost == "192.168.1.50" && netWh.IpBasePort == 9900 && netWh.ActiveReceivers == 2);
+
             Check("Broadcast base port", PicoTunerIp.ParseBroadcastBasePort("PicoTuner WH\nBase IP port 10000\n") == 10000
                 && PicoTunerIp.ParseBroadcastBasePort("Base IP port: 9900") == 9900 && PicoTunerIp.ParseBroadcastBasePort("IP address: 1.2.3.4") == 0);
             Check("Valid PicoTuner base ports", PicoTunerIp.ValidPicoBasePort(9900) && PicoTunerIp.ValidPicoBasePort(10014)

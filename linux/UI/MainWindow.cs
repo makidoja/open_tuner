@@ -23,7 +23,9 @@ namespace OpenTuner.Linux.UI
         private IReceiverSource _active;
 
         /// <summary>The connected back end, or the one CONNECT will start (IP or MiniTiouner USB).</summary>
-        private IReceiverSource Current => _active ?? (_settings.UsbMode ? (IReceiverSource)_usb : _pico);
+        // USB (RX A/B) + network receiver (RX C/D) at once.
+        private readonly CombinedSource _combined;
+        private IReceiverSource Current => _active ?? (_settings.CombinedMode ? _combined : _settings.UsbMode ? (IReceiverSource)_usb : _pico);
         private readonly ReceiverPanel[] _panels = new ReceiverPanel[4];
         private readonly IVideoPlayer[] _players = new IVideoPlayer[4];
         private readonly QuickTuneView _spectrum = new QuickTuneView();
@@ -101,7 +103,7 @@ namespace OpenTuner.Linux.UI
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
             _spectrumButton.Content = narrow ? "QO-100" : "QO-100 SPECTRUM";
             bool four = _settings.ActiveReceivers == 4;
-            bool fourLnbs = _settings.DualPico;   // a BATC WinterHill has 4 receivers but 2 LNB supplies
+            bool fourLnbs = _settings.DualPico || _settings.CombinedMode;   // a BATC WinterHill has 4 receivers but 2 LNB supplies
             // Two PicoTuners: "1 LNB A: 18 V (H)" needs ~170 px; below 1900 px use the short form "1A: 18 V".
             bool compact = fourLnbs && width < 1900;
             if (compact != _lnbCompact) { _lnbCompact = compact; LabelLnbs(fourLnbs); }
@@ -280,7 +282,8 @@ namespace OpenTuner.Linux.UI
             AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
 
             // ---- receiver events (background threads -> UI thread)
-            foreach (IReceiverSource source in new IReceiverSource[] { _pico, _usb })
+            _combined = new CombinedSource(_usb, _pico);
+            foreach (IReceiverSource source in new IReceiverSource[] { _pico, _usb, _combined })
             {
                 var src = source;
                 src.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => { if (src == _active) OnStatus(rx, st); });
@@ -290,7 +293,7 @@ namespace OpenTuner.Linux.UI
             _pico.HostLearned += (unit, ip) => Dispatcher.UIThread.Post(() =>
             {
                 if (unit == 1) _settings.SecondHost = ip;
-                else if (_settings.WinterHillMode) _settings.WinterHillHost = ip;
+                else if (_settings.UsesWinterHill) _settings.WinterHillHost = ip;
                 else _settings.Host = ip;
                 UpdateHardwareLabel();
             });
@@ -321,7 +324,8 @@ namespace OpenTuner.Linux.UI
             UpdateHardwareLabel();
             RefreshConnectionState();
             for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
-            _statusText.Text = "OpenTuner (M0CKE) for Linux " + Updater.Version + "  •  Receiver: " + (_settings.UsbMode ? "MiniTiouner (USB)" : _settings.WinterHillMode ? "BATC WinterHill (IP, 4 RX)" : "PicoTuner (IP)") + "  •  Player: " + _settings.Player +
+            _statusText.Text = "OpenTuner (M0CKE) for Linux " + Updater.Version + "  •  Receiver: " + (_settings.CombinedMode ? "MiniTiouner (USB) + " + (_settings.CombinedNetType == 2 ? "BATC WinterHill" : "PicoTuner") + " (IP)"
+                    : _settings.UsbMode ? "MiniTiouner (USB)" : _settings.WinterHillMode ? "BATC WinterHill (IP, 4 RX)" : "PicoTuner (IP)") + "  •  Player: " + _settings.Player +
                 "  •  Log: " + Program.LogFolder;
         }
 
@@ -380,6 +384,7 @@ namespace OpenTuner.Linux.UI
             _relabelling = true;
             bool compact = four && _lnbCompact;
             var names = !four ? new[] { "LNB A", "LNB B", "LNB C", "LNB D" }
+                : _settings.CombinedMode ? (compact ? new[] { "USB A", "USB B", "NET A", "NET B" } : new[] { "USB LNB A", "USB LNB B", "NET LNB A", "NET LNB B" })
                 : compact ? new[] { "1A", "1B", "2A", "2B" } : new[] { "1 LNB A", "1 LNB B", "2 LNB A", "2 LNB B" };
             var combos = new[] { _lnbA, _lnbB, _lnbC, _lnbD };
             string[] suffix = compact ? new[] { ": OFF", ": 13 V", ": 18 V" } : new[] { ": OFF", ": 13 V (V)", ": 18 V (H)" };
@@ -545,7 +550,7 @@ namespace OpenTuner.Linux.UI
         /// <summary>USB mode: how many receivers the plugged-in board has (sysfs; no permission needed).</summary>
         private void DetectUsbReceivers()
         {
-            if (!_settings.UsbMode || _demo) return;
+            if (!(_settings.UsbMode || _settings.CombinedMode) || _demo) return;
             string message;
             var found = OpenTuner.Linux.Core.Usb.UsbNimInterface.Detect(_settings.UsbInterface, out message);
             if (found != null) _settings.UsbDetectedReceivers = found.Receivers;
@@ -587,6 +592,38 @@ namespace OpenTuner.Linux.UI
             UpdateHardwareLabel();
         }
 
+        /// <summary>USB (RX A/B) + network receiver (RX C/D); either side may fail, the other keeps going.</summary>
+        private void ConnectCombined()
+        {
+            if (_settings.UsbUseDefaults)
+            {
+                _settings.ApplyUsbDefaults();   // RX A / B and LNB A / B only
+                for (int rx = 0; rx < 2; rx++)
+                    _panels[rx].LoadTuning(_settings.FrequencyKHz[rx], _settings.SymbolRate[rx], _settings.OffsetKHz[rx], _settings.RfPort[rx]);
+                _relabelling = true;
+                _lnbA.SelectedIndex = LnbIndex(_settings.LnbVoltage[0]);
+                _lnbB.SelectedIndex = LnbIndex(_settings.LnbVoltage[1]);
+                _relabelling = false;
+            }
+            try
+            {
+                _combined.Start(_settings);
+                _active = _combined;
+                string usb = _combined.UsbRunning ? _usb.DeviceName + " (RX A/B)" : "USB not connected (" + _combined.UsbError + ")";
+                string net = _combined.NetRunning ? (_settings.CombinedNetType == 2 ? "WinterHill" : "PicoTuner") + " (RX C/D)"
+                                                  : "network receiver not connected (" + _combined.NetError + ")";
+                _statusText.Text = "Connected: " + usb + "  +  " + net;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Combined connect failed");
+                _combined.Stop();
+                _active = null;
+                _statusText.Text = "Could not connect: " + ex.Message;
+            }
+            UpdateHardwareLabel();
+        }
+
         private static int LnbIndex(int volts) { return volts == 13 ? 1 : volts == 18 ? 2 : 0; }
 
         private void LayoutReceivers()
@@ -611,8 +648,9 @@ namespace OpenTuner.Linux.UI
                 p.SetQuad(n == 4);
             }
             _spectrum.Receivers = n;
-            _lnbC.IsVisible = _lnbD.IsVisible = _settings.DualPico;   // WinterHill: LNB A / B only
-            LabelLnbs(_settings.DualPico);
+            // Two units (two PicoTuners, or USB + network): four LNB supplies. WinterHill: LNB A / B only.
+            _lnbC.IsVisible = _lnbD.IsVisible = _settings.DualPico || _settings.CombinedMode;
+            LabelLnbs(_settings.DualPico || _settings.CombinedMode);
             ShowScanRows(n);
             _specTitle.Text = n == 4 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
                 : n == 2 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B"
@@ -647,6 +685,14 @@ namespace OpenTuner.Linux.UI
 
         private void UpdateHardwareLabel()
         {
+            if (_settings.CombinedMode)
+            {
+                string usbName = _usb.Running ? _usb.DeviceName : "MiniTiouner (USB)";
+                string net = (_settings.CombinedNetType == 2 ? "WinterHill " : "PicoTuner ") +
+                             (string.IsNullOrWhiteSpace(_pico.Host) ? (string.IsNullOrWhiteSpace(_settings.IpHost) ? "?" : _settings.IpHost) : _pico.Host);
+                _hw.Text = "HW: " + usbName + " + " + net;
+                return;
+            }
             if (_settings.UsbMode)
             {
                 string[] kinds = { "MiniTiouner (USB)", "MiniTiouner FTDI module", "PicoTuner (USB)" };
@@ -682,6 +728,7 @@ namespace OpenTuner.Linux.UI
             else
             {
                 if (_settings.UsbMode) { ConnectUsb(); RefreshConnectionState(); return; }
+                if (_settings.CombinedMode) { ConnectCombined(); RefreshConnectionState(); return; }
                 try
                 {
                     _pico.Start(_settings);
@@ -720,7 +767,9 @@ namespace OpenTuner.Linux.UI
                 bool seen = Current.Seen;
                 _connect.Content = "CONNECT";
                 LTheme.Paint(_connect, seen ? LTheme.Accent : LTheme.Grey, seen ? LTheme.Accent : LTheme.GreyBorder);
-                if (_settings.UsbMode)
+                if (_settings.CombinedMode)
+                    ToolTip.SetTip(_connect, "Connect the MiniTiouner on USB (RX A/B) and the network receiver (RX C/D)");
+                else if (_settings.UsbMode)
                     ToolTip.SetTip(_connect, seen ? "MiniTiouner found on USB" : "No MiniTiouner found on USB yet (check the cable, and SETTINGS > MiniTiouner)");
                 else
                     ToolTip.SetTip(_connect, seen ? "PicoTuner found on the network" : "No PicoTuner broadcast heard yet; you can still connect to the address in SETTINGS");
