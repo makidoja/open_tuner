@@ -91,6 +91,7 @@ namespace OpenTuner.Linux.Core.Usb
 
             // FT2232H chips, identified by their EEPROM product string (as the Windows build).
             UsbDeviceInfo main = null, second = null, generic = null;
+            var others = new List<UsbDeviceInfo>();   // FT2232H chips with a name we don't know
             string boardName = "";
             foreach (var d in devices)
             {
@@ -102,6 +103,14 @@ namespace OpenTuner.Linux.Core.Usb
                 if (Has(p, "MiniTiouner-Express")) { main = d; boardName = "MiniTiouner Express"; continue; }
                 if (Has(p, "MiniTiouner") || Has(p, "Minitiouner S")) { main = d; boardName = "MiniTiouner-S"; continue; }
                 generic = generic ?? d;
+                others.Add(d);
+            }
+            // Dual-tuner board whose second TS chip has a name we don't know: with exactly one
+            // other FT2232H present, use it for RX B (a single-chip board just has none).
+            if (main != null && second == null && others.Count == 1 && others[0] != main)
+            {
+                second = others[0];
+                Serilog.Log.Warning("MiniTiouner USB: second TS chip not recognised by name ('{Name}'); using it for RX B", second.ProductName);
             }
             if (main == null && generic != null && preference == 1)
             {
