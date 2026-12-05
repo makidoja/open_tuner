@@ -60,6 +60,7 @@ jobs:
         run: |
           gh release download linux-libmpv -R "$GITHUB_REPOSITORY" -p libmpv-linux-x64.tar.gz
           tar -xzf libmpv-linux-x64.tar.gz -C out-linux
+          rm libmpv-linux-x64.tar.gz      # not a user download: keep it out of the *.tar.gz release uploads
           cat out-linux/mpv/VERSION
           ls -la out-linux/mpv
           ! ldd out-linux/mpv/libmpv.so.2 | grep "not found"
