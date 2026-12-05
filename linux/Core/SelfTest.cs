@@ -135,6 +135,19 @@ namespace OpenTuner.Linux.Core
             Check("Combined: settings copy is separate", !ReferenceEquals(net.FrequencyKHz, cs.FrequencyKHz));
             cs.CombinedNetType = 2;
             var netWh = CombinedSource.NetworkSettings(cs);
+            // ---- USB + USB: RX C / D from a second USB device, with its own meters
+            var cu = new LinuxSettings { ReceiverType = 3, CombinedNetType = 1, UsbInterface = 2 };
+            cu.FrequencyKHz[3] = 10499000; cu.LnbVoltage[3] = 13;
+            var usb2 = CombinedSource.NetworkSettings(cu);
+            Check("USB + USB: second device runs as a 2-RX USB receiver with RX C/D's settings",
+                usb2.UsbMode && !usb2.CombinedMode && usb2.ActiveReceivers <= 2 && usb2.FrequencyKHz[1] == 10499000 && usb2.LnbVoltage[1] == 13);
+            opentuner.ModernTunerDiagnostics.Unit = 1;
+            opentuner.ModernTunerDiagnostics.UpdateSignalMeters(0, 4, 77, 66, -40, 95);
+            opentuner.ModernTunerDiagnostics.Unit = 0;
+            Check("USB + USB: second device's meters kept apart (RX C)",
+                opentuner.ModernTunerDiagnostics.Get(2).Carrier == 77 && opentuner.ModernTunerDiagnostics.Get(0).Carrier != 77);
+            opentuner.ModernTunerDiagnostics.Reset(1);
+
             Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&
                 netWh.IpHost == "192.168.1.50" && netWh.IpBasePort == 9900 && netWh.ActiveReceivers == 2);
 

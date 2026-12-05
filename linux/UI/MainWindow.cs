@@ -20,6 +20,8 @@ namespace OpenTuner.Linux.UI
         private readonly LinuxSettings _settings;
         private readonly PicoTunerIp _pico = new PicoTunerIp();
         private readonly OpenTuner.Linux.Core.Usb.MinitiounerUsb _usb = new OpenTuner.Linux.Core.Usb.MinitiounerUsb();
+        // A second USB receiver for RX C / D (USB + USB): never takes the device the first has.
+        private readonly OpenTuner.Linux.Core.Usb.MinitiounerUsb _usb2 = new OpenTuner.Linux.Core.Usb.MinitiounerUsb(1);
         private IReceiverSource _active;
 
         /// <summary>The connected back end, or the one CONNECT will start (IP or MiniTiouner USB).</summary>
@@ -282,7 +284,8 @@ namespace OpenTuner.Linux.UI
             AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
 
             // ---- receiver events (background threads -> UI thread)
-            _combined = new CombinedSource(_usb, _pico);
+            _usb2.Exclude = () => _usb.ClaimedPaths;
+            _combined = new CombinedSource(_usb, _pico, _usb2);
             foreach (IReceiverSource source in new IReceiverSource[] { _pico, _usb, _combined })
             {
                 var src = source;
@@ -324,7 +327,7 @@ namespace OpenTuner.Linux.UI
             UpdateHardwareLabel();
             RefreshConnectionState();
             for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
-            _statusText.Text = "OpenTuner (M0CKE) for Linux " + Updater.Version + "  •  Receiver: " + (_settings.CombinedMode ? "MiniTiouner (USB) + " + (_settings.CombinedNetType == 2 ? "BATC WinterHill" : "PicoTuner") + " (IP)"
+            _statusText.Text = "OpenTuner (M0CKE) for Linux " + Updater.Version + "  •  Receiver: " + (_settings.CombinedMode ? "MiniTiouner (USB) + " + (_settings.CombinedNetType == 1 ? "second USB device" : (_settings.CombinedNetType == 2 ? "BATC WinterHill" : "PicoTuner") + " (IP)")
                     : _settings.UsbMode ? "MiniTiouner (USB)" : _settings.WinterHillMode ? "BATC WinterHill (IP, 4 RX)" : "PicoTuner (IP)") + "  •  Player: " + _settings.Player +
                 "  •  Log: " + Program.LogFolder;
         }
@@ -384,6 +387,8 @@ namespace OpenTuner.Linux.UI
             _relabelling = true;
             bool compact = four && _lnbCompact;
             var names = !four ? new[] { "LNB A", "LNB B", "LNB C", "LNB D" }
+                : _settings.CombinedMode && _settings.CombinedNetType == 1
+                    ? (compact ? new[] { "1A", "1B", "2A", "2B" } : new[] { "USB1 LNB A", "USB1 LNB B", "USB2 LNB A", "USB2 LNB B" })
                 : _settings.CombinedMode ? (compact ? new[] { "USB A", "USB B", "NET A", "NET B" } : new[] { "USB LNB A", "USB LNB B", "NET LNB A", "NET LNB B" })
                 : compact ? new[] { "1A", "1B", "2A", "2B" } : new[] { "1 LNB A", "1 LNB B", "2 LNB A", "2 LNB B" };
             var combos = new[] { _lnbA, _lnbB, _lnbC, _lnbD };
@@ -610,8 +615,9 @@ namespace OpenTuner.Linux.UI
                 _combined.Start(_settings);
                 _active = _combined;
                 string usb = _combined.UsbRunning ? _usb.DeviceName + " (RX A/B)" : "USB not connected (" + _combined.UsbError + ")";
-                string net = _combined.NetRunning ? (_settings.CombinedNetType == 2 ? "WinterHill" : "PicoTuner") + " (RX C/D)"
-                                                  : "network receiver not connected (" + _combined.NetError + ")";
+                string net = _combined.NetRunning
+                    ? (_settings.CombinedNetType == 1 ? _usb2.DeviceName : _settings.CombinedNetType == 2 ? "WinterHill" : "PicoTuner") + " (RX C/D)"
+                    : (_settings.CombinedNetType == 1 ? "second USB device" : "network receiver") + " not connected (" + _combined.NetError + ")";
                 _statusText.Text = "Connected: " + usb + "  +  " + net;
             }
             catch (Exception ex)
@@ -688,7 +694,8 @@ namespace OpenTuner.Linux.UI
             if (_settings.CombinedMode)
             {
                 string usbName = _usb.Running ? _usb.DeviceName : "MiniTiouner (USB)";
-                string net = (_settings.CombinedNetType == 2 ? "WinterHill " : "PicoTuner ") +
+                string net = _settings.CombinedNetType == 1 ? (_usb2.Running ? _usb2.DeviceName : "second USB device") :
+                             (_settings.CombinedNetType == 2 ? "WinterHill " : "PicoTuner ") +
                              (string.IsNullOrWhiteSpace(_pico.Host) ? (string.IsNullOrWhiteSpace(_settings.IpHost) ? "?" : _settings.IpHost) : _pico.Host);
                 _hw.Text = "HW: " + usbName + " + " + net;
                 return;
@@ -959,6 +966,7 @@ namespace OpenTuner.Linux.UI
             foreach (var p in _players) p?.Dispose();
             _pico.Dispose();
             _usb.Dispose();
+            _usb2.Dispose();
             _x11Keys?.Dispose();
         }
 

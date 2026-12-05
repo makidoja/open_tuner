@@ -54,7 +54,7 @@ namespace OpenTuner.Linux.UI
             _type.Items.Add("PicoTuner over IP (WinterHill mode, network)");
             _type.Items.Add("MiniTiouner on USB (FTDI module or PicoTuner)");
             _type.Items.Add("BATC WinterHill, 4 receivers (Raspberry Pi, network)");
-            _type.Items.Add("MiniTiouner on USB (RX A/B) + network receiver (RX C/D)");
+            _type.Items.Add("Two receivers: USB (RX A/B) + network or second USB (RX C/D)");
             _type.SelectedIndex = _s.ReceiverType;
             typeGrid.Add("Receiver", _type);
 
@@ -133,13 +133,14 @@ namespace OpenTuner.Linux.UI
             // ---- USB + network: which network receiver gives RX C / D
             var combined = new LTheme.FieldGrid(220);
             _combinedNet = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-            _combinedNet.Items.Add("PicoTuner (WinterHill mode)");
-            _combinedNet.Items.Add("BATC WinterHill (Raspberry Pi)");
-            _combinedNet.SelectedIndex = _s.CombinedNetType == 2 ? 1 : 0;
+            _combinedNet.Items.Add("PicoTuner (WinterHill mode, network)");
+            _combinedNet.Items.Add("BATC WinterHill (Raspberry Pi, network)");
+            _combinedNet.Items.Add("Second MiniTiouner / PicoTuner on USB");
+            _combinedNet.SelectedIndex = _s.CombinedNetType == 2 ? 1 : _s.CombinedNetType == 1 ? 2 : 0;
             _combinedNet.SelectionChanged += (s2, e2) => ShowType();
-            combined.Add("Network receiver for RX C / D", _combinedNet);
-            var combinedNote = LTheme.Label("RX A / B: the MiniTiouner on USB (settings below). RX C / D: receivers 1 and 2 " +
-                "of the network receiver. LNB: USB A / B and NET A / B.", 11);
+            combined.Add("Receiver for RX C / D", _combinedNet);
+            var combinedNote = LTheme.Label("RX A / B: the MiniTiouner / PicoTuner on USB (settings below). RX C / D: receivers 1 and 2 " +
+                "of the second receiver. With two USB devices, RX A / B take the one chosen below and RX C / D the other.", 11);
             combinedNote.TextWrapping = TextWrapping.Wrap;
             combinedNote.MaxWidth = 370;
             combined.Add("", combinedNote, 46);
@@ -266,7 +267,7 @@ namespace OpenTuner.Linux.UI
             var defCard = LTheme.Card(defaults.Grid);
             var whHead = Section("BATC WINTERHILL  (Raspberry Pi)");
             var whCard = LTheme.Card(wh.Grid);
-            var combinedHead = Section("USB + NETWORK  (RX A / B on USB, RX C / D on the network)");
+            var combinedHead = Section("TWO RECEIVERS  (RX A / B on USB, RX C / D on the second)");
             var combinedCard = LTheme.Card(combined.Grid);
             foreach (var c in new Control[] { combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
             _ipSections = new Control[] { ipHead, ipCard };
@@ -346,7 +347,7 @@ namespace OpenTuner.Linux.UI
             bool combined = type == 3;
             bool usb = type == 1 || combined;
             bool winterHill = type == 2 || (combined && _combinedNet.SelectedIndex == 1);
-            bool pico = type == 0 || (combined && _combinedNet.SelectedIndex == 0);
+            bool pico = type == 0 || (combined && _combinedNet.SelectedIndex == 0);   // index 2: second USB, no network section
             foreach (var c in _combinedSections) c.IsVisible = combined;
             foreach (var c in _ipSections) c.IsVisible = pico;
             foreach (var c in _secondSections) c.IsVisible = type == 0;   // two PicoTuners: PicoTuner type only
@@ -462,7 +463,7 @@ namespace OpenTuner.Linux.UI
             }
             _s.CheckUpdates = _checkUpdates.IsChecked == true;
             _s.ReceiverType = _type.SelectedIndex;
-            _s.CombinedNetType = _combinedNet.SelectedIndex == 1 ? 2 : 0;
+            _s.CombinedNetType = _combinedNet.SelectedIndex == 1 ? 2 : _combinedNet.SelectedIndex == 2 ? 1 : 0;
             _s.UsbInterface = _usbInterface.SelectedIndex;
             _s.UsbUseDefaults = _useDefaults.IsChecked == true;
             _s.UsbDefaultSymbolRate = ReceiverPanel.SymbolRates[Math.Max(0, _defaultSr.SelectedIndex)];

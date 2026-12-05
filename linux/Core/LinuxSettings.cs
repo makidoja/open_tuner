@@ -29,7 +29,7 @@ namespace OpenTuner.Linux.Core
         // ---- 3 = MiniTiouner on USB (RX A / B) + a network receiver (RX C / D)
         [JsonIgnore]
         public bool CombinedMode => ReceiverType == 3;
-        /// <summary>Combined mode's network receiver: 0 = PicoTuner (WinterHill mode), 2 = BATC WinterHill.</summary>
+        /// <summary>Combined mode's RX C / D: 0 = PicoTuner (WinterHill mode, network), 1 = a second USB device, 2 = BATC WinterHill.</summary>
         public int CombinedNetType { get; set; } = 0;
         /// <summary>The network receiver in use is a BATC WinterHill (on its own or for RX C / D).</summary>
         [JsonIgnore]
@@ -215,7 +215,7 @@ namespace OpenTuner.Linux.Core
             UsbDefaultLoKHz = Fit(UsbDefaultLoKHz, 2, 9750000L);
             UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
             if (ReceiverType < 0 || ReceiverType > 3) ReceiverType = 0;
-            if (CombinedNetType != 0 && CombinedNetType != 2) CombinedNetType = 0;
+            if (CombinedNetType < 0 || CombinedNetType > 2) CombinedNetType = 0;
             if (WinterHillHost == null) WinterHillHost = "";
             if (WinterHillBasePort < 1024 || WinterHillBasePort > 65000) WinterHillBasePort = 9900;
             if (UsbInterface < 0 || UsbInterface > 2) UsbInterface = 0;

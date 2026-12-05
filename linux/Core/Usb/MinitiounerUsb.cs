@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using opentuner;
@@ -17,6 +18,16 @@ namespace OpenTuner.Linux.Core.Usb
     /// </summary>
     public sealed class MinitiounerUsb : IReceiverSource
     {
+        /// <summary>0 = the (first) USB receiver, 1 = a second USB receiver giving RX C / D.</summary>
+        public int Unit { get; }
+        /// <summary>USB devices (sysfs paths) this source must not take: those the other USB source has.</summary>
+        public Func<IEnumerable<string>> Exclude { get; set; }
+        /// <summary>Sysfs path(s) of the device this source has open (empty when stopped).</summary>
+        public string[] ClaimedPaths { get; private set; } = new string[0];
+
+        public MinitiounerUsb() : this(0) { }
+        public MinitiounerUsb(int unit) { Unit = unit; }
+
         public event Action<int, ReceiverStatus> StatusChanged;
         public event Action<int, bool> LockChanged;
 
@@ -55,7 +66,7 @@ namespace OpenTuner.Linux.Core.Usb
                 if ((DateTime.UtcNow - _lastSeenCheck).TotalSeconds < 2) return _seen;
                 _lastSeenCheck = DateTime.UtcNow;
                 string ignore;
-                _seen = UsbNimInterface.Detect(_s?.UsbInterface ?? 0, out ignore) != null;
+                _seen = UsbNimInterface.Detect(Unit == 0 ? (_s?.UsbInterface ?? 0) : 0, out ignore, Exclude?.Invoke()) != null;
                 return _seen;
             }
         }
@@ -75,18 +86,20 @@ namespace OpenTuner.Linux.Core.Usb
             if (_running) return;
             _s = settings;
             string message;
-            var found = UsbNimInterface.Detect(settings.UsbInterface, out message);
+            // The second USB receiver takes whichever device the first didn't (PicoTuner first, then FTDI).
+            var found = UsbNimInterface.Detect(Unit == 0 ? settings.UsbInterface : 0, out message, Exclude?.Invoke());
             if (found == null) throw new InvalidOperationException(message);
-            Log.Information("MiniTiouner USB: {Message}", message);
+            Log.Information("MiniTiouner USB{Unit}: {Message}", Unit == 0 ? "" : " (RX C/D)", message);
+            ClaimedPaths = found.Second != null ? new[] { found.Main.SysPath, found.Second.SysPath } : new[] { found.Main.SysPath };
 
-            ModernTunerDiagnostics.Reset();
+            ModernTunerDiagnostics.Reset(Unit);
             var hw = new UsbNimInterface(found);
             if (hw.hw_init(0, 1, 2) != 0)
                 throw new InvalidOperationException(found.Name + ": " + (hw.OpenError.Length > 0 ? hw.OpenError : "could not start"));
             _hw = hw;
             DeviceName = found.Name;
             Receivers = found.Receivers;
-            settings.UsbDetectedReceivers = Receivers;
+            if (Unit == 0) settings.UsbDetectedReceivers = Receivers;
             Interlocked.Exchange(ref _lastStatusTicks, 0);
 
             for (int rx = 0; rx < 2; rx++)
@@ -110,8 +123,10 @@ namespace OpenTuner.Linux.Core.Usb
             var nim = new NimThread(_queue, hw, OnNimStatus, false) { MeterReceivers = Receivers };
             ModernTunerDiagnostics.MetersUpdated += OnMeters;
             _running = true;
+            int unit = Unit;
             _nimThread = new Thread(() =>
             {
+                ModernTunerDiagnostics.Unit = unit;   // this device's meters (RX A/B or RX C/D)
                 try { nim.worker_thread(); }
                 catch (OperationCanceledException) { }
                 catch (Exception ex)
@@ -119,7 +134,7 @@ namespace OpenTuner.Linux.Core.Usb
                     Log.Error(ex, "MiniTiouner USB: NIM thread stopped");
                 }
                 Log.Information("MiniTiouner USB: NIM thread ended");
-            }) { IsBackground = true, Name = "NIM" };
+            }) { IsBackground = true, Name = Unit == 0 ? "NIM" : "NIM 2" };
             _nimThread.Start();
 
             for (int rx = 0; rx < Receivers; rx++)
@@ -137,6 +152,7 @@ namespace OpenTuner.Linux.Core.Usb
             if (!_running && _hw == null) return;
             _running = false;
             ModernTunerDiagnostics.MetersUpdated -= OnMeters;
+            ClaimedPaths = new string[0];
             if (_hw != null) _hw.Stopping = true;
             foreach (var t in _tsThreads) t?.Join(1500);
             _nimThread?.Join(3000);
@@ -281,9 +297,9 @@ namespace OpenTuner.Linux.Core.Usb
             return "A " + names[_lnbPsu[0]] + ", B " + names[_lnbPsu[1]];
         }
 
-        private static void ApplyMeters(int rx, ReceiverStatus st)
+        private void ApplyMeters(int rx, ReceiverStatus st)
         {
-            var m = ModernTunerDiagnostics.Get(rx);
+            var m = ModernTunerDiagnostics.Get(Unit * 2 + rx);
             if (m.Dstatus < 0 || (DateTime.UtcNow - m.UpdatedUtc).TotalSeconds > 2) return;
             st.Dstatus = m.Dstatus;
             st.Ldi = m.Carrier;
@@ -291,8 +307,10 @@ namespace OpenTuner.Linux.Core.Usb
         }
 
         /// <summary>Fast meter reads (Signal tab on screen): republish at most every 60 ms.</summary>
-        private void OnMeters(int rx)
+        private void OnMeters(int index)
         {
+            if (index / 2 != Unit) return;   // the other USB receiver's meters
+            int rx = index % 2;
             if (!_running || rx >= Receivers) return;
             var now = DateTime.UtcNow;
             if ((now - _lastMeterPublish[rx]).TotalMilliseconds < 60) return;
@@ -304,7 +322,7 @@ namespace OpenTuner.Linux.Core.Usb
                 st = _status[rx].Clone();
             }
             ApplyMeters(rx, st);
-            var m = ModernTunerDiagnostics.Get(rx);
+            var m = ModernTunerDiagnostics.Get(Unit * 2 + rx);
             if (st.Locked && m.MerTenths > 0) st.Mer = (m.MerTenths / 10.0).ToString("0.0", CultureInfo.InvariantCulture);
             StatusChanged?.Invoke(rx, st);
         }

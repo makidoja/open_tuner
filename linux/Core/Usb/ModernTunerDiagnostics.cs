@@ -17,27 +17,34 @@ namespace opentuner
         }
 
         private static readonly object Sync = new object();
-        private static readonly Meters[] Latest = { new Meters(), new Meters() };
+        // Two USB receivers can run at once (RX A/B and RX C/D): each runs the shared NIM code on
+        // its own thread and sets Unit there, so their meters are kept apart (index = unit * 2 + tuner).
+        private static readonly Meters[] Latest = { new Meters(), new Meters(), new Meters(), new Meters() };
+        [ThreadStatic] public static int Unit;
         private static long _fastRequestedTicks;
 
-        /// <summary>Raised from the NIM thread after each meter read (tuner 0 = RX A).</summary>
+        /// <summary>Raised from the NIM thread after each meter read, with the index (unit * 2 + tuner).</summary>
         public static event Action<int> MetersUpdated;
 
         public static void UpdateSignalMeters(int tuner, byte dstatus, int carrierLevel, int timingLevel, int rfDbm, int merTenths)
         {
-            if (tuner < 0 || tuner >= Latest.Length) return;
+            if (tuner < 0 || tuner > 1) return;
+            int index = Unit * 2 + tuner;
+            if (index < 0 || index >= Latest.Length) return;
             lock (Sync)
             {
-                var m = Latest[tuner];
+                var m = Latest[index];
                 m.Dstatus = dstatus; m.Carrier = carrierLevel; m.Timing = timingLevel;
                 m.RfDbm = rfDbm; m.MerTenths = merTenths; m.UpdatedUtc = DateTime.UtcNow;
             }
-            MetersUpdated?.Invoke(tuner);
+            MetersUpdated?.Invoke(index);
         }
 
-        public static Meters Get(int tuner)
+        /// <summary>Meters for index unit * 2 + tuner.</summary>
+        public static Meters Get(int index)
         {
-            lock (Sync) return Copy(Latest[tuner]);
+            if (index < 0 || index >= Latest.Length) return new Meters();
+            lock (Sync) return Copy(Latest[index]);
         }
 
         private static Meters Copy(Meters m)
@@ -45,9 +52,9 @@ namespace opentuner
             return new Meters { Dstatus = m.Dstatus, Carrier = m.Carrier, Timing = m.Timing, RfDbm = m.RfDbm, MerTenths = m.MerTenths, UpdatedUtc = m.UpdatedUtc };
         }
 
-        public static void Reset()
+        public static void Reset(int unit = 0)
         {
-            lock (Sync) { Latest[0] = new Meters(); Latest[1] = new Meters(); }
+            lock (Sync) { Latest[unit * 2] = new Meters(); Latest[unit * 2 + 1] = new Meters(); }
         }
 
         // Called by the shared TunerStatus setters (NimStatus.cs); the Linux source reads TunerStatus directly.

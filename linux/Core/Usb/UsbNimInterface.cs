@@ -74,9 +74,15 @@ namespace OpenTuner.Linux.Core.Usb
         /// 1 = FTDI module, 2 = PicoTuner (USB). Uses sysfs, so it works
         /// before USB permissions are set up.
         /// </summary>
-        public static UsbNimDetection Detect(int preference, out string message)
+        public static UsbNimDetection Detect(int preference, out string message, IEnumerable<string> exclude = null)
         {
             var devices = UsbDeviceInfo.List();
+            // A second USB receiver must not take the device(s) the first one has open.
+            if (exclude != null)
+            {
+                var skip = new HashSet<string>(exclude);
+                devices.RemoveAll(d => skip.Contains(d.SysPath));
+            }
             foreach (var d in devices)
                 if (d.Vendor == FtdiVendor || d.ProductName.IndexOf("Pico", StringComparison.OrdinalIgnoreCase) >= 0 || d.Vendor == 0x2E8A)
                     Log.Information("USB: {Device}", d.ToString());
