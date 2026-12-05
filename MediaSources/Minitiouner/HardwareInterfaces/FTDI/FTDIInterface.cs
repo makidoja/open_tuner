@@ -707,6 +707,9 @@ namespace opentuner
             ts_port = 99;
             i2c_port = 99;
             ts_port2 = 99;
+            // Port B interfaces in FIFO (TS) mode whose name isn't a known second TS chip:
+            // used for RX B when a dual board's second chip has an unexpected name.
+            List<uint> fifoPortsB = new List<uint>();
 
             try
             {
@@ -835,11 +838,30 @@ namespace opentuner
                         ts_port = c;
                     }
 
+                    if (deviceName.TrimEnd().EndsWith(" B") && eeprom.IFBIsFifo)
+                        fifoPortsB.Add(c);
+
                     ftdi_device.Close();
                     Log.Information(" ---- ");
                 }
 
                 Log.Information(" **** ");
+
+                // Dual-tuner board whose second TS chip has a name we don't know: use another
+                // FT2232H whose port B is in FIFO (TS) mode (a USB-serial adapter isn't) for RX B.
+                if (i2c_port != 99 && ts_port != 99 && ts_port2 == 99)
+                {
+                    foreach (uint candidate in fifoPortsB)
+                    {
+                        if (candidate == ts_port) continue;
+                        ts_port2 = candidate;
+                        Log.Warning("Second TS port not recognised by name; using FTDI device " + candidate +
+                                    " (port B in FIFO mode) for the second receiver");
+                        break;
+                    }
+                }
+                if (ts_port2 == 99)
+                    Log.Information("One TS port: one receiver (a single-chip board; RF A / B selects the input)");
 
 
             }
