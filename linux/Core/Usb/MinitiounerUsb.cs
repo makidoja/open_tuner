@@ -155,7 +155,9 @@ namespace OpenTuner.Linux.Core.Usb
 
         private void Enqueue(int rx, long downlinkKHz, int symbolRate)
         {
-            long ifKHz = downlinkKHz - _s.OffsetKHz[rx];
+            // At or below the LO the frequency is already the IF (e.g. 1310 MHz straight in).
+            long lo = _s.OffsetKHz[rx];
+            long ifKHz = lo > 0 && downlinkKHz > lo ? downlinkKHz - lo : downlinkKHz;
             if (ifKHz < 144000 || ifKHz > 2450000)
             {
                 Log.Warning("MiniTiouner USB: RX {Rx} IF {If} kHz is outside the tuner range (downlink {Down} kHz, LO {Lo} kHz)",
