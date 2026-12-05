@@ -1,18 +1,13 @@
-## OpenTuner (M0CKE) for Linux 1.0.2
+## OpenTuner (M0CKE) for Linux 1.0.3
 
 ### New
 
-- **Two receivers at once (4 RX)**: a new receiver type in **SETTINGS → Receiver**, "Two receivers: USB (RX A/B) + network or second USB (RX C/D)". RX A / B come from a MiniTiouner or PicoTuner on USB, and RX C / D come from one of:
-  - a PicoTuner in WinterHill mode on the network,
-  - a BATC WinterHill (Raspberry Pi) on the network,
-  - a second MiniTiouner or PicoTuner on USB (e.g. two PicoTuners on USB). RX C / D automatically use the device RX A / B are not using.
-  Each side has its own LO, RF input and LNB supply (USB / NET or USB1 / USB2 LNB A and B). If one side doesn't start, the other carries on.
-- **Dual-TS MiniTiouner boards** (two FTDI chips, e.g. BATC V2 / Pro 2) whose second chip has an unexpected name now get their second receiver.
+- **H.266 on any distribution**: OpenTuner now comes with its own MPV library (libmpv 0.40 with FFmpeg 7.1.1 and its H.266 / VVC decoder). Choose **MPV** in **SETTINGS → Player** and H.264, H.265 and H.266 all play, including on Ubuntu 24.04 / Mint 22 and Debian 12, whose own FFmpeg has no H.266 decoder. There's no need to install `libmpv2` any more.
+  - If the bundled library can't load on your system, OpenTuner uses the system MPV instead and the log says why. Start OpenTuner with `OPENTUNER_SYSTEM_MPV=1` to use the system MPV on purpose.
+  - If MPV can't decode H.266, OpenTuner says so next to *Video: H.266* in the receiver's info and in the log.
 
-### Fixed
+Also in this version (from 1.0.2): two receivers at once (USB for RX A / B, and a network receiver or a second USB device such as a second PicoTuner for RX C / D), dual-TS MiniTiouner fix, and a frequency below the LO tuned directly as the IF.
 
-- MiniTiouner: a frequency entered below the LO (e.g. 1310 MHz with an LO of 9750) is now tuned directly as the IF, instead of giving an invalid frequency.
-
-**Install:** download `OpenTuner-M0CKE-1.0.2-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.2-Linux-Install.run` (no sudo). Installed copies update with the UPDATE button.
+**Install:** download `OpenTuner-M0CKE-1.0.3-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.3-Linux-Install.run` (no sudo). Installed copies update with the UPDATE button.
 
 Feedback and bug reports: jim@m0cke.co.uk. If OpenTuner is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
