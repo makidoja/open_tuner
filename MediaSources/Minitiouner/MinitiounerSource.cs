@@ -183,12 +183,12 @@ namespace opentuner.MediaSources.Minitiouner
         // device : 0 = Tuner 1, 1 = Tuner 2
         public override void SetFrequency(int device, uint frequency, uint symbol_rate, bool offset_included)
         {
-            uint freq = 0;
-            
-            if (device == 0 )
-                freq = frequency - (offset_included ? current_offset_0 : 0);
-            else
-                freq = frequency - (offset_included ? current_offset_1 : 0);
+            // A frequency at or below the LO is already the IF (e.g. 1310 MHz fed straight in
+            // with the LO left at 9750): don't subtract, which wrapped round to ~4286527 MHz.
+            uint offset = offset_included ? (device == 0 ? current_offset_0 : current_offset_1) : 0;
+            uint freq = offset > 0 && frequency > offset ? frequency - offset : frequency;
+            if (offset > 0 && frequency <= offset)
+                Log.Information("Frequency " + frequency + " kHz is below the LO (" + offset + " kHz): tuning it as the IF");
 
             change_frequency((byte)(device), freq, symbol_rate,  (device == 0 ? current_rf_input_0 : current_rf_input_1 ), current_tone_22kHz_P1, current_lnba_psu, current_lnbb_psu);
         }
@@ -225,7 +225,8 @@ namespace opentuner.MediaSources.Minitiouner
 
             if (newConfig.frequency < 144000 || newConfig.frequency > 2450000)
             {
-                Log.Information("Error: Invalid Frequency: " + newConfig.frequency);
+                Log.Information("Error: Invalid Frequency: " + newConfig.frequency +
+                    " kHz (the tuner covers 144 - 2450 MHz: check the LO, e.g. 9750 for a QO-100 LNB, 0 for no LNB)");
                 return;
             }
 
