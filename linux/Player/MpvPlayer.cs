@@ -69,6 +69,18 @@ namespace OpenTuner.Linux.Player
             int err = Mpv.mpv_initialize(_mpv);
             if (err < 0) { Log.Error("RX{Rx} MPV: initialise failed ({Err})", _rx + 1, err); return; }
             Mpv.mpv_stream_cb_add_ro(_mpv, "otts", IntPtr.Zero, _openFn);
+            if (Mpv.VvcDecoder == null)
+            {
+                // H.266 needs an FFmpeg with the VVC decoder (7.0+). Distro libmpv is often older.
+                string decoders = Mpv.Get(_mpv, "decoder-list");
+                Mpv.FfmpegVersion = Mpv.Get(_mpv, "ffmpeg-version");
+                Mpv.VvcDecoder = decoders.IndexOf("vvc", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (Mpv.VvcDecoder == true)
+                    Log.Information("MPV: FFmpeg {Ver}, H.266 (VVC) decoder available", Mpv.FfmpegVersion);
+                else
+                    Log.Warning("MPV: FFmpeg {Ver} has no H.266 (VVC) decoder: H.266 will show no picture. " +
+                                "It needs a libmpv built with FFmpeg 7.1 or newer (see HELP)", Mpv.FfmpegVersion);
+            }
             SetVolume(_volume);
             SetMute(_mute);
             Log.Information("RX{Rx} MPV: ready (window 0x{Wid:X})", _rx + 1, wid);
@@ -235,6 +247,10 @@ namespace OpenTuner.Linux.Player
         [DllImport(Lib)] public static extern ulong mpv_client_api_version();
         [DllImport(Lib)] public static extern IntPtr mpv_get_property_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
         [DllImport(Lib)] public static extern void mpv_free(IntPtr data);
+
+        /// <summary>Whether the system libmpv can decode H.266 (null until first checked).</summary>
+        public static bool? VvcDecoder;
+        public static string FfmpegVersion = "";
 
         public static string Get(IntPtr ctx, string name)
         {

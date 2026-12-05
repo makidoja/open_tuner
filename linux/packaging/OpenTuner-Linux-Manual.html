@@ -48,6 +48,7 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <pre>sudo apt install vlc            # Debian, Ubuntu, Mint
 sudo apt install libmpv2        # optional, MPV
 sudo dnf install vlc mpv-libs   # Fedora</pre>
+<div class="note"><b>H.266:</b> MPV plays H.266 only if your system's FFmpeg has the VVC decoder (FFmpeg 7.1 or newer). Check with <code>ffmpeg -hide_banner -decoders | grep -i vvc</code>. Ubuntu 24.04 / Mint 22 (FFmpeg 6.1) and Debian 12 (FFmpeg 5.1) don't have it, so H.266 shows no picture there; Ubuntu 25.04+, Debian 13 and Fedora 41+ (with RPM Fusion) do. When it's missing, OpenTuner says so next to <i>Video: H.266</i> in the receiver's info and in the log.</div>
 <p>Download <code>OpenTuner-M0CKE-<i>version</i>-Linux-Install.run</code> from the
 <a href="https://github.com/makidoja/open_tuner/releases/tag/linux-beta">Linux release page</a> and run it — no <code>sudo</code>:</p>
 <pre>sh ~/Downloads/OpenTuner-M0CKE-*-Linux-Install.run</pre>

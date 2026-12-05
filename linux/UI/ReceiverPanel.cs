@@ -429,7 +429,8 @@ namespace OpenTuner.Linux.UI
             _data2.Text =
                 "Service: " + Or(st.Service) + "\n" +
                 "Provider: " + Or(st.Provider) + "\n" +
-                "Video: " + Or(st.VideoType) + "   Audio: " + Or(st.AudioType) + "\n" +
+                "Video: " + Or(st.VideoType) + (st.VideoType == "H.266" && OpenTuner.Linux.Player.Mpv.VvcDecoder == false
+                    ? " (your MPV has no H.266 decoder, see HELP)" : "") + "   Audio: " + Or(st.AudioType) + "\n" +
                 "Frame: " + Or(st.Frame) + "   Pilots: " + Or(st.Pilots) + "\n" +
                 "Null packets: " + Or(st.NullPercent) + (string.IsNullOrEmpty(st.NullPercent) ? "" : "%") + "\n" +
                 "TS to: " + (string.IsNullOrEmpty(st.TsAddress) ? "—" : st.TsAddress + ":" + st.TsPort);
