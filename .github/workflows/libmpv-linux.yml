@@ -1,0 +1,114 @@
+name: Linux libmpv bundle (FFmpeg 7.1 with H.266)
+
+# Builds libmpv + FFmpeg 7.1 (native VVC / H.266 decoder) on Ubuntu 22.04 so the
+# libraries run on 22.04 and newer, and puts them on the "linux-libmpv" release.
+# The Linux build (build-linux.yml) downloads that tarball into the app's mpv/
+# folder; OpenTuner loads it first and falls back to the system libmpv.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ linux-desktop ]
+    paths:
+      - '.github/workflows/libmpv-linux.yml'
+
+permissions:
+  contents: write
+
+env:
+  FFMPEG_TAG: n7.1.1
+  MPV_TAG: v0.40.0
+  PLACEBO_TAG: v7.349.0
+
+jobs:
+  libmpv:
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - name: Build tools and libraries
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git curl build-essential pkg-config nasm \
+            python3 python3-pip patchelf file xz-utils \
+            zlib1g-dev libass-dev libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
+            libva-dev libdrm-dev \
+            libx11-dev libxext-dev libxrandr-dev libxss-dev libxpresent-dev libxinerama-dev libxkbcommon-dev \
+            libgl-dev libegl-dev libglvnd-dev \
+            libpulse-dev libasound2-dev
+          pip3 install --no-cache-dir 'meson>=1.3' ninja jinja2
+
+      - name: FFmpeg ${{ env.FFMPEG_TAG }} (shared, LGPL, native VVC decoder)
+        run: |
+          git clone -q --depth 1 --branch "$FFMPEG_TAG" https://github.com/FFmpeg/FFmpeg.git ffmpeg
+          cd ffmpeg
+          ./configure --prefix=/opt/otmpv --enable-shared --disable-static --disable-programs --disable-doc \
+            --disable-debug --disable-indevs --disable-outdevs --disable-autodetect \
+            --enable-zlib --enable-vaapi --enable-pic
+          grep -q 'CONFIG_VVC_DECODER 1' config.h || { echo "FFmpeg has no VVC decoder"; exit 1; }
+          make -j"$(nproc)" && make install
+
+      - name: libplacebo ${{ env.PLACEBO_TAG }} (static, OpenGL only)
+        run: |
+          git clone -q --depth 1 --recurse-submodules --shallow-submodules --branch "$PLACEBO_TAG" https://github.com/haasn/libplacebo.git
+          cd libplacebo
+          meson setup build --prefix=/opt/otmpv --libdir=lib --buildtype=release -Ddefault_library=static \
+            -Dvulkan=disabled -Dopengl=enabled -Dshaderc=disabled -Dglslang=disabled -Dlcms=disabled \
+            -Dd3d11=disabled -Ddemos=false -Dtests=false
+          ninja -C build install
+
+      - name: mpv ${{ env.MPV_TAG }} (libmpv only)
+        run: |
+          export PKG_CONFIG_PATH=/opt/otmpv/lib/pkgconfig
+          git clone -q --depth 1 --branch "$MPV_TAG" https://github.com/mpv-player/mpv.git
+          cd mpv
+          meson setup build --prefix=/opt/otmpv --libdir=lib --buildtype=release \
+            -Dlibmpv=true -Dcplayer=false -Dmanpage-build=disabled \
+            -Dx11=enabled -Dgl=enabled -Degl-x11=enabled -Dvaapi=enabled -Dpulse=enabled -Dalsa=enabled
+          # Only the -dev packages above are installed, so other optional features stay off.
+          ninja -C build install
+
+      - name: Bundle (libmpv, FFmpeg, and the few libraries desktops may lack)
+        run: |
+          b=bundle/mpv; mkdir -p $b
+          cp -a /opt/otmpv/lib/libmpv.so* /opt/otmpv/lib/libav*.so* /opt/otmpv/lib/libsw*.so* $b/
+          # Not always installed on a desktop: bundle them. Everything else (glibc, X11, GL/EGL,
+          # PulseAudio, ALSA, freetype, fontconfig, harfbuzz, fribidi, drm, zlib) is the system's.
+          for n in libass.so.9 libva.so.2 libva-drm.so.2 libva-x11.so.2 libXpresent.so.1 libXss.so.1; do
+            f=$(ldconfig -p | awk -v n="$n" '$1==n && /x86-64/ {print $NF; exit}')
+            [ -n "$f" ] && cp -L "$f" $b/
+          done
+          for f in $b/*.so*; do [ -L "$f" ] || patchelf --set-rpath '$ORIGIN' "$f"; done
+          echo "ffmpeg=$FFMPEG_TAG mpv=$MPV_TAG libplacebo=$PLACEBO_TAG built=$(date -u +%F)" > $b/VERSION
+          ls -la $b
+          echo "--- libmpv needs:"; LD_LIBRARY_PATH= ldd $b/libmpv.so.2
+          ! LD_LIBRARY_PATH= ldd $b/libmpv.so.2 | grep -q "not found"
+          tar -czf libmpv-linux-x64.tar.gz -C bundle mpv
+          ls -la libmpv-linux-x64.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-linux-x64
+          path: libmpv-linux-x64.tar.gz
+
+  publish:
+    needs: libmpv
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-linux-x64
+      - name: Put it on the linux-libmpv release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="libmpv ($MPV_TAG) with FFmpeg $FFMPEG_TAG (H.266 / VVC) for OpenTuner (M0CKE) for Linux. Used by the Linux build; not a download for users."
+          if gh release view linux-libmpv >/dev/null 2>&1; then
+            gh release upload linux-libmpv libmpv-linux-x64.tar.gz --clobber
+            gh release edit linux-libmpv --notes "$notes" --prerelease --latest=false
+          else
+            gh release create linux-libmpv libmpv-linux-x64.tar.gz --target "$GITHUB_SHA" \
+              --title "Linux libmpv bundle (build input)" --notes "$notes" --prerelease --latest=false
+          fi
