@@ -148,6 +148,16 @@ namespace OpenTuner.Linux.Core
                 opentuner.ModernTunerDiagnostics.Get(2).Carrier == 77 && opentuner.ModernTunerDiagnostics.Get(0).Carrier != 77);
             opentuner.ModernTunerDiagnostics.Reset(1);
 
+            // ---- The bundled libmpv (FFmpeg 7.1) loads and decodes H.266
+            if (System.IO.File.Exists(OpenTuner.Linux.Player.Mpv.BundledPath))
+            {
+                string detail; bool vvc;
+                try { vvc = OpenTuner.Linux.Player.Mpv.ProbeVvc(out detail); }
+                catch (Exception ex) { vvc = false; detail = ex.GetType().Name + ": " + ex.Message; }
+                Check("Bundled MPV loads and has the H.266 decoder (" + detail + ")",
+                    vvc && OpenTuner.Linux.Player.Mpv.Source == "bundled");
+            }
+
             Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&
                 netWh.IpHost == "192.168.1.50" && netWh.IpBasePort == 9900 && netWh.ActiveReceivers == 2);
 

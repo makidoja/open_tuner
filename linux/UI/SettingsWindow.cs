@@ -242,7 +242,7 @@ namespace OpenTuner.Linux.UI
             _media.Watermark = "~/Pictures/OpenTuner";
             app.Add("Snapshots folder", _media);
 
-            var note = LTheme.Label("Video needs VLC (sudo apt install vlc) or MPV (sudo apt install libmpv2) installed. " +
+            var note = LTheme.Label("Video: VLC (sudo apt install vlc) or MPV, which is built in and plays H.266 too. " +
                 "Settings are saved in " + LinuxSettings.FilePath + ".", 11.5);
             note.Margin = new Thickness(0, 10, 0, 0);
 

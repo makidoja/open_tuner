@@ -46,7 +46,7 @@ jobs:
           ./configure --prefix=/opt/otmpv --enable-shared --disable-static --disable-programs --disable-doc \
             --disable-debug --disable-indevs --disable-outdevs --disable-autodetect \
             --enable-zlib --enable-vaapi --enable-pic
-          grep -q 'CONFIG_VVC_DECODER 1' config.h || { echo "FFmpeg has no VVC decoder"; exit 1; }
+          grep -q 'CONFIG_VVC_DECODER 1' config_components.h || { echo "FFmpeg has no VVC decoder"; exit 1; }
           make -j"$(nproc)" && make install
 
       - name: libplacebo ${{ env.PLACEBO_TAG }} (static, OpenGL only)

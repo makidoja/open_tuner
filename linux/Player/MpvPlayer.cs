@@ -10,7 +10,7 @@ using Serilog;
 namespace OpenTuner.Linux.Player
 {
     /// <summary>
-    /// MPV (system libmpv, apt install libmpv2) drawing into a native X11
+    /// MPV (bundled libmpv in mpv/, else the system one) drawing into a native X11
     /// child window. The TS is fed through mpv's stream callbacks
     /// ("otts://"), the same way the Windows MPV player does. Plays
     /// H.264, H.265 and (with FFmpeg 7.1+) H.266.
@@ -76,10 +76,10 @@ namespace OpenTuner.Linux.Player
                 Mpv.FfmpegVersion = Mpv.Get(_mpv, "ffmpeg-version");
                 Mpv.VvcDecoder = decoders.IndexOf("vvc", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (Mpv.VvcDecoder == true)
-                    Log.Information("MPV: FFmpeg {Ver}, H.266 (VVC) decoder available", Mpv.FfmpegVersion);
+                    Log.Information("MPV: {Source} libmpv, FFmpeg {Ver}, H.266 (VVC) decoder available", Mpv.Source, Mpv.FfmpegVersion);
                 else
                     Log.Warning("MPV: FFmpeg {Ver} has no H.266 (VVC) decoder: H.266 will show no picture. " +
-                                "It needs a libmpv built with FFmpeg 7.1 or newer (see HELP)", Mpv.FfmpegVersion);
+                                "It needs a libmpv built with FFmpeg 7.1 or newer (see HELP); using the {Source} libmpv", Mpv.FfmpegVersion, Mpv.Source);
             }
             SetVolume(_volume);
             SetMute(_mute);
@@ -216,6 +216,50 @@ namespace OpenTuner.Linux.Player
         private const string Lib = "libmpv.so.2";
         public const int FormatInt64 = 4;
 
+        // OpenTuner ships its own libmpv (FFmpeg 7.1, H.266) in the app's mpv/ folder. It is used
+        // first; if it can't load (a system library it needs is missing), the system libmpv is used.
+        // OPENTUNER_SYSTEM_MPV=1 forces the system one.
+        static Mpv() { OpenTuner.Linux.Core.Usb.LibUsb.RegisterResolver(); }
+
+        private static IntPtr _handle;
+        private static bool _resolved;
+        /// <summary>"bundled", "system" or "" (not loaded).</summary>
+        public static string Source { get; private set; } = "";
+        public static string BundledPath => Path.Combine(AppContext.BaseDirectory, "mpv", Lib);
+
+        internal static IntPtr TryResolve(string name)
+        {
+            if (name != Lib) return IntPtr.Zero;
+            if (_resolved) return _handle;
+            _resolved = true;
+            if (Environment.GetEnvironmentVariable("OPENTUNER_SYSTEM_MPV") != "1" && File.Exists(BundledPath))
+            {
+                try { _handle = NativeLibrary.Load(BundledPath); Source = "bundled"; return _handle; }
+                catch (Exception ex) { Log.Warning("MPV: the bundled libmpv did not load ({Err}); trying the system libmpv", ex.Message); }
+            }
+            if (NativeLibrary.TryLoad(Lib, out _handle)) Source = "system";
+            return _handle;
+        }
+
+        /// <summary>Self-test: load libmpv and say whether it decodes H.266.</summary>
+        public static bool ProbeVvc(out string detail)
+        {
+            EnsureLoaded();
+            IntPtr ctx = mpv_create();
+            if (ctx == IntPtr.Zero) { detail = "mpv_create failed"; return false; }
+            try
+            {
+                mpv_set_option_string(ctx, "vo", "null");
+                mpv_set_option_string(ctx, "ao", "null");
+                int err = mpv_initialize(ctx);
+                if (err < 0) { detail = "mpv_initialize " + err; return false; }
+                string dec = Get(ctx, "decoder-list");
+                detail = Source + " libmpv, FFmpeg " + Get(ctx, "ffmpeg-version");
+                return dec.IndexOf("vvc", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            finally { mpv_terminate_destroy(ctx); }
+        }
+
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate int OpenFn(IntPtr userData, IntPtr uri, ref StreamCbInfo info);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -275,7 +319,7 @@ namespace OpenTuner.Linux.Player
         {
             if (_checked) return;
             ulong v = mpv_client_api_version();   // DllNotFoundException if libmpv is not installed
-            Log.Information("libmpv client API {Major}.{Minor}", v >> 16, v & 0xFFFF);
+            Log.Information("libmpv client API {Major}.{Minor} ({Source})", v >> 16, v & 0xFFFF, Source);
             _checked = true;
         }
 

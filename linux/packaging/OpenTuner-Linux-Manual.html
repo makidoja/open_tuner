@@ -44,11 +44,10 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <main>
 
 <h2 id="install">1. Install, upgrade, remove</h2>
-<p>Install a video player library first. VLC is used by default; MPV is optional (it adds H.266 playback):</p>
+<p>Install a video player library first. VLC is used by default. MPV (needed for H.266) is built in; choose it in SETTINGS → Player:</p>
 <pre>sudo apt install vlc            # Debian, Ubuntu, Mint
-sudo apt install libmpv2        # optional, MPV
 sudo dnf install vlc mpv-libs   # Fedora</pre>
-<div class="note"><b>H.266:</b> MPV plays H.266 only if your system's FFmpeg has the VVC decoder (FFmpeg 7.1 or newer). Check with <code>ffmpeg -hide_banner -decoders | grep -i vvc</code>. Ubuntu 24.04 / Mint 22 (FFmpeg 6.1) and Debian 12 (FFmpeg 5.1) don't have it, so H.266 shows no picture there; Ubuntu 25.04+, Debian 13 and Fedora 41+ (with RPM Fusion) do. When it's missing, OpenTuner says so next to <i>Video: H.266</i> in the receiver's info and in the log.</div>
+<div class="note"><b>H.266:</b> OpenTuner comes with its own MPV library (FFmpeg 7.1 with the H.266 decoder), so MPV plays H.264, H.265 and H.266 without installing <code>libmpv2</code>. If that library can't load on your system, OpenTuner uses the system MPV instead and the log says why; H.266 then needs FFmpeg 7.1 or newer on the system, and OpenTuner says so next to <i>Video: H.266</i> when it's missing. To use the system MPV on purpose, start OpenTuner with <code>OPENTUNER_SYSTEM_MPV=1</code>.</div>
 <p>Download <code>OpenTuner-M0CKE-<i>version</i>-Linux-Install.run</code> from the
 <a href="https://github.com/makidoja/open_tuner/releases/tag/linux-beta">Linux release page</a> and run it — no <code>sudo</code>:</p>
 <pre>sh ~/Downloads/OpenTuner-M0CKE-*-Linux-Install.run</pre>

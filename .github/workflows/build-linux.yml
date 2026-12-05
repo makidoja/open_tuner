@@ -35,6 +35,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends file desktop-file-utils
+          # What the bundled libmpv uses from the system (present on any desktop), for the self-test.
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libpulse0 libasound2t64 libx11-6 libxext6 \
+            libxrandr2 libxinerama1 libxkbcommon0 libfreetype6 libfontconfig1 libfribidi0 libharfbuzz0b libdrm2 zlib1g
 
       - name: Version
         id: ver
@@ -50,6 +53,16 @@ jobs:
           cp linux/README-Linux.md out-linux/ 2>/dev/null || true
           test -f out-linux/Help/OpenTuner-Linux-Manual.html   # HELP button
           ls -la out-linux | head -50
+
+      - name: Bundled libmpv (FFmpeg 7.1 with H.266, from the linux-libmpv release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download linux-libmpv -R "$GITHUB_REPOSITORY" -p libmpv-linux-x64.tar.gz
+          tar -xzf libmpv-linux-x64.tar.gz -C out-linux
+          cat out-linux/mpv/VERSION
+          ls -la out-linux/mpv
+          ! ldd out-linux/mpv/libmpv.so.2 | grep "not found"
 
       - name: Self-test (protocol, no hardware)
         run: |

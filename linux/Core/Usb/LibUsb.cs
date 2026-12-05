@@ -46,7 +46,7 @@ namespace OpenTuner.Linux.Core.Usb
         private static bool _resolver;
 
         /// <summary>Ubuntu ships libusb-1.0.so.0 only (no dev symlink): map the name.
-        /// Other DllImports in this assembly (libX11, libmpv) fall through to the default.</summary>
+        /// libmpv goes to Mpv.TryResolve (bundled copy first); others fall through to the default.</summary>
         public static void RegisterResolver()
         {
             if (_resolver) return;
@@ -68,7 +68,9 @@ namespace OpenTuner.Linux.Core.Usb
 
         private static IntPtr Resolve(string name, Assembly asm, DllImportSearchPath? path)
         {
-            return TryResolve(name);
+            IntPtr h = TryResolve(name);
+            if (h == IntPtr.Zero) h = OpenTuner.Linux.Player.Mpv.TryResolve(name);   // bundled libmpv first
+            return h;
         }
 
         public static string Error(int code)
