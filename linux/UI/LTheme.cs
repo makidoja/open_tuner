@@ -166,8 +166,8 @@ namespace OpenTuner.Linux.UI
                 popup.Placement = fitsBelow || !fitsAbove ? PlacementMode.Bottom : PlacementMode.Top;
             }
             // Before the list opens (mouse or keyboard).
-            combo.AddHandler(InputElement.PointerPressedEvent, (s, e) => Choose(), Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
-            combo.AddHandler(InputElement.KeyDownEvent, (s, e) => Choose(), Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
+            combo.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, (s, e) => Choose(), Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
+            combo.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, (s, e) => Choose(), Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
             combo.PropertyChanged += (s, e) => { if (e.Property == ComboBox.IsDropDownOpenProperty && combo.IsDropDownOpen) Choose(); };
             return combo;
         }
