@@ -550,9 +550,11 @@ namespace opentuner
             var data = _source.GetSignalData(tuner);
 
             //string signalReport = "SigReport: " + lblServiceName.Text.ToString() + "/" + lblServiceProvider.Text.ToString() + " - " + lbldbMargin.Text.ToString() + " (" + lblMer.Text.ToString() + ") - " + lblSR.Text.ToString() + "" + " - " + (freq).ToString() + " ";
-            string signalReport = _settings.sigreport_template.ToString();
+            // Video type, MODCOD and TS errors ({CODEC}, {MODCOD}, {TSERR}); the old default
+            // template is upgraded to the new one that includes them.
+            string signalReport = SigReportExtras.Apply(_settings.sigreport_template, tuner);
 
-            // SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}
+            // SigReport: {SN}/{SP} - {DBM} - ({MER}) - {MODCOD} - {CODEC} - {SR} - {FREQ} - TS err: {TSERR}
 
             signalReport = signalReport.Replace("{SN}", data["ServiceName"]);
             signalReport = signalReport.Replace("{SP}", data["ServiceProvider"]);

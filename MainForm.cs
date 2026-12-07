@@ -454,12 +454,14 @@ namespace opentuner
             var dualUsb = videoSource as opentuner.MediaSources.DualUsb.DualUsbSource;
             if (dualUsb != null)
                 dualUsb.StartReceiverThreadsAfterConfiguration();
+            TsErrorMonitor.Attach(videoSource);     // TS error count for the signal report
 
             return true;
         }
 
         private void VideoSource_OnSourceData(int video_nr, OTSourceData properties, string description)
         {
+            SigReportExtras.Update(video_nr, properties);
             if (video_nr < info_display.Count && video_nr >= 0)
             {
                 if (info_display[video_nr] != null)

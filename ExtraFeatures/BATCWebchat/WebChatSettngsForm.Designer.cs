@@ -122,10 +122,9 @@
             this.label14.Location = new System.Drawing.Point(30, 129);
             this.label14.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.label14.Name = "label14";
-            this.label14.Size = new System.Drawing.Size(230, 96);
+            this.label14.Size = new System.Drawing.Size(560, 96);
             this.label14.TabIndex = 5;
-            this.label14.Text = "{SN} - ServiceName\r\n{SP} - ServiceProvider\r\n{DBM} - db Margin (D)\r\n{MER} - Mer\r\n{" +
-    "SR} - Symbol Rate\r\n{FREQ} - Freq\r\n";
+            this.label14.Text = "{SN} - ServiceName\t\t{CODEC} - Video type (H.265 ...)\r\n{SP} - ServiceProvider\t{MODCOD} - Modulation / FEC (QPSK 2/3 ...)\r\n{DBM} - db Margin (D)\t{TSERR} - TS errors since tuning\r\n{MER} - Mer\t\t{DISH} - Dish size\r\n{SR} - Symbol Rate\r\n{FREQ} - Freq\r\n";
             // 
             // txtSigReportTemplate
             // 

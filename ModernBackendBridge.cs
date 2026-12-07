@@ -278,6 +278,8 @@ namespace opentuner
         {
             if (videoSource == null)
                 return;
+            TsErrorMonitor.Reset(tuner);        // signal report: TS errors since this tune
+            SigReportExtras.Clear(tuner);
 
             try
             {
@@ -357,6 +359,7 @@ namespace opentuner
         public bool BackendDisconnectSource(bool resetPico)
         {
             if (!source_connected || videoSource == null) return true;
+            TsErrorMonitor.Detach();
             var pico = videoSource as WinterHillSource;
             bool resetSent = true;
             try

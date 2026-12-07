@@ -331,6 +331,7 @@
     <Compile Include="MediaSources\Winterhill\WinterHillBasePortCheck.cs" />
     <Compile Include="MediaSources\ModernAudioState.cs" />
     <Compile Include="MediaSources\DualUsb\DualUsbSource.cs" />
+    <Compile Include="Transport\TsErrorMonitor.cs" />
     <Compile Include="MediaSources\Winterhill\WinterhillSettings.cs" />
     <Compile Include="MediaSources\Winterhill\WinterhillSettingsForm.cs">
       <SubType>Form</SubType>
