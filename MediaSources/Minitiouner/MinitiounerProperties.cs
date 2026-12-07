@@ -41,9 +41,9 @@ namespace opentuner.MediaSources.Minitiouner
         // properties management
         Control _parent = null;
 
-        private static DynamicPropertyGroup _tuner1_properties = null;
-        private static DynamicPropertyGroup _tuner2_properties = null;
-        private static DynamicPropertyGroup _source_properties = null;
+        private DynamicPropertyGroup _tuner1_properties = null;   // per source (two USB receivers)
+        private DynamicPropertyGroup _tuner2_properties = null;   // per source (two USB receivers)
+        private DynamicPropertyGroup _source_properties = null;   // per source (two USB receivers)
 
         // context menu strip
         ContextMenuStrip _genericContextStrip;

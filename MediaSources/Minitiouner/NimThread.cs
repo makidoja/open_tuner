@@ -347,6 +347,7 @@ namespace opentuner
         // Receivers actually present: 1 for the MiniTiouner (FTDI), 2 for the
         // PicoTuner. The fast meter loop skips the unused demodulator.
         public int MeterReceivers = 2;
+        public int Unit = 0;    // 1: second USB receiver, its meters are RX C / D
 
         // Lightweight meter read for the modern UI Signal tab: lock flags, lock
         // detector levels, RF level and MER for both demodulators.
@@ -387,6 +388,7 @@ namespace opentuner
 
         public void worker_thread()
         {
+            ModernTunerDiagnostics.Unit = Unit;
             int hw_errors = 0;
 
             try

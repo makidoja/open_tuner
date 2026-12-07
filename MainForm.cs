@@ -323,6 +323,7 @@ namespace opentuner
             _availableSources.Add(new MinitiounerSource());
             _availableSources.Add(new LongmyndSource());
             _availableSources.Add(new WinterHillSource());
+            _availableSources.Add(new opentuner.MediaSources.DualUsb.DualUsbSource());   // MiniTiouner + PicoTuner, 4 RX
 
             comboAvailableSources.Items.Clear();
 
@@ -450,6 +451,9 @@ namespace opentuner
             var minitiouner = videoSource as opentuner.MediaSources.Minitiouner.MinitiounerSource;
             if (minitiouner != null)
                 minitiouner.StartReceiverThreadsAfterConfiguration();
+            var dualUsb = videoSource as opentuner.MediaSources.DualUsb.DualUsbSource;
+            if (dualUsb != null)
+                dualUsb.StartReceiverThreadsAfterConfiguration();
 
             return true;
         }

@@ -102,13 +102,21 @@ namespace opentuner.MediaSources.Minitiouner
         private SettingsManager<MinitiounerSettings> _settingsManager;
         private MinitiounerSettings _settings;
 
-        public MinitiounerSource() 
+        public MinitiounerSource() : this("minitiouner_settings") { }
+
+        // Two USB receivers at once (DualUsbSource): the second device has its own settings
+        // file, a fixed interface (1 = FTDI, 2 = PicoTuner), and is unit 1 (RX C / D).
+        public MinitiounerSource(string settingsName)
         {
             // settings
             _settings = new MinitiounerSettings();
-            _settingsManager = new SettingsManager<MinitiounerSettings>("minitiouner_settings");
+            _settingsManager = new SettingsManager<MinitiounerSettings>(settingsName);
             _settings = (_settingsManager.LoadSettings(_settings));
         }
+
+        public int ForcedInterface = 0;     // 0 = use the settings; 1 = FTDI; 2 = PicoTuner
+        public int Unit = 0;                // 0 = RX A / B, 1 = RX C / D (meters)
+        public bool QuietErrors = false;    // the owner reports a missing device itself
 
         public override int GetVideoSourceCount()
         {
@@ -277,7 +285,7 @@ namespace opentuner.MediaSources.Minitiouner
 
         public override int Initialize(VideoChangeCallback VideoChangeCB, Control Parent)
         {            
-            switch (_settings.DefaultInterface)
+            switch (ForcedInterface > 0 ? ForcedInterface : _settings.DefaultInterface)
             {
                 case 0:
                     var hw_ask = new ChooseMinitiounerHardwareInterfaceForm();
@@ -501,7 +509,7 @@ namespace opentuner.MediaSources.Minitiouner
 
             if (!hardware_connected)
             {
-                MessageBox.Show("Error: No Working Hardware Detected");
+                if (!QuietErrors) MessageBox.Show("Error: No Working Hardware Detected");
                 return -1;
             }
 
@@ -523,6 +531,7 @@ namespace opentuner.MediaSources.Minitiouner
             // configure nim thread
             NimThread nim_thread = new NimThread(config_queue, hardware_interface, nim_status_feedback, false);
             nim_thread.MeterReceivers = ts_devices;
+            nim_thread.Unit = Unit;
             nim_thread_t = new Thread(nim_thread.worker_thread);
 
 

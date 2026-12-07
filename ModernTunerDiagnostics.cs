@@ -52,20 +52,26 @@ namespace opentuner
             new ModernTunerDiagnosticSnapshot()
         };
 
+        // Set on a NIM thread: its tuners 0 / 1 are stored as Unit * 2 + tuner (two USB receivers).
+        [ThreadStatic] public static int Unit;
+
         public static void UpdateDemodStatus(int tuner, byte value)
         {
+            tuner += Unit * 2;
             if (tuner < 0 || tuner >= Snapshots.Length) return;
             lock (Sync) Snapshots[tuner].DemodStatus = value;
         }
 
         public static void UpdateModcode(int tuner, uint value)
         {
+            tuner += Unit * 2;
             if (tuner < 0 || tuner >= Snapshots.Length) return;
             lock (Sync) Snapshots[tuner].Modcode = value;
         }
 
         public static void UpdateConstellation(int tuner, byte[,] value)
         {
+            tuner += Unit * 2;
             if (tuner < 0 || tuner >= Snapshots.Length) return;
             lock (Sync) Snapshots[tuner].Constellation = Clone(value);
         }
@@ -77,6 +83,7 @@ namespace opentuner
         public static void UpdateSignalMeters(int tuner, byte dstatus, int carrierLevel,
             int timingLevel, int rfDbm, int merTenths)
         {
+            tuner += Unit * 2;
             if (tuner < 0 || tuner >= Snapshots.Length) return;
             lock (Sync)
             {

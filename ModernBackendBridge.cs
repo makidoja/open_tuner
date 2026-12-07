@@ -183,8 +183,8 @@ namespace opentuner
                 catch { }
             }
 
-            MinitiounerSource nativeTuner = videoSource as MinitiounerSource;
-            if (nativeTuner != null)
+            bool nativeTuner = videoSource is MinitiounerSource || videoSource is opentuner.MediaSources.DualUsb.DualUsbSource;
+            if (nativeTuner)
             {
                 ModernTunerDiagnosticSnapshot snapshot = ModernTunerDiagnostics.GetSnapshot(videoNr);
                 if (snapshot != null)
