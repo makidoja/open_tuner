@@ -385,7 +385,7 @@ namespace OpenTuner.Linux.UI
 
         // ------------------------------------------------------------ signal reports
 
-        /// <summary>"SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}", as Windows.</summary>
+        /// <summary>"SigReport: {SN}/{SP} - {DBM} - ({MER}) - {MODCOD} - {CODEC} - {SR} - {FREQ} - TS err: {TSERR}", as Windows.</summary>
         public static string BuildReport(string template, ReceiverStatus st, string dish)
         {
             if (string.IsNullOrWhiteSpace(template)) template = LinuxSettings.DefaultSigReport;
@@ -398,11 +398,22 @@ namespace OpenTuner.Linux.UI
                 .Replace("{DBM}", margin)
                 .Replace("{MER}", mer)
                 .Replace("{SR}", st.SymbolRate > 0 ? st.SymbolRate.ToString(CultureInfo.InvariantCulture) : "—")
-                .Replace("{FREQ}", freq);
+                .Replace("{FREQ}", freq)
+                .Replace("{MODCOD}", ModcodText(st))
+                .Replace("{CODEC}", string.IsNullOrWhiteSpace(st.VideoType) ? "—" : st.VideoType.Trim())
+                .Replace("{TSERR}", st.TsErrors >= 0 ? st.TsErrors.ToString(CultureInfo.InvariantCulture) : "—");
             string d = FormatDish(dish);
             if (report.Contains("{DISH}")) report = report.Replace("{DISH}", d);
             else if (d.Length > 0) report = report.TrimEnd() + " - Dish: " + d;
             return report;
+        }
+
+        /// <summary>"QPSK 2/3"; DVB-S (no MODCOD) is QPSK.</summary>
+        public static string ModcodText(ReceiverStatus st)
+        {
+            string m = (st.Modcod ?? "").Trim();
+            if (m.Length > 0) return m;
+            return st.ScanState == 3 ? "QPSK" : "—";     // 3 = locked DVB-S
         }
 
         /// <summary>"1.2" -> "1.2m"; text with its own unit is kept as typed.</summary>

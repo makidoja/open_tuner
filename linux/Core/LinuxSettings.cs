@@ -139,7 +139,8 @@ namespace OpenTuner.Linux.Core
         public bool CheckUpdates { get; set; } = true;
 
         // ---- BATC wideband chat
-        public const string DefaultSigReport = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}";
+        public const string OldDefaultSigReport = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}";
+        public const string DefaultSigReport = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {MODCOD} - {CODEC} - {SR} - {FREQ} - TS err: {TSERR}";
         public string ChatNick { get; set; } = "";
         public bool ChatAutoLogin { get; set; } = true;
         public bool ChatStayOnTop { get; set; } = false;
@@ -201,7 +202,7 @@ namespace OpenTuner.Linux.Core
         }
 
         /// <summary>Keep arrays the right length after loading an older or edited file.</summary>
-        private void Normalise()
+        internal void Normalise()
         {
             FrequencyKHz = Fit(FrequencyKHz, 4, 10491500L);
             SymbolRate = Fit(SymbolRate, 4, 1500);
@@ -223,7 +224,7 @@ namespace OpenTuner.Linux.Core
             if (UsbDefaultFrequencyKHz <= 0) UsbDefaultFrequencyKHz = 10491500;
             if (UsbDefaultSymbolRate <= 0) UsbDefaultSymbolRate = 1500;
             if (ChatDish == null) ChatDish = "";
-            if (string.IsNullOrWhiteSpace(ChatSigReport)) ChatSigReport = DefaultSigReport;
+            if (string.IsNullOrWhiteSpace(ChatSigReport) || ChatSigReport.Trim() == OldDefaultSigReport) ChatSigReport = DefaultSigReport;
             if (ChatFontSize < 8 || ChatFontSize > 30) ChatFontSize = 12;
             if (ChatWidth < 900 || ChatWidth == 1060) ChatWidth = 1120;   // 0.1.8 default, too narrow for the one-line header
             if (SecondBasePort < 1024 || SecondBasePort > 65000) SecondBasePort = 10000;

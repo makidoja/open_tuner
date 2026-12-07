@@ -538,7 +538,12 @@ namespace OpenTuner.Linux.UI
         private ChatWindow Chat()
         {
             if (_chat == null)
-                _chat = new ChatWindow(_settings, rx => rx >= 0 && rx < 4 ? _lastStatus[rx] : null, () => _settings.ActiveReceivers);
+                _chat = new ChatWindow(_settings, rx =>
+                {
+                    var st = rx >= 0 && rx < 4 ? _lastStatus[rx] : null;
+                    if (st != null) try { st.TsErrors = rx < Current.Stats.Length ? Current.Stats[rx].Errors : -1; } catch { st.TsErrors = -1; }
+                    return st;
+                }, () => _settings.ActiveReceivers);
             return _chat;
         }
 
@@ -811,7 +816,11 @@ namespace OpenTuner.Linux.UI
             _settings.FrequencyKHz[rx] = downlinkKHz;
             _settings.SymbolRate[rx] = sr;
             _panels[rx].LoadTuning(downlinkKHz, sr, _settings.OffsetKHz[rx], _settings.RfPort[rx]);
-            if (Current.Running) Current.Tune(rx, downlinkKHz, sr);
+            if (Current.Running)
+            {
+                try { if (rx < Current.Stats.Length) Current.Stats[rx].ResetErrors(); } catch { }   // signal report: TS errors since this tune
+                Current.Tune(rx, downlinkKHz, sr);
+            }
             _spectrum.SetReceiver(rx, downlinkKHz / 1000.0, false, "");
         }
 

@@ -204,8 +204,25 @@ namespace OpenTuner.Linux.Core
             }
 
             var rep = new ReceiverStatus { ScanState = 2, Service = "A71A", Provider = "QARS", Margin = "5.2", Mer = "9.9", SymbolRate = 1500, FrequencyKHz = 10491500 };
-            Check("Signal report (Windows template)", OpenTuner.Linux.UI.ChatWindow.BuildReport(LinuxSettings.DefaultSigReport, rep, "1.2")
+            Check("Signal report (old template)", OpenTuner.Linux.UI.ChatWindow.BuildReport(LinuxSettings.OldDefaultSigReport, rep, "1.2")
                 == "SigReport: A71A/QARS - D5.2 - (9.9 dB) - 1500 - 10491.500 - Dish: 1.2m");
+            rep.Modcod = "QPSK 2/3"; rep.VideoType = "H.265"; rep.TsErrors = 3;
+            Check("Signal report with MODCOD, video type and TS errors", OpenTuner.Linux.UI.ChatWindow.BuildReport(LinuxSettings.DefaultSigReport, rep, "1.2")
+                == "SigReport: A71A/QARS - D5.2 - (9.9 dB) - QPSK 2/3 - H.265 - 1500 - 10491.500 - TS err: 3 - Dish: 1.2m");
+            Check("Old default signal report template is upgraded",
+                new Func<bool>(() => { var ls = new LinuxSettings { ChatSigReport = LinuxSettings.OldDefaultSigReport }; ls.Normalise(); return ls.ChatSigReport == LinuxSettings.DefaultSigReport; })());
+            {
+                // TS errors: a lost packet (CC jump) and a TEI packet; duplicates and null packets don't count
+                var ts = new TsStats();
+                byte[] pk = new byte[188 * 6];
+                int[] ccs = { 0, 1, 1, 3, 4 };   // 1 repeated (duplicate, OK), 2 missing (error)
+                for (int k = 0; k < 5; k++) { int i = k * 188; pk[i] = 0x47; pk[i + 1] = 0x01; pk[i + 2] = 0x00; pk[i + 3] = (byte)(0x10 | ccs[k]); }
+                pk[5 * 188] = 0x47; pk[5 * 188 + 1] = 0x81; pk[5 * 188 + 2] = 0x00; pk[5 * 188 + 3] = 0x15;   // TEI set
+                ts.AddPackets(pk, 0, 6);
+                Check("TS errors: CC jump and TEI counted, duplicate not", ts.Errors == 2);
+                ts.ResetErrors();
+                Check("TS errors reset at tune", ts.Errors == 0);
+            }
 
             // ---- MiniTiouner USB: TS alignment, SDT / PMT, default RF inputs
             {

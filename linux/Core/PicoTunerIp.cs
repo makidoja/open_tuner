@@ -31,6 +31,7 @@ namespace OpenTuner.Linux.Core
         public string AudioType = "";      // $34
         public string Ber = "";            // $11
         public string LdpcErrors = "";     // $21
+        public long TsErrors = -1;         // TS continuity / TEI errors since tuning (filled for the signal report)
         public string CarrierOffset = "";  // $45
         public int RfPort = -1;            // $33: 0 top/A, 1 bottom/B
         public string TsAddress = "";      // $92 address part
@@ -809,10 +810,37 @@ namespace OpenTuner.Linux.Core
         public double UsefulKbps { get; private set; }
         public double NullPercent { get; private set; } = double.NaN;
 
+        // TS errors since tuning: continuity-counter jumps (lost packets) and packets with the
+        // transport error indicator set. For the signal report.
+        private readonly int[] _lastCc = NewCc();
+        private long _errors;
+        public long Errors { get { lock (_lock) return _errors; } }
+        private static int[] NewCc() { var a = new int[8192]; for (int i = 0; i < a.Length; i++) a[i] = -1; return a; }
+
+        public void ResetErrors()
+        {
+            lock (_lock) { _errors = 0; for (int i = 0; i < _lastCc.Length; i++) _lastCc[i] = -1; }
+        }
+
+        private void CheckPacket(byte[] p, int i)
+        {
+            if ((p[i + 1] & 0x80) != 0) { _errors++; return; }      // transport error indicator
+            int pid = ((p[i + 1] & 0x1F) << 8) | p[i + 2];
+            if (pid == 0x1FFF) return;
+            int afc = (p[i + 3] >> 4) & 3, cc = p[i + 3] & 0x0F;
+            if ((afc & 1) == 0) return;                                // no payload: CC does not count
+            bool discontinuity = (afc & 2) != 0 && p[i + 4] > 0 && (p[i + 5] & 0x80) != 0;
+            int last = _lastCc[pid];
+            _lastCc[pid] = cc;
+            if (last < 0 || discontinuity || cc == last) return;
+            if (cc != ((last + 1) & 0x0F)) _errors++;
+        }
+
         public void Reset()
         {
             lock (_lock)
             {
+                _errors = 0; for (int i = 0; i < _lastCc.Length; i++) _lastCc[i] = -1;
                 _bytes = _packets = _nulls = 0;
                 _windowStart = DateTime.UtcNow;
                 _history.Clear(); _usefulHistory.Clear();
@@ -832,6 +860,7 @@ namespace OpenTuner.Linux.Core
                     _packets++;
                     int pid = ((data[i + 1] & 0x1F) << 8) | data[i + 2];
                     if (pid == 0x1FFF) _nulls++;
+                    CheckPacket(data, i);
                 }
             }
         }
@@ -847,6 +876,7 @@ namespace OpenTuner.Linux.Core
                 {
                     int i = offset + k * 188;
                     if ((((data[i + 1] & 0x1F) << 8) | data[i + 2]) == 0x1FFF) _nulls++;
+                    CheckPacket(data, i);
                 }
             }
         }
