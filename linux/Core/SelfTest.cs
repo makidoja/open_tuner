@@ -213,15 +213,15 @@ namespace OpenTuner.Linux.Core
                 new Func<bool>(() => { var ls = new LinuxSettings { ChatSigReport = LinuxSettings.OldDefaultSigReport }; ls.Normalise(); return ls.ChatSigReport == LinuxSettings.DefaultSigReport; })());
             {
                 // TS errors: a lost packet (CC jump) and a TEI packet; duplicates and null packets don't count
-                var tsErr = new TsStats();
+                var errStats = new TsStats();
                 byte[] pk = new byte[188 * 6];
                 int[] ccs = { 0, 1, 1, 3, 4 };   // 1 repeated (duplicate, OK), 2 missing (error)
                 for (int k = 0; k < 5; k++) { int i = k * 188; pk[i] = 0x47; pk[i + 1] = 0x01; pk[i + 2] = 0x00; pk[i + 3] = (byte)(0x10 | ccs[k]); }
                 pk[5 * 188] = 0x47; pk[5 * 188 + 1] = 0x81; pk[5 * 188 + 2] = 0x00; pk[5 * 188 + 3] = 0x15;   // TEI set
-                tsErr.AddPackets(pk, 0, 6);
-                Check("TS errors: CC jump and TEI counted, duplicate not", tsErr.Errors == 2);
-                tsErr.ResetErrors();
-                Check("TS errors reset at tune", tsErr.Errors == 0);
+                errStats.AddPackets(pk, 0, 6);
+                Check("TS errors: CC jump and TEI counted, duplicate not", errStats.Errors == 2);
+                errStats.ResetErrors();
+                Check("TS errors reset at tune", errStats.Errors == 0);
             }
 
             // ---- MiniTiouner USB: TS alignment, SDT / PMT, default RF inputs
@@ -273,7 +273,7 @@ namespace OpenTuner.Linux.Core
                         Updater.Commit.Length > 0 && sha.StartsWith(Updater.Commit, StringComparison.OrdinalIgnoreCase));
             }
 
-            var tsErr = new TsStats();
+            var ts = new TsStats();
             var pkt = new byte[188 * 7];
             for (int i = 0; i < 7; i++) { pkt[i * 188] = 0x47; if (i < 2) { pkt[i * 188 + 1] = 0x1F; pkt[i * 188 + 2] = 0xFF; } }
             ts.Add(pkt, pkt.Length);
