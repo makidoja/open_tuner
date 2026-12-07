@@ -132,7 +132,7 @@ namespace OpenTuner.Linux.UI
 
             // ---- USB + network: which network receiver gives RX C / D
             var combined = new LTheme.FieldGrid(220);
-            _combinedNet = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+            _combinedNet = LTheme.PlaceInWindow(new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch });
             _combinedNet.Items.Add("PicoTuner (WinterHill mode, network)");
             _combinedNet.Items.Add("BATC WinterHill (Raspberry Pi, network)");
             _combinedNet.Items.Add("Second MiniTiouner / PicoTuner on USB");

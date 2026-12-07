@@ -126,7 +126,7 @@ namespace OpenTuner.Linux.UI
 
         public static ComboBox Combo()
         {
-            return new ComboBox
+            return PlaceInWindow(new ComboBox
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -136,7 +136,40 @@ namespace OpenTuner.Linux.UI
                 FontSize = 13,
                 MinHeight = 28,
                 MaxDropDownHeight = 360
+            });
+        }
+
+        /// <summary>
+        /// Opens the drop-down list straight below the box, or above it when it would run past the
+        /// bottom of the window, judged from the window's own layout only. Avalonia's own placement
+        /// also checks the screen size, which can be wrong under KDE (display scaling / XWayland):
+        /// lists on the lower receivers (RX C / D) then jumped up to RX A / B.
+        /// </summary>
+        public static ComboBox PlaceInWindow(ComboBox combo)
+        {
+            Popup popup = null;
+            combo.TemplateApplied += (s, e) =>
+            {
+                popup = e.NameScope.Find<Popup>("PART_Popup");
+                if (popup != null)
+                    popup.PlacementConstraintAdjustment = Avalonia.Controls.Primitives.PopupPositioning.PopupPositionerConstraintAdjustment.None;
             };
+            void Choose()
+            {
+                if (popup == null) return;
+                var top = TopLevel.GetTopLevel(combo);
+                var below = top == null ? (Point?)null : combo.TranslatePoint(new Point(0, combo.Bounds.Height), top);
+                if (below == null) return;
+                double listHeight = Math.Min(combo.MaxDropDownHeight, Math.Max(1, combo.ItemCount) * 32 + 8);
+                bool fitsBelow = below.Value.Y + listHeight <= top.ClientSize.Height;
+                bool fitsAbove = below.Value.Y - combo.Bounds.Height - listHeight >= 0;
+                popup.Placement = fitsBelow || !fitsAbove ? PlacementMode.Bottom : PlacementMode.Top;
+            }
+            // Before the list opens (mouse or keyboard).
+            combo.AddHandler(InputElement.PointerPressedEvent, (s, e) => Choose(), Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
+            combo.AddHandler(InputElement.KeyDownEvent, (s, e) => Choose(), Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
+            combo.PropertyChanged += (s, e) => { if (e.Property == ComboBox.IsDropDownOpenProperty && combo.IsDropDownOpen) Choose(); };
+            return combo;
         }
 
         

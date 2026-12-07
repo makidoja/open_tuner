@@ -343,6 +343,8 @@ namespace OpenTuner.Linux.UI
                 double scale = screen.Scaling <= 0 ? 1 : screen.Scaling;
                 var area = screen.WorkingArea;                       // physical pixels
                 double maxW = area.Width / scale, maxH = area.Height / scale;
+                Log.Information("Screen {Bounds}, working area {Area}, scaling {Scale}, render scaling {Render}, session {Session}",
+                    screen.Bounds, area, scale, RenderScaling, Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") ?? "?");
                 if (Width <= maxW && Height <= maxH) return;
                 MinWidth = Math.Min(MinWidth, maxW);
                 MinHeight = Math.Min(MinHeight, maxH);
