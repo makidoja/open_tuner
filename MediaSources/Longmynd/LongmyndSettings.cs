@@ -34,6 +34,11 @@ namespace opentuner.MediaSources.Longmynd
         public string TS_Address = "";
         // Reference error of the tuner in ppm of the IF: added when tuning, taken off the reported frequency.
         public double FreqCorrectionPpm = 0;
+        // Connection timing (v1.7.7): pause between reconnect attempts, monitor silence before the
+        // monitor socket is replaced, and lock-without-TS time before the video is recovered.
+        public int ReconnectDelaySeconds = 3;
+        public int MonitorWatchdogSeconds = 5;
+        public int TsLossSeconds = 3;
         // Diagnostics: only receive the TS on TS_Address:TS_Port, no Longmynd control.
         public bool TestMode = false;
         public uint DefaultVolume = 50;

@@ -75,6 +75,7 @@ namespace opentuner.MediaSources.Longmynd
                 data.db_margin = haveMargin ? dbMargin : 0;
                 data.demod_locked = locked;
                 data.demode_state = demod_state_lookup.ContainsKey(lmState) ? demod_state_lookup[lmState] : "";
+                if (locked && _tsLost) data.demode_state = "Locked, no TS";   // RF lock without video
                 data.delivery_system = lmState == 4 ? "DVB-S2" : lmState == 3 ? "DVB-S" : "";
                 data.modcode = locked ? (modcod ?? "") : "";
                 data.service_name = locked ? (serviceName ?? "") : "";
@@ -109,7 +110,7 @@ namespace opentuner.MediaSources.Longmynd
                 data.ts_metrics_available = locked;
                 data.null_packets_percent = nullPercent;
                 data.ts_bitrate_mbps = CurrentTsMbps();
-                data.streaming = playing && Interlocked.Read(ref tsReceivedBytes) > 0;
+                data.streaming = playing && !_tsLost && Interlocked.Read(ref tsReceivedBytes) > 0;
                 data.recording = _recorder != null && _recorder.record;
                 data.video_codec = locked ? lastVideoCodec : "";
                 data.video_resolution = locked ? lastVideoResolution : "";

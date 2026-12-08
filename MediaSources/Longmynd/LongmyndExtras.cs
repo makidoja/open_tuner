@@ -71,6 +71,44 @@ namespace opentuner.MediaSources.Longmynd
         private bool _testModeVideo;
         private readonly object _testModeLock = new object();
 
+        // ------------------------------------------------------------ TS loss (v1.7.7)
+
+        // RF lock and video are separate states: Longmynd can report a lock while the TS goes
+        // elsewhere (another client changed the TS address) or is lost on the network. After
+        // TsLossSeconds of lock without TS the video is stopped, the TS address is sent again
+        // (if allowed) and the video restarts by itself when the TS comes back.
+        private long _lastTsData;
+        private long _lockedSince;
+        private volatile bool _tsLost;
+
+        private void TsArrived()
+        {
+            Interlocked.Exchange(ref _lastTsData, Clock.ElapsedMilliseconds);
+            if (!_tsLost) return;
+            _tsLost = false;
+            Log.Information("Longmynd: TS is back, restarting the video");
+            if (demodState >= 3) VideoChangeCB?.Invoke(1, true);
+        }
+
+        /// <summary>Called every 2 s (monitor watchdog timer, MQTT timer).</summary>
+        private void CheckTsLoss()
+        {
+            if (_settings.TestMode || _closing) return;
+            long now = Clock.ElapsedMilliseconds;
+            if (demodState < 3) { _lockedSince = 0; _tsLost = false; return; }
+            if (_lockedSince == 0) { _lockedSince = now; return; }
+            int lossMs = Math.Max(2, Math.Min(60, _settings.TsLossSeconds)) * 1000;
+            if (_tsLost || now - _lockedSince < lossMs) return;
+            long last = Interlocked.Read(ref _lastTsData);
+            if (last != 0 && now - last < lossMs) return;
+            if (last == 0 && now - _lockedSince < lossMs * 2) return;   // first TS after connect may take a moment
+            _tsLost = true;
+            Log.Warning("Longmynd: locked but no TS for {S} s (TS expected on {Addr}:{Port}); stopping video{Resend}",
+                lossMs / 1000, _LocalIp, _settings.TS_Port, _settings.SetTsOnConnect ? ", sending the TS address again" : "");
+            VideoChangeCB?.Invoke(1, false);
+            if (_settings.SetTsOnConnect) _ts_address_checked = false;   // the next status message sends it again
+        }
+
         private void StartTestMode()
         {
             Log.Information("Longmynd: test mode, TS only on {Addr}:{Port}, no Longmynd control",
@@ -100,12 +138,47 @@ namespace opentuner.MediaSources.Longmynd
                 _testModeVideo = true;
             }
             Log.Information("Longmynd test mode: TS received, starting video");
-            demodState = 4;
             VideoChangeCB?.Invoke(1, true);
+            PublishTestModeStatus(true);
+        }
+
+        private int _testModeTicks;
+
+        /// <summary>
+        /// Test mode status: only what the TS itself shows (codec, bitrate). There is no receiver,
+        /// so no lock, MER, margin, MODCOD or constellation is reported (none is made up).
+        /// </summary>
+        private void PublishTestModeStatus(bool video)
+        {
+            try
+            {
+                OTSourceData data = new OTSourceData();
+                data.video_number = 0;
+                data.frequency = GetFrequency(0, true);
+                data.nim_frequency = GetFrequency(0, false);
+                data.demod_locked = false;    // no receiver: no RF lock (the badge shows TS ONLY)
+                data.demode_state = video ? "TS only (test mode)" : "Waiting for TS (test mode)";
+                data.tuner_metrics_available = false;
+                data.carrier_offset_available = false;
+                data.mer = double.NaN;
+                data.rf_input_level = double.NaN;
+                data.ts_metrics_available = video;
+                data.ts_bitrate_mbps = CurrentTsMbps();
+                data.streaming = video;
+                data.recording = _recorder != null && _recorder.record;
+                data.video_codec = video ? lastVideoCodec : "";
+                data.video_resolution = video ? lastVideoResolution : "";
+                data.audio_codec = video ? lastAudioCodec : "";
+                data.audio_rate = video ? lastAudioRate : "";
+                if (_media_player != null) data.volume = _media_player.GetVolume();
+                OnSourceData?.Invoke(0, data, "Longmynd");
+            }
+            catch (Exception ex) { Log.Warning(ex, "Longmynd test mode status failed"); }
         }
 
         private void TestModeTick(object state)
         {
+            if (++_testModeTicks % 4 == 0) PublishTestModeStatus(_testModeVideo);   // codec / bitrate once a second
             long last = Interlocked.Read(ref _testModeLastData);
             bool stop;
             lock (_testModeLock)
@@ -115,8 +188,8 @@ namespace opentuner.MediaSources.Longmynd
             }
             if (!stop) return;
             Log.Warning("Longmynd test mode: no TS for {Gap} ms, stopping video", TestModeGapMs);
-            demodState = 0;
             VideoChangeCB?.Invoke(1, false);
+            PublishTestModeStatus(false);
         }
 
         private void StopTestMode()

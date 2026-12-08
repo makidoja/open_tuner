@@ -166,6 +166,7 @@ namespace opentuner.MediaSources.Longmynd
 
         private void Udp_client_DataReceived(object sender, byte[] e)
         {
+            TsArrived();
             if (_settings.TestMode) TestModeData();
             if (!playing) { return; }
 

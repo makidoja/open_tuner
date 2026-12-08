@@ -97,6 +97,7 @@ namespace opentuner.MediaSources.Longmynd
 
         private void HandleMqttMessage(string Topic, string Message)
         {
+            CheckTsLoss();   // MQTT has no watchdog timer: its status messages drive the TS check
             int new_demodstate = demodState;
 
             if (Message == null)

@@ -22,7 +22,9 @@ namespace opentuner.MediaSources.Longmynd
         // ourselves; otherwise our own Close() triggers another Connect() and exit hangs.
         private volatile bool _closing;
         // Pause between reconnect attempts: a refused connection fails at once and would spin.
-        private const int ReconnectDelayMs = 3000;
+        private int ReconnectDelayMs => Math.Max(1, Math.Min(60, _settings.ReconnectDelaySeconds)) * 1000;
+        // One reconnect at a time per socket (0 = idle, 1 = reconnecting).
+        private int _monitorReconnecting, _controlReconnecting;
         // The TS address was checked (and set if needed) once on this connection.
         private volatile bool _ts_address_checked;
         private int _monitor_message_failures;
@@ -46,16 +48,10 @@ namespace opentuner.MediaSources.Longmynd
 
             string url = "ws://" + _settings.LongmyndWSHost + ":" + _settings.LongmyndWSPort.ToString() + "/ ";
 
-            monitorWS = new WebSocket(url, "monitor");
-            monitorWS.OnOpen += Monitorws_OnOpen;
-            monitorWS.OnMessage += Monitorws_OnMessage;
-            monitorWS.OnClose += Monitorws_OnClose;
+            monitorWS = NewSocket(true);
             monitorWS.ConnectAsync();
 
-            controlWS = new WebSocket(url, "control");
-            controlWS.OnClose += Controlws_OnClose;
-            controlWS.OnMessage += Controlws_OnMessage;
-            controlWS.OnOpen += Controlws_OnOpen;
+            controlWS = NewSocket(false);
             controlWS.ConnectAsync();
 
             // Watchdog (DH1RK): now and then longmynd sends nothing to a new monitor connection
@@ -67,42 +63,57 @@ namespace opentuner.MediaSources.Longmynd
 
         private long _lastMonitorMessage;
         private System.Threading.Timer _monitorWatchdog;
-        private const int MonitorSilenceMs = 5000;
+        private int MonitorSilenceMs => Math.Max(2, Math.Min(60, _settings.MonitorWatchdogSeconds)) * 1000;
 
         private void MonitorWatchdogTick(object state)
         {
+            CheckTsLoss();
             WebSocket ws = monitorWS;
             if (_closing || ws == null || ws.ReadyState != WebSocketState.Open) return;
             if (Clock.ElapsedMilliseconds - System.Threading.Interlocked.Read(ref _lastMonitorMessage) < MonitorSilenceMs) return;
 
             Log.Warning("Longmynd: no monitor message for " + MonitorSilenceMs / 1000 + " s, reconnecting");
             System.Threading.Interlocked.Exchange(ref _lastMonitorMessage, Clock.ElapsedMilliseconds);
-            Task.Run(() => RecreateMonitorSocket(ws));
+            Reconnect(ws);
         }
 
-        // A new socket object rather than Connect() on the old one (reconnecting the same
-        // WebSocketSharp object can fail). The old one's handlers are removed first so its
-        // close doesn't start a second reconnect.
-        private void RecreateMonitorSocket(WebSocket old)
+        // Reconnecting always uses a new socket object: Connect() again on a closed WebSocketSharp
+        // object can fail ("Operation is not supported"), so the control socket used to stay down
+        // after a Longmynd reboot. The old object's handlers are removed first so its close
+        // doesn't start a second reconnect. (After DH1RK's fork, github.com/DH1RK/open_tuner.)
+        private WebSocket NewSocket(bool monitor)
         {
-            try
+            string url = "ws://" + _settings.LongmyndWSHost + ":" + _settings.LongmyndWSPort.ToString() + "/ ";
+            WebSocket ws = new WebSocket(url, monitor ? "monitor" : "control");
+            if (monitor)
             {
-                if (_closing) return;
-                old.OnOpen -= Monitorws_OnOpen;
-                old.OnMessage -= Monitorws_OnMessage;
-                old.OnClose -= Monitorws_OnClose;
-                string url = "ws://" + _settings.LongmyndWSHost + ":" + _settings.LongmyndWSPort.ToString() + "/ ";
-                WebSocket fresh = new WebSocket(url, "monitor");
-                fresh.OnOpen += Monitorws_OnOpen;
-                fresh.OnMessage += Monitorws_OnMessage;
-                fresh.OnClose += Monitorws_OnClose;
-                monitorWS = fresh;
-                try { old.Close(); } catch { }
-                fresh.ConnectAsync();
+                ws.OnOpen += Monitorws_OnOpen;
+                ws.OnMessage += Monitorws_OnMessage;
+                ws.OnClose += Monitorws_OnClose;
             }
-            catch (Exception ex)
+            else
             {
-                Log.Warning("Longmynd monitor reconnect failed: " + ex.Message);
+                ws.OnOpen += Controlws_OnOpen;
+                ws.OnMessage += Controlws_OnMessage;
+                ws.OnClose += Controlws_OnClose;
+            }
+            return ws;
+        }
+
+        private void Detach(WebSocket ws, bool monitor)
+        {
+            if (ws == null) return;
+            if (monitor)
+            {
+                ws.OnOpen -= Monitorws_OnOpen;
+                ws.OnMessage -= Monitorws_OnMessage;
+                ws.OnClose -= Monitorws_OnClose;
+            }
+            else
+            {
+                ws.OnOpen -= Controlws_OnOpen;
+                ws.OnMessage -= Controlws_OnMessage;
+                ws.OnClose -= Controlws_OnClose;
             }
         }
 
@@ -135,32 +146,47 @@ namespace opentuner.MediaSources.Longmynd
         {
             if (_closing) return;
             debug("Error: Control WS Closed - Check WS IP");
-            Reconnect(controlWS);
+            Reconnect(sender as WebSocket ?? controlWS);
         }
 
         private void Monitorws_OnClose(object sender, CloseEventArgs e)
         {
             if (_closing) return;
             debug("Error: Monitor WS Closed - Check WS IP");
-            Reconnect(monitorWS);
+            Reconnect(sender as WebSocket ?? monitorWS);
         }
 
-        // Reconnect in the background after a pause: Connect() blocks until it succeeds or
-        // times out, which must not happen on the WebSocket's own event thread.
-        private void Reconnect(WebSocket ws)
+        // Reconnect in the background after a pause, with a new socket object, one attempt at a
+        // time per socket. A failed attempt closes the new socket, whose close handler comes
+        // back here: so it keeps trying every ReconnectDelaySeconds until Longmynd answers.
+        private void Reconnect(WebSocket old)
         {
-            debug("Attempting to reconnect...");
+            if (_closing || old == null) return;
+            bool monitor = old == monitorWS || (old != controlWS && old.Protocol == "monitor");
+            if (monitor ? old != monitorWS : old != controlWS) return;          // an old, replaced socket
+            ref int busy = ref (monitor ? ref _monitorReconnecting : ref _controlReconnecting);
+            if (System.Threading.Interlocked.Exchange(ref busy, 1) == 1) return; // already reconnecting
+            debug("Longmynd " + (monitor ? "monitor" : "control") + " WS: reconnecting in " + ReconnectDelayMs / 1000 + " s");
             Task.Run(async () =>
             {
                 try
                 {
                     await Task.Delay(ReconnectDelayMs);
-                    if (!_closing && ws != null)
-                        ws.Connect();
+                    if (_closing) return;
+                    Detach(old, monitor);
+                    try { old.Close(); } catch { }
+                    WebSocket fresh = NewSocket(monitor);
+                    if (monitor) { monitorWS = fresh; System.Threading.Interlocked.Exchange(ref _lastMonitorMessage, Clock.ElapsedMilliseconds); }
+                    else controlWS = fresh;
+                    fresh.ConnectAsync();
                 }
                 catch (Exception ex)
                 {
                     Log.Warning("Longmynd WS reconnect failed: " + ex.Message);
+                }
+                finally
+                {
+                    System.Threading.Interlocked.Exchange(ref (monitor ? ref _monitorReconnecting : ref _controlReconnecting), 0);
                 }
             });
         }

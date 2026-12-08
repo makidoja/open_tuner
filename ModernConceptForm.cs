@@ -1208,7 +1208,9 @@ namespace opentuner
                     tuner, data.frequency / 1000.0, data.symbol_rate / 1000f,
                     data.service_name, data.demod_locked);
             }
-            lockLabels[tuner].Text = data.demod_locked ? "● LOCKED" : "NO LOCK";
+            // A TS without a receiver (LongMynd test mode, later network streams): no RF lock to show.
+            bool tsOnly = !data.demod_locked && data.streaming && (data.demode_state ?? "").StartsWith("TS only");
+            lockLabels[tuner].Text = data.demod_locked ? "● LOCKED" : tsOnly ? "● TS ONLY" : "NO LOCK";
             lockLabels[tuner].ForeColor = data.demod_locked ? Green : Muted;
             lockLabels[tuner].BackColor = data.demod_locked ? Color.FromArgb(17, 56, 44) : Surface2;
             merLabels[tuner].Text = data.demod_locked

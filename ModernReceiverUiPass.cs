@@ -166,7 +166,7 @@ namespace opentuner
                         ApplyRecordState(recordButtons[tuner], backend.BackendIsRecording(tuner));
 
                     // MER and decode margin are valid only with demod lock.
-                    UpdateBar(merBarBack[tuner], merBarFill[tuner], data.demod_locked ? data.mer : 0, 12.0);
+                    UpdateBar(merBarBack[tuner], merBarFill[tuner], data.demod_locked && !double.IsNaN(data.mer) ? data.mer : 0, 12.0);
                     UpdateBar(marginBarBack[tuner], marginBarFill[tuner], data.demod_locked ? data.db_margin : 0, 10.0);
                 });
             };

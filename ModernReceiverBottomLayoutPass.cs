@@ -793,7 +793,7 @@ namespace opentuner
                             "\nModcod: " + ValueOrDash(data.modcode) +
                             "\nRF input: " + ValueOrDash(data.rf_input);
                         dataLabels[tuner, 5].Text =
-                            "MER: " + (data.demod_locked ? data.mer.ToString("0.0", CultureInfo.InvariantCulture) + " dB" : "—") +
+                            "MER: " + (data.demod_locked && !double.IsNaN(data.mer) ? data.mer.ToString("0.0", CultureInfo.InvariantCulture) + " dB" : "—") +
                             "\nMargin: " + (data.demod_locked ? data.db_margin.ToString("0.0", CultureInfo.InvariantCulture) + " dB" : "—") +
                             "\nRF level: " + (double.IsNaN(data.rf_input_level) ? "—" :
                                 data.rf_input_level.ToString("0", CultureInfo.InvariantCulture) + " dBm") +
