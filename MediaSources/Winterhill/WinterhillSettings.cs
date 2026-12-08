@@ -16,6 +16,9 @@
         public bool SecondPicoTunerEnabled = false;
         public string SecondPicoTunerUdpHost = "";
         public int SecondPicoTunerUdpBasePort = 10000;
+        // PicoTuners start on base port 9900 at power-up: at CONNECT, move PicoTuner 2 to its own
+        // base port (SecondPicoTunerUdpBasePort, e.g. 10000) when both are on the same one.
+        public bool AutoMoveSecondPicoBasePort = true;
 
 
         // Address of this PC that the receiver should send the TS to. Empty =

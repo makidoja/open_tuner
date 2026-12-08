@@ -72,6 +72,23 @@ namespace opentuner.MediaSources.WinterHill
                         changed = true;
                     }
                 }
+                // Both units start on 9900 at power-up: move PicoTuner 2 to its own base port.
+                int heard1, heard2;
+                if (_settings.AutoMoveSecondPicoBasePort && host2.Length > 0 && host2 != host1 &&
+                    units.TryGetValue(host1, out heard1) && units.TryGetValue(host2, out heard2) &&
+                    heard1 > 0 && heard2 > 0 && Math.Abs(heard1 - heard2) < 100)
+                {
+                    int target = ChooseSecondBasePort(heard1, host2, units);
+                    if (target > 0 && MovePicoBasePort(host2, heard2, target))
+                    {
+                        Log.Information("[PICO-PORTS] PicoTuner 2 ({Ip}) was on base port {Old}, the same as PicoTuner 1: moved to {New}", host2, heard2, target);
+                        units[host2] = target;
+                    }
+                    else
+                        notes.Add("PicoTuner 1 and 2 both use base port " + heard1 + ", and PicoTuner 2 (" + host2 + ") did not move to " +
+                                  target + " automatically. Change it with the PicoTuner (WH) Broadcast Listener.");
+                }
+
                 int base2;
                 if (units.TryGetValue(host2, out base2) && base2 > 0 && base2 != _settings.SecondPicoTunerUdpBasePort)
                 {
@@ -103,6 +120,55 @@ namespace opentuner.MediaSources.WinterHill
             }
             foreach (string n in notes) Log.Warning("[PICO-PORTS] " + n);
             return notes.Count == 0 ? null : string.Join("\n\n", notes);
+        }
+
+        /// <summary>PicoTuner 2's new base port: the one in the settings if it is clear of the others, else the next free hundred.</summary>
+        private int ChooseSecondBasePort(int base1, string host2, Dictionary<string, int> units)
+        {
+            Func<int, bool> clear = port =>
+            {
+                if (port < 1024 || port > 65400 || port % 100 != 0) return false;
+                foreach (var u in units)
+                    if (u.Key != host2 && u.Value > 0 && Math.Abs(u.Value - port) < 100) return false;
+                return true;
+            };
+            if (clear(_settings.SecondPicoTunerUdpBasePort)) return _settings.SecondPicoTunerUdpBasePort;
+            int start = (base1 / 100) * 100;
+            for (int step = 1; step <= 20; step++)
+            {
+                if (clear(start + step * 100)) return start + step * 100;
+                if (clear(start - step * 100)) return start - step * 100;
+            }
+            return 0;
+        }
+
+        /// <summary>Send "[to@wh] bip=" to one unit (by its own address) and wait until it broadcasts the new base port.</summary>
+        private static bool MovePicoBasePort(string host, int currentBase, int newBase)
+        {
+            IPAddress address;
+            if (!IPAddress.TryParse(host, out address)) return false;
+            try
+            {
+                using (var client = new UdpClient())
+                {
+                    byte[] payload = Encoding.ASCII.GetBytes("[to@wh] bip=" + newBase);
+                    client.Send(payload, payload.Length, new IPEndPoint(address, (currentBase / 100) * 100 + 20));
+                }
+                Log.Information("[PICO-PORTS] Sent bip={New} to {Ip} (control port {Port})", newBase, host, (currentBase / 100) * 100 + 20);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "[PICO-PORTS] Could not send the base port change to {Ip}", host);
+                return false;
+            }
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                int heard;
+                var units = ListenForPicoTuners(1500);
+                if (units.TryGetValue(host, out heard) && heard == newBase) return true;
+            }
+            Log.Warning("[PICO-PORTS] {Ip} did not report base port {New} within 6 s", host, newBase);
+            return false;
         }
 
         /// <summary>PicoTuner broadcasts heard on UDP 9997: sender address → base port (0 if not given).</summary>

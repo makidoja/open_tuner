@@ -11,6 +11,7 @@ namespace opentuner.MediaSources.WinterHill
         private CheckBox chkSecondPico;
         private TextBox txtSecondPicoIp;
         private TextBox txtSecondPicoBasePort;
+        private CheckBox chkAutoMoveSecondPort;
         private GroupBox secondPicoGroup;
 
         public WinterHillSettingsForm(WinterHillSettings Settings)
@@ -57,7 +58,7 @@ namespace opentuner.MediaSources.WinterHill
             GroupBox second = new GroupBox
             {
                 Name = "groupSecondPicoTuner", Text = "PicoTuner 2 (optional)",
-                Location = new Point(12, 314), Size = new Size(471, 154)
+                Location = new Point(12, 314), Size = new Size(471, 210)
             };
             chkSecondPico = new CheckBox
             {
@@ -81,19 +82,29 @@ namespace opentuner.MediaSources.WinterHill
                 Size = new Size(113, 22), Text = _settings.SecondPicoTunerUdpBasePort.ToString()
             };
             second.Controls.Add(txtSecondPicoBasePort);
+            chkAutoMoveSecondPort = new CheckBox
+            {
+                Name = "chkAutoMoveSecondPicoPort",
+                Text = "If both start on the same base port (9900 at power-up),\nmove PicoTuner 2 to this base port automatically at CONNECT",
+                AutoSize = false, Size = new Size(430, 40), Location = new Point(24, 114),
+                Checked = _settings.AutoMoveSecondPicoBasePort
+            };
+            second.Controls.Add(chkAutoMoveSecondPort);
             second.Controls.Add(new Label
             {
                 Text = "PicoTuner 1: RX A/B   |   PicoTuner 2: RX C/D",
-                Location = new Point(24, 117), Size = new Size(430, 25),
+                Location = new Point(24, 170), Size = new Size(430, 25),
                 ForeColor = Color.DimGray
             });
             chkSecondPico.CheckedChanged += delegate
             {
                 txtSecondPicoIp.Enabled = chkSecondPico.Checked;
                 txtSecondPicoBasePort.Enabled = chkSecondPico.Checked;
+                chkAutoMoveSecondPort.Enabled = chkSecondPico.Checked;
             };
             txtSecondPicoIp.Enabled = chkSecondPico.Checked;
             txtSecondPicoBasePort.Enabled = chkSecondPico.Checked;
+            chkAutoMoveSecondPort.Enabled = chkSecondPico.Checked;
             groupBox1.Top = second.Bottom + 8;
             btnCancel.Top = groupBox1.Bottom + 16;
             btnSave.Top = btnCancel.Top;
@@ -170,6 +181,7 @@ namespace opentuner.MediaSources.WinterHill
                 }
                 _settings.SecondPicoTunerUdpHost = secondAddress.ToString();
                 _settings.SecondPicoTunerUdpBasePort = secondPort;
+                _settings.AutoMoveSecondPicoBasePort = chkAutoMoveSecondPort.Checked;
             }
             if (comboDefaultInterface.SelectedIndex == 2)
                 _settings.SecondPicoTunerEnabled = chkSecondPico.Checked;
