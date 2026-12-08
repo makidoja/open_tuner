@@ -160,7 +160,7 @@ namespace OpenTuner.Linux.Core
 
             {
                 // Two PicoTuners both on 9900 at power-up: the second gets "bip=10000"
-                var ds = new LinuxSettings { ReceiverType = 0, SecondPicoTuner = true, IpBasePort = 9900, SecondBasePort = 10000, SecondHost = "192.168.1.92" };
+                var ds = new LinuxSettings { ReceiverType = 0, SecondPicoTuner = true, BasePort = 9900, SecondBasePort = 10000, SecondHost = "192.168.1.92" };
                 var dp = new PicoTunerIp();
                 dp.UseSettingsForTest(ds);
                 var sent = new List<string>();
