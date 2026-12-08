@@ -1,0 +1,12 @@
+name: batc-api-probe
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sS -D - -A "OpenTuner-M0CKE" "https://batc.org.uk/live-api/stream_list.php" -o list.txt
+          echo "---- bytes: $(wc -c < list.txt)"
+          head -c 3000 list.txt; echo
+          echo "---- keys"
+          python3 -c "import json;d=json.load(open('list.txt'));print(type(d).__name__);items=d if isinstance(d,list) else next(v for v in d.values() if isinstance(v,list));print(len(items));print(sorted({k for i in items for k in i}))" || true
