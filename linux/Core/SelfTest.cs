@@ -188,19 +188,19 @@ namespace OpenTuner.Linux.Core
 
                 var ns = new LinuxSettings { ReceiverType = 4, StreamWindows = 2 };
                 Check("Network streams: windows from the setting", ns.StreamMode && ns.ActiveReceivers == 2);
-                var net = new NetworkStreamSource { SaveSettings = () => { } };
+                var streams = new NetworkStreamSource { SaveSettings = () => { } };
                 var locks = new List<string>();
-                net.LockChanged += (rx, on) => locks.Add(rx + (on ? "+" : "-"));
-                net.Start(ns);
-                net.Play(1, new StreamEntry("GB3FV", "rtmp://rtmp.batc.org.uk/live/gb3fv"), true);
-                Check("Network streams: play starts the window", locks.LastOrDefault() == "1+" && net.State(1) == "Connecting" && ns.StreamRecent.Count == 1);
-                net.MarkPlaying(1, "h264", "1280 x 720", "");
-                Check("Network streams: picture up = playing", net.State(1) == "Playing" && net.GetStatus(1).StreamState == "Playing");
-                net.Ended(1);
-                Check("Network streams: a dropped stream waits to reconnect", net.State(1).StartsWith("Offline") && locks.LastOrDefault() == "1-");
-                net.StopWindow(1);
-                Check("Network streams: stop clears the window", net.Assigned(1) == null && net.State(1) == "Idle");
-                net.Stop();
+                streams.LockChanged += (rx, on) => locks.Add(rx + (on ? "+" : "-"));
+                streams.Start(ns);
+                streams.Play(1, new StreamEntry("GB3FV", "rtmp://rtmp.batc.org.uk/live/gb3fv"), true);
+                Check("Network streams: play starts the window", locks.LastOrDefault() == "1+" && streams.State(1) == "Connecting" && ns.StreamRecent.Count == 1);
+                streams.MarkPlaying(1, "h264", "1280 x 720", "");
+                Check("Network streams: picture up = playing", streams.State(1) == "Playing" && streams.GetStatus(1).StreamState == "Playing");
+                streams.Ended(1);
+                Check("Network streams: a dropped stream waits to reconnect", streams.State(1).StartsWith("Offline") && locks.LastOrDefault() == "1-");
+                streams.StopWindow(1);
+                Check("Network streams: stop clears the window", streams.Assigned(1) == null && streams.State(1) == "Idle");
+                streams.Stop();
             }
 
             Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&
