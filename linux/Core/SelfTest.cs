@@ -158,6 +158,21 @@ namespace OpenTuner.Linux.Core
                     vvc && OpenTuner.Linux.Player.Mpv.Source == "bundled");
             }
 
+            {
+                // Two PicoTuners both on 9900 at power-up: the second gets "bip=10000"
+                var ds = new LinuxSettings { ReceiverType = 0, SecondPicoTuner = true, IpBasePort = 9900, SecondBasePort = 10000, SecondHost = "192.168.1.92" };
+                var dp = new PicoTunerIp();
+                dp.UseSettingsForTest(ds);
+                var sent = new List<string>();
+                dp.ControlSent += (addr, cmd) => sent.Add(addr + " " + cmd);
+                dp.InjectBroadcast("192.168.1.91", "PicoTuner WH\nBase IP port 9900\n");
+                dp.InjectBroadcast("192.168.1.92", "PicoTuner WH\nBase IP port 9900\n");
+                Check("Two PicoTuners on 9900: the second is moved to 10000", sent.Count == 1 && sent[0] == "192.168.1.92 [to@wh] bip=10000");
+                dp.InjectBroadcast("192.168.1.92", "PicoTuner WH\nBase IP port 10000\n");
+                dp.InjectBroadcast("192.168.1.91", "PicoTuner WH\nBase IP port 9900\n");
+                Check("Once moved, nothing more is sent", sent.Count == 1);
+            }
+
             Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&
                 netWh.IpHost == "192.168.1.50" && netWh.IpBasePort == 9900 && netWh.ActiveReceivers == 2);
 

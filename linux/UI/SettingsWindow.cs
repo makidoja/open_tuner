@@ -16,7 +16,7 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _host, _port, _localIp, _media, _host2, _port2;
         private readonly TextBlock _error;
         private readonly ComboBox _receivers, _player;
-        private readonly CheckBox _discover, _rememberMute, _autoConnect, _second;
+        private readonly CheckBox _discover, _rememberMute, _autoConnect, _second, _autoMove;
         private readonly PicoTunerIp _pico;
         private CheckBox _checkUpdates;
         /// <summary>Set by the main window: show its UPDATE button for a build found here.</summary>
@@ -188,6 +188,10 @@ namespace OpenTuner.Linux.UI
             second.Add("Second PicoTuner address", _host2);
             _port2 = LTheme.TextBox(); _port2.Text = _s.SecondBasePort.ToString(CultureInfo.InvariantCulture);
             second.Add("Second UDP base port", _port2);
+            _autoMove = LTheme.Check("If both start on the same base port (9900 at power-up), move the second one to this base port automatically");
+            _autoMove.IsChecked = _s.AutoMoveSecondBasePort;
+            if (_autoMove.Content is string amText) _autoMove.Content = new TextBlock { Text = amText, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 };
+            second.Add("", _autoMove, 40);
             var secondNote = LTheme.Label("Set the second PicoTuner's own base port to match (default 10000); it must be at least 100 " +
                 "away from the first. Firewall: sudo ufw allow 10001,10041:10042/udp", 11);
             secondNote.TextWrapping = TextWrapping.Wrap;
@@ -219,7 +223,7 @@ namespace OpenTuner.Linux.UI
             void SyncSecond()
             {
                 bool on = _second.IsChecked == true;
-                _host2.IsEnabled = _port2.IsEnabled = on;
+                _host2.IsEnabled = _port2.IsEnabled = _autoMove.IsEnabled = on;
                 _receivers.IsEnabled = !on;
                 if (on) _receivers.SelectedIndex = 1;
             }
@@ -472,6 +476,7 @@ namespace OpenTuner.Linux.UI
             _s.SecondPicoTuner = dual;
             _s.SecondHost = host2;
             _s.SecondBasePort = port2;
+            _s.AutoMoveSecondBasePort = _autoMove.IsChecked == true;
             _s.Host = (_host.Text ?? "").Trim();
             _s.AutoDiscover = _discover.IsChecked == true;
             _s.BasePort = port;

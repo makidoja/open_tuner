@@ -185,6 +185,8 @@ namespace OpenTuner.Linux.Core
                 string ip = ParseBroadcastIp(text, r.RemoteEndPoint);
                 if (ip == null) continue;
                 int basePort = RecordBroadcast(ip, text);
+                if (_s != null && Dual && !_s.WinterHillMode && _s.AutoMoveSecondBasePort && basePort > 0)
+                    MoveDuplicateBasePort(ip, basePort);
 
                 // A BATC WinterHill doesn't broadcast: PicoTuner broadcasts must not change its address.
                 if (_s == null || !_s.AutoDiscover || _s.WinterHillMode || ip == _host[0] || ip == _host[1]) continue;
@@ -230,6 +232,41 @@ namespace OpenTuner.Linux.Core
             }
         }
 
+        private readonly Dictionary<string, DateTime> _moveSent = new Dictionary<string, DateTime>();
+
+        /// <summary>
+        /// Two PicoTuners both start on base port 9900 at power-up. When this broadcast and another
+        /// recent one show the same base port, send the second unit "[to@wh] bip=SecondBasePort"
+        /// so it moves to its own ports; its next broadcast then maps it to RX C / D.
+        /// </summary>
+        private void MoveDuplicateBasePort(string ip, int basePort)
+        {
+            string other = null;
+            lock (_devices)
+                foreach (var d in _devices.Values)
+                    if (d.Address != ip && d.BasePort > 0 && Math.Abs(d.BasePort - basePort) < 100 &&
+                        (DateTime.UtcNow - d.LastSeenUtc).TotalSeconds < 5) { other = d.Address; break; }
+            if (other == null) return;
+            int target = _s.SecondBasePort;
+            if (Math.Abs(target - basePort) < 100 || !ValidPicoBasePort(target)) return;   // nowhere to move it to
+
+            // Which one moves: the known second unit, else the one that isn't RX A / B's unit.
+            string move = other == _s.SecondHost ? other
+                        : ip == _s.SecondHost ? ip
+                        : ip == _host[0] ? other : ip;
+            string stay = move == ip ? other : ip;
+            lock (_moveSent)
+            {
+                DateTime last;
+                if (_moveSent.TryGetValue(move, out last) && (DateTime.UtcNow - last).TotalSeconds < 15) return;
+                _moveSent[move] = DateTime.UtcNow;
+            }
+            Log.Information("PicoTuners {A} and {B} are both on base port {Port}: moving {Move} to {Target}", stay, move, basePort, move, target);
+            if (!SendControl(move, basePort, "[to@wh] bip=" + target)) return;
+            if (_host[0] == move && !UnitLive(0)) { _host[0] = stay; HostLearned?.Invoke(0, stay); }
+            _s.SecondHost = move;
+        }
+
         /// <summary>Remember the unit and its base port; tell the PicoTuner tools window.</summary>
         private int RecordBroadcast(string ip, string text)
         {
@@ -253,7 +290,18 @@ namespace OpenTuner.Linux.Core
         }
 
         /// <summary>Screenshots / tests: process a broadcast as if it arrived on UDP 9997.</summary>
-        public void InjectBroadcast(string ip, string text) { RecordBroadcast(ip, text); }
+        public void InjectBroadcast(string ip, string text)
+        {
+            int basePort = RecordBroadcast(ip, text);
+            if (_s != null && Dual && !_s.WinterHillMode && _s.AutoMoveSecondBasePort && basePort > 0)
+                MoveDuplicateBasePort(ip, basePort);
+        }
+
+        /// <summary>Tests: use these settings without starting.</summary>
+        public void UseSettingsForTest(LinuxSettings settings) { _s = settings; }
+
+        /// <summary>Tests: (address, command) of every control command sent.</summary>
+        public event Action<string, string> ControlSent;
 
         // ---- PicoTuner tools (same commands as the Windows broadcast listener)
 
@@ -314,6 +362,7 @@ namespace OpenTuner.Linux.Core
             IPAddress a;
             if (!IPAddress.TryParse(address, out a) || basePort <= 0) return false;
             int port = (basePort / 100) * 100 + 20;
+            ControlSent?.Invoke(address, command);
             try
             {
                 var bytes = Encoding.ASCII.GetBytes(command);

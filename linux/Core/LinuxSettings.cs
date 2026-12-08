@@ -70,6 +70,9 @@ namespace OpenTuner.Linux.Core
         public bool SecondPicoTuner { get; set; } = false;
         public string SecondHost { get; set; } = "";
         public int SecondBasePort { get; set; } = 10000;
+        // PicoTuners start on base port 9900 at power-up: move the second one to SecondBasePort
+        // automatically when both are heard on the same base port.
+        public bool AutoMoveSecondBasePort { get; set; } = true;
 
         /// <summary>Receivers on screen: 4 with a second PicoTuner, otherwise 1 or 2.</summary>
         [JsonIgnore]
