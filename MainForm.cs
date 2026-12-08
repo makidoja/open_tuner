@@ -324,6 +324,7 @@ namespace opentuner
             _availableSources.Add(new LongmyndSource());
             _availableSources.Add(new WinterHillSource());
             _availableSources.Add(new opentuner.MediaSources.DualUsb.DualUsbSource());   // MiniTiouner + PicoTuner, 4 RX
+            _availableSources.Add(new opentuner.MediaSources.Network.NetworkStreamSource());   // BATC and other network streams
 
             comboAvailableSources.Items.Clear();
 

@@ -56,6 +56,9 @@ namespace opentuner
                     () => SaveDialog("windows-dialog-longmynd"),
                     () => OpenDialog(() => { var c = new ExtraFeatures.BATCWebchat.WebChatSettings(); var f = new WebChatForm(c, null); ModernBatcChatEnhancements.Attach(f, c); f.Size = new Size(1120, 640); return f; }),
                     () => SaveDialog("windows-dialog-batc-chat"),
+                    () => OpenDialog(() => new MediaSources.Network.StreamBrowserForm(new MediaSources.Network.NetworkStreamSource())),
+                    () => { },   // the BATC list is fetched on open
+                    () => SaveDialog("windows-dialog-stream-browser"),
                     () => Application.Exit()
                 };
                 int step = 0;

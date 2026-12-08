@@ -728,7 +728,13 @@ namespace opentuner
                 if (!System.IO.Directory.Exists(dir)) return "";
                 var sb = new System.Text.StringBuilder();
                 foreach (string f in System.IO.Directory.GetFiles(dir, "*.json").OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    // What the stream windows play and the cached BATC list change without needing a reconnect.
+                    string name = System.IO.Path.GetFileName(f);
+                    if (name.Equals("networkstream_settings.json", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("batc_stream_list.json", StringComparison.OrdinalIgnoreCase)) continue;
                     sb.Append(f).Append('\n').Append(System.IO.File.ReadAllText(f)).Append('\n');
+                }
                 return sb.ToString();
             }
             catch { return Guid.NewGuid().ToString(); }   // can't tell: treat as changed
@@ -1210,7 +1216,8 @@ namespace opentuner
             }
             // A TS without a receiver (LongMynd test mode, later network streams): no RF lock to show.
             bool tsOnly = !data.demod_locked && data.streaming && (data.demode_state ?? "").StartsWith("TS only");
-            lockLabels[tuner].Text = data.demod_locked ? "● LOCKED" : tsOnly ? "● TS ONLY" : "NO LOCK";
+            bool netStream = !data.demod_locked && (data.demode_state ?? "") == "Stream" && data.streaming;
+            lockLabels[tuner].Text = data.demod_locked ? "● LOCKED" : netStream ? "● STREAM" : tsOnly ? "● TS ONLY" : "NO LOCK";
             lockLabels[tuner].ForeColor = data.demod_locked ? Green : Muted;
             lockLabels[tuner].BackColor = data.demod_locked ? Color.FromArgb(17, 56, 44) : Surface2;
             merLabels[tuner].Text = data.demod_locked

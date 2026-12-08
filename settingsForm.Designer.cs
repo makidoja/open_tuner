@@ -365,7 +365,8 @@
             "Minitiouner Variant",
             "Longmynd Variant",
             "WinterHill Variant",
-            "Two USB receivers (MiniTiouner + PicoTuner)"});
+            "Two USB receivers (MiniTiouner + PicoTuner)",
+            "Network streams (BATC, URL)"});
             this.comboDefaultSource.Location = new System.Drawing.Point(171, 33);
             this.comboDefaultSource.Margin = new System.Windows.Forms.Padding(4);
             this.comboDefaultSource.Name = "comboDefaultSource";

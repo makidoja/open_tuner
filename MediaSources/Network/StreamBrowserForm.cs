@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace opentuner.MediaSources.Network
+{
+    /// <summary>
+    /// BATC stream browser (v1.8.0): the live BATC stream list with search, live / group filters,
+    /// favourites and recently played, plus any URL typed in. Plays into a receiver window of
+    /// the Network streams source.
+    /// </summary>
+    public class StreamBrowserForm : Form
+    {
+        private readonly NetworkStreamSource _source;
+        private readonly TextBox _search = new TextBox();
+        private readonly ComboBox _group = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly CheckBox _liveOnly = new CheckBox { Text = "Live now only", AutoSize = true };
+        private readonly Button _refresh = new Button { Text = "REFRESH" };
+        private readonly Label _status = new Label { AutoSize = false };
+        private readonly ListView _list = new ListView { View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false };
+        private readonly ComboBox _window = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly Button _play = new Button { Text = "PLAY" };
+        private readonly Button _stop = new Button { Text = "STOP" };
+        private readonly Button _fav = new Button { Text = "★ FAVOURITE" };
+        private readonly TextBox _url = new TextBox();
+        private readonly TextBox _urlName = new TextBox();
+        private readonly Button _playUrl = new Button { Text = "PLAY URL" };
+        private readonly Label _windows = new Label { AutoSize = false };
+        private readonly NumericUpDown _buffer = new NumericUpDown { Minimum = 200, Maximum = 20000, Increment = 100 };
+        private readonly Timer _timer = new Timer { Interval = 60000 };
+        private List<BatcStream> _shown = new List<BatcStream>();
+
+        public StreamBrowserForm(NetworkStreamSource source)
+        {
+            _source = source;
+            Text = "BATC streams and network streams";
+            StartPosition = FormStartPosition.CenterParent;
+            MinimizeBox = false;
+            ClientSize = new Size(940, 600);
+            MinimumSize = new Size(760, 480);
+            Font = new Font("Segoe UI", 9.5f);
+
+            // ---- filters
+            var searchLabel = new Label { Text = "Search:", AutoSize = true, Location = new Point(14, 18) };
+            _search.SetBounds(74, 14, 220, 26);
+            _group.Items.AddRange(new object[] { "All", "Repeaters", "Members", "Events", "Favourites", "Recent" });
+            _group.SetBounds(306, 14, 130, 26);
+            _liveOnly.Location = new Point(450, 16);
+            _refresh.SetBounds(574, 12, 96, 30);
+            _status.SetBounds(682, 18, 246, 22);
+            _status.ForeColor = Color.Gray;
+            _status.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+
+            // ---- list
+            _list.SetBounds(14, 52, 912, 330);
+            _list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            _list.Columns.Add("★", 30);
+            _list.Columns.Add("Stream", 140);
+            _list.Columns.Add("Group", 86);
+            _list.Columns.Add("Live", 56);
+            _list.Columns.Add("Description", 580);
+
+            // ---- play controls
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 204 };
+            var playIn = new Label { Text = "Play in:", AutoSize = true, Location = new Point(14, 14) };
+            _window.SetBounds(74, 10, 110, 26);
+            for (int i = 0; i < Math.Max(1, _source.GetVideoSourceCount()); i++) _window.Items.Add("RX " + (char)('A' + i));
+            _window.SelectedIndex = 0;
+            _play.SetBounds(196, 8, 90, 30);
+            _stop.SetBounds(294, 8, 90, 30);
+            _fav.SetBounds(392, 8, 130, 30);
+            var bufferLabel = new Label { Text = "Buffer (ms):", AutoSize = true, Location = new Point(560, 14) };
+            _buffer.SetBounds(648, 10, 90, 26);
+            _buffer.Value = Math.Max(200, Math.Min(20000, _source.Settings.CachingMs));
+
+            var urlLabel = new Label { Text = "URL:", AutoSize = true, Location = new Point(14, 56) };
+            _url.SetBounds(74, 52, 470, 26);
+            var nameLabel = new Label { Text = "Name:", AutoSize = true, Location = new Point(556, 56) };
+            _urlName.SetBounds(604, 52, 180, 26);
+            _playUrl.SetBounds(794, 50, 120, 30);
+            var urlHint = new Label
+            {
+                Text = "Any stream the player opens: rtmp://, srt://, rtsp://, http(s):// (HLS .m3u8), udp://@:port, or a file path.",
+                AutoSize = true, Location = new Point(74, 82), ForeColor = Color.Gray
+            };
+            _windows.SetBounds(14, 110, 900, 88);
+            bottom.Controls.AddRange(new Control[] { playIn, _window, _play, _stop, _fav, bufferLabel, _buffer, urlLabel, _url, nameLabel, _urlName, _playUrl, urlHint, _windows });
+
+            Controls.AddRange(new Control[] { searchLabel, _search, _group, _liveOnly, _refresh, _status, _list, bottom });
+
+            // ---- state
+            var s = _source.Settings;
+            _liveOnly.Checked = s.LiveOnly;
+            int g = _group.Items.IndexOf(s.GroupFilter == "All" ? "All" : s.GroupFilter);
+            _group.SelectedIndex = g >= 0 ? g : 0;
+
+            _search.TextChanged += (o, e) => Fill();
+            _group.SelectedIndexChanged += (o, e) => { s.GroupFilter = (string)_group.SelectedItem; Fill(); };
+            _liveOnly.CheckedChanged += (o, e) => { s.LiveOnly = _liveOnly.Checked; Fill(); };
+            _refresh.Click += async (o, e) => await RefreshList(true);
+            _list.DoubleClick += (o, e) => PlaySelected();
+            _list.SelectedIndexChanged += (o, e) => UpdateButtons();
+            _play.Click += (o, e) => PlaySelected();
+            _stop.Click += (o, e) => { _source.StopWindow(_window.SelectedIndex); ShowWindows(); };
+            _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _source.ToggleFavourite(st.Url); Fill(); } };
+            _playUrl.Click += (o, e) => PlayTypedUrl();
+            _buffer.ValueChanged += (o, e) => { s.CachingMs = (int)_buffer.Value; };
+            _timer.Tick += async (o, e) => await RefreshList(false);
+            _source.AssignmentsChanged += OnAssignmentsChanged;
+
+            Load += async (o, e) =>
+            {
+                Fill();                 // cached list at once
+                ShowWindows();
+                await RefreshList(false);
+                _timer.Start();
+            };
+            FormClosed += (o, e) =>
+            {
+                _timer.Stop();
+                _source.AssignmentsChanged -= OnAssignmentsChanged;
+                _source.SaveSettings();
+            };
+        }
+
+        private void OnAssignmentsChanged()
+        {
+            if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)ShowWindows);
+        }
+
+        private bool CanPlay => _source.DeviceConnected;
+
+        private async System.Threading.Tasks.Task RefreshList(bool force)
+        {
+            _refresh.Enabled = false;
+            _status.Text = "Updating...";
+            bool ok = await BatcDirectory.RefreshAsync(force);
+            if (IsDisposed) return;
+            _refresh.Enabled = true;
+            Fill();
+            if (!ok) _status.Text = "BATC list not reached: " + BatcDirectory.LastError;
+        }
+
+        private void Fill()
+        {
+            var s = _source.Settings;
+            string q = _search.Text.Trim();
+            string group = (string)_group.SelectedItem ?? "All";
+            List<BatcStream> all = BatcDirectory.Streams;
+
+            IEnumerable<BatcStream> items;
+            if (group == "Recent")
+                items = s.Recent.Select(r => all.FirstOrDefault(a => string.Equals(a.Url, r.Url, StringComparison.OrdinalIgnoreCase))
+                                            ?? new BatcStream { Title = r.Title, Name = "", Description = r.Url, Group = "URL" });
+            else
+            {
+                items = all;
+                if (group == "Favourites")
+                {
+                    var favs = s.Favourites.Select(u => all.FirstOrDefault(a => string.Equals(a.Url, u, StringComparison.OrdinalIgnoreCase))
+                                                        ?? new BatcStream { Title = UrlTitle(u), Name = "", Description = u, Group = "URL" });
+                    items = favs;
+                }
+                else if (group != "All")
+                {
+                    string want = group.TrimEnd('s');
+                    items = items.Where(a => a.Group == want);
+                }
+                if (_liveOnly.Checked && group != "Favourites") items = items.Where(a => a.Live);
+            }
+            if (q.Length > 0)
+                items = items.Where(a => a.Title.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                         a.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                         (a.Description ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
+
+            _shown = items.ToList();
+            _list.BeginUpdate();
+            _list.Items.Clear();
+            foreach (var st in _shown)
+            {
+                string url = StreamUrl(st);
+                var item = new ListViewItem(new[]
+                {
+                    _source.IsFavourite(url) ? "★" : "",
+                    st.Title,
+                    st.Group,
+                    st.Group == "URL" ? "" : st.Live ? "LIVE" : "",
+                    st.Group == "URL" ? st.Description : st.ShortDescription
+                });
+                if (st.Live) item.ForeColor = Color.ForestGreen;
+                _list.Items.Add(item);
+            }
+            _list.EndUpdate();
+
+            int total = all.Count, live = all.Count(a => a.Live);
+            DateTime when = BatcDirectory.FetchedUtc;
+            _status.Text = total == 0 ? "No list yet" :
+                total + " streams, " + live + " live" + (when > DateTime.MinValue ? " · " + when.ToLocalTime().ToString("HH:mm") : " (cached)");
+            UpdateButtons();
+        }
+
+        private static string StreamUrl(BatcStream st) { return st.Group == "URL" ? st.Description : st.Url; }
+        private static string UrlTitle(string url)
+        {
+            string u = (url ?? "").TrimEnd('/');
+            int slash = u.LastIndexOf('/');
+            return slash >= 0 && slash < u.Length - 1 ? u.Substring(slash + 1) : u;
+        }
+
+        private BatcStream Selected()
+        {
+            if (_list.SelectedIndices.Count == 0) return null;
+            int i = _list.SelectedIndices[0];
+            return i >= 0 && i < _shown.Count ? _shown[i] : null;
+        }
+
+        private void UpdateButtons()
+        {
+            bool sel = Selected() != null;
+            _play.Enabled = sel && CanPlay;
+            _playUrl.Enabled = CanPlay;
+            _stop.Enabled = CanPlay;
+            _window.Enabled = CanPlay;
+            _fav.Enabled = sel;
+            var st = Selected();
+            _fav.Text = st != null && _source.IsFavourite(StreamUrl(st)) ? "☆ UNFAVOURITE" : "★ FAVOURITE";
+        }
+
+        private void PlaySelected()
+        {
+            var st = Selected();
+            if (st == null || !CanPlay) return;
+            Report(_source.Play(_window.SelectedIndex, new StreamEntry(st.Title, StreamUrl(st))));
+        }
+
+        private void PlayTypedUrl()
+        {
+            string url = _url.Text.Trim();
+            if (url.Length == 0) return;
+            string name = _urlName.Text.Trim();
+            Report(_source.Play(_window.SelectedIndex, new StreamEntry(name.Length > 0 ? name : UrlTitle(url), url)));
+        }
+
+        private void Report(string error)
+        {
+            if (error != null) MessageBox.Show(this, error, "Network streams", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ShowWindows();
+        }
+
+        private void ShowWindows()
+        {
+            if (!CanPlay)
+            {
+                _windows.Text = "Browse now; to play, choose \"Network streams (BATC, URL)\" as the source and press CONNECT.";
+                UpdateButtons();
+                return;
+            }
+            var lines = new List<string>();
+            for (int i = 0; i < _source.GetVideoSourceCount(); i++)
+            {
+                var a = _source.Assigned(i);
+                lines.Add("RX " + (char)('A' + i) + ":  " + (a == null ? "—" : a.Title + "   (" + _source.State(i) + ")"));
+            }
+            _windows.Text = string.Join(Environment.NewLine, lines);
+            UpdateButtons();
+        }
+    }
+}

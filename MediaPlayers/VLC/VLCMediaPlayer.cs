@@ -100,6 +100,7 @@ namespace opentuner.MediaPlayers.VLC
         private void MediaPlayer_EncounteredError(object sender, EventArgs e)
         {
             Log.Information("VLC: Error: " + libVLC.LastLibVLCError);
+            RaiseUrlEnded();
         }
 
         private void MediaPlayer_Playing(object sender, EventArgs e)
@@ -110,6 +111,7 @@ namespace opentuner.MediaPlayers.VLC
         private void MediaPlayer_Stopped(object sender, EventArgs e)
         {
             Log.Information("VLC: Stopped");
+            RaiseUrlEnded();      // a network stream that ended (our own Stop() unhooks this first)
         }
         
         public override void Initialize(CircularBuffer TSDataQueue)
@@ -118,7 +120,7 @@ namespace opentuner.MediaPlayers.VLC
             CreatePlayerObjects();
         }
 
-        private void CreatePlayerObjects()
+        private void CreatePlayerObjects(string url = null)
         {
             _mediaplayer = new MediaPlayer(libVLC);
             _mediaplayer.Stopped += MediaPlayer_Stopped;
@@ -133,8 +135,18 @@ namespace opentuner.MediaPlayers.VLC
             _mediaplayer.SetMarqueeInt(VideoMarqueeOption.X, 10);
             _mediaplayer.SetMarqueeInt(VideoMarqueeOption.Y, 10);
 
-            media_input = new TSStreamMediaInput(ts_data_queue);
-            media = new Media(libVLC, media_input);
+            if (url != null)
+            {
+                // Network stream: VLC opens the URL itself (no TS buffer).
+                media_input = null;
+                media = new Media(libVLC, new Uri(url));
+                media.AddOption(":network-caching=" + Math.Max(200, UrlCachingMs));
+            }
+            else
+            {
+                media_input = new TSStreamMediaInput(ts_data_queue);
+                media = new Media(libVLC, media_input);
+            }
 
             MediaConfiguration media_config = new MediaConfiguration();
             media_config.EnableHardwareDecoding = false;
@@ -271,10 +283,27 @@ namespace opentuner.MediaPlayers.VLC
             }
         }
 
+        public override bool SupportsUrl => true;
+
+        public override void PlayUrl(string url)
+        {
+            Log.Information("VLC: play URL {Url}", url);
+            Stop();
+            MediaPlayer newPlayer;
+            lock (playerSwapLock)
+            {
+                CreatePlayerObjects(url);
+                CurrentUrl = url;
+                newPlayer = _mediaplayer;
+            }
+            updateVideoPlayer(newPlayer, true);
+        }
+
         public override void Play()
         {
             Log.Information("VLC: Play Command");
 
+            CurrentUrl = null;
             Stop();
             ts_data_queue.Clear();
             MediaPlayer newPlayer;

@@ -101,6 +101,10 @@ namespace opentuner.MediaPlayers.MPV
                 {
                     switch (evt.event_id)
                     {
+                        case (mpv_event_id.MPV_EVENT_END_FILE):
+                            if (!stopFlag) RaiseUrlEnded();   // a network stream ended or failed
+                            break;
+
                         case (mpv_event_id.MPV_EVENT_VIDEO_RECONFIG):
                             //reconfigureVideo();
                             break;
@@ -312,8 +316,23 @@ namespace opentuner.MediaPlayers.MPV
             _videoBuffer = TSDataQueue;
         }
 
+        public override bool SupportsUrl => true;
+
+        public override void PlayUrl(string url)
+        {
+            debug("play URL " + url);
+            Start(url);
+        }
+
         public override void Play()
         {
+            Start(null);
+        }
+
+        // url == null: the receiver's TS buffer (as before); else the URL itself.
+        private void Start(string url)
+        {
+            CurrentUrl = url;
             ts_sync = false;
             stopFlag = false;
 
@@ -331,7 +350,15 @@ namespace opentuner.MediaPlayers.MPV
 
             mpv_initialize(_mpvHandle);
             mpv_request_log_messages(_mpvHandle, "error");
-            mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("keep-open"), LibMpv.GetUtf8Bytes("always"));
+            // A stream must end (END_FILE) so it can be reconnected; the TS buffer stays open.
+            mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("keep-open"), LibMpv.GetUtf8Bytes(url == null ? "always" : "no"));
+            if (url != null)
+            {
+                mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("cache"), LibMpv.GetUtf8Bytes("yes"));
+                mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("cache-secs"),
+                    LibMpv.GetUtf8Bytes((Math.Max(200, UrlCachingMs) / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
+                mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("network-timeout"), LibMpv.GetUtf8Bytes("10"));
+            }
             //var windowID = _videoView.Handle.ToInt64();
             var windowID = _videoViewHandle;
             LibMpv.mpv_set_option(_mpvHandle, LibMpv.GetUtf8Bytes("wid"), LibMpv.mpv_format.MPV_FORMAT_INT64, ref windowID);
@@ -341,7 +368,7 @@ namespace opentuner.MediaPlayers.MPV
 
             _videoBuffer.Clear();
 
-            DoMpvCommand("loadfile", "myprotocol://fake");
+            DoMpvCommand("loadfile", url ?? "myprotocol://fake");
             //DoMpvCommand("loadfile", "udp://127.0.0.1:4003");        }
         }
 
