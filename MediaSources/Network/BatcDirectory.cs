@@ -25,10 +25,17 @@ namespace opentuner.MediaSources.Network
         {
             get
             {
-                string d = (Description ?? "").Replace("\r", "");
-                int nl = d.IndexOf('\n');
-                d = (nl >= 0 ? d.Substring(0, nl) : d).Trim();
-                return d.Length > 120 ? d.Substring(0, 117) + "..." : d;
+                // Many repeater descriptions are HTML: show the text only.
+                string d = System.Text.RegularExpressions.Regex.Replace(Description ?? "", "<br\\s*/?>|</p>|</div>|</h[1-6]>", "\n", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                d = System.Text.RegularExpressions.Regex.Replace(d, "<[^>]*>", " ");
+                d = System.Net.WebUtility.HtmlDecode(d).Replace("\r", "");
+                string first = "";
+                foreach (string line in d.Split('\n'))
+                {
+                    first = System.Text.RegularExpressions.Regex.Replace(line, "\\s+", " ").Trim();
+                    if (first.Length > 0) break;
+                }
+                return first.Length > 120 ? first.Substring(0, 117) + "..." : first;
             }
         }
     }
