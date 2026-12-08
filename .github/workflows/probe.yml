@@ -5,8 +5,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -sS -D - -A "OpenTuner-M0CKE" "https://batc.org.uk/live-api/stream_list.php" -o list.txt
-          echo "---- bytes: $(wc -c < list.txt)"
-          head -c 3000 list.txt; echo
-          echo "---- keys"
-          python3 -c "import json;d=json.load(open('list.txt'));print(type(d).__name__);items=d if isinstance(d,list) else next(v for v in d.values() if isinstance(v,list));print(len(items));print(sorted({k for i in items for k in i}))" || true
+          curl -sS -A "OpenTuner-M0CKE" "https://batc.org.uk/live-api/stream_list.php" -o list.txt
+          python3 - <<'PY'
+          import json, collections
+          d = json.load(open('list.txt'))
+          print("TOPKEYS", list(d.keys()))
+          for k, v in d.items():
+              print("KEY", k, type(v).__name__, len(v) if hasattr(v, '__len__') else v)
+              if isinstance(v, list):
+                  act = [i for i in v if 'active' in i]
+                  print("  with active:", len(act), "values:", collections.Counter(i.get('active') for i in act).most_common(8))
+                  for i in act[:3]:
+                      print("  ACTIVE", {x: i.get(x) for x in ('stream_title','stream_output_url','active','stream_type_repeater','stream_type_event','stream_listed')})
+                  print("  no url:", sum(1 for i in v if not i.get('stream_output_url')), " unlisted:", sum(1 for i in v if i.get('stream_listed') != '1'))
+                  for i in v:
+                      if i.get('stream_output_url','').lower() == 'gb3fv': print("  GB3FV", {x: i.get(x) for x in i if x != 'stream_description'})
+          PY
