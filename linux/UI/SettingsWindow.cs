@@ -16,7 +16,10 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _host, _port, _localIp, _media, _host2, _port2;
         private readonly TextBlock _error;
         private readonly ComboBox _receivers, _player;
-        private readonly CheckBox _discover, _rememberMute, _autoConnect, _second, _autoMove;
+        private readonly CheckBox _discover, _rememberMute, _autoConnect, _second, _autoMove, _streamReconnect;
+        private readonly ComboBox _streamWindows;
+        private readonly TextBox _streamBuffer;
+        private Control[] _streamSections = new Control[0];
         private readonly PicoTunerIp _pico;
         private CheckBox _checkUpdates;
         /// <summary>Set by the main window: show its UPDATE button for a build found here.</summary>
@@ -55,6 +58,7 @@ namespace OpenTuner.Linux.UI
             _type.Items.Add("MiniTiouner on USB (FTDI module or PicoTuner)");
             _type.Items.Add("BATC WinterHill, 4 receivers (Raspberry Pi, network)");
             _type.Items.Add("Two receivers: USB (RX A/B) + network or second USB (RX C/D)");
+            _type.Items.Add("Network streams: BATC streams and URLs (no tuner)");
             _type.SelectedIndex = _s.ReceiverType;
             typeGrid.Add("Receiver", _type);
 
@@ -271,9 +275,29 @@ namespace OpenTuner.Linux.UI
             var defCard = LTheme.Card(defaults.Grid);
             var whHead = Section("BATC WINTERHILL  (Raspberry Pi)");
             var whCard = LTheme.Card(wh.Grid);
+            // ---- network streams
+            var streams = new LTheme.FieldGrid(220);
+            _streamWindows = LTheme.Combo();
+            _streamWindows.Items.Add("1"); _streamWindows.Items.Add("2"); _streamWindows.Items.Add("4");
+            _streamWindows.SelectedIndex = _s.StreamWindows == 1 ? 0 : _s.StreamWindows == 2 ? 1 : 2;
+            streams.Add("Windows", _streamWindows);
+            _streamBuffer = LTheme.TextBox(); _streamBuffer.Text = _s.StreamCachingMs.ToString(CultureInfo.InvariantCulture);
+            streams.Add("Network buffer (ms)", _streamBuffer);
+            _streamReconnect = LTheme.Check("Reconnect a stream that drops");
+            _streamReconnect.IsChecked = _s.StreamAutoReconnect;
+            streams.Add("", _streamReconnect);
+            var streamNote = LTheme.Label("Choose what each window plays with the STREAMS button: BATC's live list, favourites, " +
+                "or any URL (rtmp, srt, rtsp, http / HLS, udp, a file).", 11);
+            streamNote.TextWrapping = TextWrapping.Wrap;
+            streamNote.MaxWidth = 370;
+            streams.Add("", streamNote, 46);
+            var streamHead = Section("NETWORK STREAMS");
+            var streamCard = LTheme.Card(streams.Grid);
+            _streamSections = new Control[] { streamHead, streamCard };
+
             var combinedHead = Section("TWO RECEIVERS  (RX A / B on USB, RX C / D on the second)");
             var combinedCard = LTheme.Card(combined.Grid);
-            foreach (var c in new Control[] { combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
+            foreach (var c in new Control[] { streamHead, streamCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
             _ipSections = new Control[] { ipHead, ipCard };
             _secondSections = new Control[] { secondHead, secondCard };
             _whSections = new Control[] { whHead, whCard };
@@ -353,6 +377,7 @@ namespace OpenTuner.Linux.UI
             bool winterHill = type == 2 || (combined && _combinedNet.SelectedIndex == 1);
             bool pico = type == 0 || (combined && _combinedNet.SelectedIndex == 0);   // index 2: second USB, no network section
             foreach (var c in _combinedSections) c.IsVisible = combined;
+            foreach (var c in _streamSections) c.IsVisible = type == 4;
             foreach (var c in _ipSections) c.IsVisible = pico;
             foreach (var c in _secondSections) c.IsVisible = type == 0;   // two PicoTuners: PicoTuner type only
             foreach (var c in _usbSections) c.IsVisible = usb;
@@ -467,6 +492,11 @@ namespace OpenTuner.Linux.UI
             }
             _s.CheckUpdates = _checkUpdates.IsChecked == true;
             _s.ReceiverType = _type.SelectedIndex;
+            _s.StreamWindows = _streamWindows.SelectedIndex == 0 ? 1 : _streamWindows.SelectedIndex == 1 ? 2 : 4;
+            int buffer;
+            if (int.TryParse(_streamBuffer.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out buffer))
+                _s.StreamCachingMs = Math.Max(200, Math.Min(20000, buffer));
+            _s.StreamAutoReconnect = _streamReconnect.IsChecked == true;
             _s.CombinedNetType = _combinedNet.SelectedIndex == 1 ? 2 : _combinedNet.SelectedIndex == 2 ? 1 : 0;
             _s.UsbInterface = _usbInterface.SelectedIndex;
             _s.UsbUseDefaults = _useDefaults.IsChecked == true;

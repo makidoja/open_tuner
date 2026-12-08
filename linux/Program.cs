@@ -116,6 +116,14 @@ namespace OpenTuner.Linux
             var chatWin = quad.DemoChat(); chatWin.Width = 1400; Shot(chatWin, "chat");
             var settings = new SettingsWindow(new LinuxSettings());
             Shot(settings, "settings");
+            // Network streams: the browser (sample list) and the settings for that receiver type.
+            BatcDirectory.UseForDemo(BatcDirectory.Parse(
+                "{\"repeaters\":[{\"stream_title\":\"GB3FV\",\"stream_output_url\":\"gb3fv\",\"active\":\"90\",\"stream_listed\":\"1\",\"stream_description\":\"<h1>GB3FV Fareham ATV repeater</h1>\"}," +
+                "{\"stream_title\":\"GB3EN\",\"stream_output_url\":\"gb3en\",\"active\":\"60\",\"stream_listed\":\"1\",\"stream_description\":\"GB3EN repeater\"}]," +
+                "\"members\":[{\"stream_title\":\"G8GKQ\",\"stream_output_url\":\"g8gkq\",\"stream_listed\":\"1\",\"stream_description\":\"Mainly Portsdown testing\"}],\"events\":[]}"));
+            var streamSettings = new LinuxSettings { ReceiverType = 4, StreamLiveOnly = false };
+            Shot(new StreamBrowserWindow(streamSettings, new NetworkStreamSource { SaveSettings = () => { } }, () => true), "streams");
+            Shot(new SettingsWindow(streamSettings), "settings-streams");
             var dualSettings = new LinuxSettings { SecondPicoTuner = true, SecondHost = "192.168.1.92" };
             Shot(new SettingsWindow(dualSettings), "settings-dual");
             var usbSettings = new LinuxSettings { ReceiverType = 1, UsbDefaultLnbVolts = new[] { 18, 0 }, UsbDefaultRfInput = 1 };

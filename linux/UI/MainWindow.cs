@@ -27,7 +27,8 @@ namespace OpenTuner.Linux.UI
         /// <summary>The connected back end, or the one CONNECT will start (IP or MiniTiouner USB).</summary>
         // USB (RX A/B) + network receiver (RX C/D) at once.
         private readonly CombinedSource _combined;
-        private IReceiverSource Current => _active ?? (_settings.CombinedMode ? _combined : _settings.UsbMode ? (IReceiverSource)_usb : _pico);
+        private readonly NetworkStreamSource _net = new NetworkStreamSource();
+        private IReceiverSource Current => _active ?? (_settings.StreamMode ? _net : _settings.CombinedMode ? _combined : _settings.UsbMode ? (IReceiverSource)_usb : _pico);
         private readonly ReceiverPanel[] _panels = new ReceiverPanel[4];
         private readonly IVideoPlayer[] _players = new IVideoPlayer[4];
         private readonly QuickTuneView _spectrum = new QuickTuneView();
@@ -185,6 +186,9 @@ namespace OpenTuner.Linux.UI
             _donate.Foreground = LTheme.B(Color.FromRgb(255, 120, 130));
             ToolTip.SetTip(_donate, "Support OpenTuner (M0CKE) development: ko-fi.com/m0cke");
             _donate.Click += (s, e) => OpenUrl(DonateUrl);
+            _streamsButton = TopButton("STREAMS");
+            ToolTip.SetTip(_streamsButton, "BATC streams and network streams: choose what each window plays");
+            _streamsButton.Click += (s, e) => OpenStreams();
             var help = TopButton("HELP");
             help.Click += (s, e) => OpenManual();
             _connect = LTheme.Button("CONNECT", true);
@@ -197,6 +201,7 @@ namespace OpenTuner.Linux.UI
             left.Children.Add(snapshotsButton);
             left.Children.Add(_chatButton);
             left.Children.Add(_spectrumButton);
+            left.Children.Add(_streamsButton);
             left.Children.Add(_hw);
             left.Children.Add(_lnbA);
             left.Children.Add(_lnbB);
@@ -286,7 +291,8 @@ namespace OpenTuner.Linux.UI
             // ---- receiver events (background threads -> UI thread)
             _usb2.Exclude = () => _usb.ClaimedPaths;
             _combined = new CombinedSource(_usb, _pico, _usb2);
-            foreach (IReceiverSource source in new IReceiverSource[] { _pico, _usb, _combined })
+            _net.Bind(_settings);
+            foreach (IReceiverSource source in new IReceiverSource[] { _pico, _usb, _combined, _net })
             {
                 var src = source;
                 src.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => { if (src == _active) OnStatus(rx, st); });
@@ -314,6 +320,12 @@ namespace OpenTuner.Linux.UI
                     string size = "", audio = "";
                     _players[rx]?.MediaInfo(out size, out audio);
                     _panels[rx].ShowMediaInfo(size, audio);
+                    // Network streams: picture up = playing; stream ended = reconnect later.
+                    if (_active == _net && _players[rx] != null)
+                    {
+                        if (_players[rx].StreamEnded) _net.Ended(rx);
+                        else if (size.Length > 0) _net.MarkPlaying(rx, _players[rx].VideoCodecName, size, audio);
+                    }
                 }
             };
 
@@ -698,6 +710,7 @@ namespace OpenTuner.Linux.UI
 
         private void UpdateHardwareLabel()
         {
+            if (_settings.StreamMode) { _hw.Text = "Network streams (BATC, URL)"; return; }
             if (_settings.CombinedMode)
             {
                 string usbName = _usb.Running ? _usb.DeviceName : "MiniTiouner (USB)";
@@ -743,6 +756,15 @@ namespace OpenTuner.Linux.UI
             {
                 if (_settings.UsbMode) { ConnectUsb(); RefreshConnectionState(); return; }
                 if (_settings.CombinedMode) { ConnectCombined(); RefreshConnectionState(); return; }
+                if (_settings.StreamMode)
+                {
+                    _net.Start(_settings);
+                    _active = _net;
+                    _statusText.Text = "Network streams: open STREAMS to choose what each window plays";
+                    UpdateHardwareLabel();
+                    RefreshConnectionState();
+                    return;
+                }
                 try
                 {
                     _pico.Start(_settings);
@@ -802,6 +824,18 @@ namespace OpenTuner.Linux.UI
         private void OnLock(int rx, bool locked)
         {
             if (rx < 0 || rx >= _settings.ActiveReceivers || _players[rx] == null) return;
+            if (_active == _net)
+            {
+                var entry = _net.Assigned(rx);
+                if (locked && entry != null)
+                {
+                    _players[rx].SetVolume(_settings.Volume[rx]);
+                    _players[rx].SetMute(_panels[rx].Muted);
+                    _players[rx].PlayUrl(entry.Url, _settings.StreamCachingMs);
+                }
+                else _players[rx].Stop();
+                return;
+            }
             if (locked)
             {
                 _players[rx].SetVolume(_settings.Volume[rx]);
@@ -822,6 +856,18 @@ namespace OpenTuner.Linux.UI
                 Current.Tune(rx, downlinkKHz, sr);
             }
             _spectrum.SetReceiver(rx, downlinkKHz / 1000.0, false, "");
+        }
+
+        private Button _streamsButton;
+        private StreamBrowserWindow _streams;
+
+        /// <summary>The BATC / network stream browser (browse any time; plays in Network streams mode).</summary>
+        private void OpenStreams()
+        {
+            if (_streams != null) { _streams.Activate(); return; }
+            _streams = new StreamBrowserWindow(_settings, _net, () => _active == _net);
+            _streams.Closed += (s, e) => { _streams = null; _settings.Save(); };
+            _streams.Show(this);
         }
 
         private void TuneFromSpectrum(int rx, long khz, int sr)

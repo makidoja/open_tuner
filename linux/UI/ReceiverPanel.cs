@@ -398,6 +398,7 @@ namespace OpenTuner.Linux.UI
         /// <summary>Show a status update.</summary>
         public void ShowStatus(ReceiverStatus st, bool connected)
         {
+            if (st.StreamState != null) { ShowStream(st, connected); return; }
             bool locked = connected && st.Locked;
             _dot.Foreground = LTheme.B(locked ? LTheme.Green : connected ? LTheme.Amber : LTheme.Muted);
             _lockText.Text = !connected ? "OFFLINE" : locked ? "● LOCKED" : st.ScanState == 1 ? "HEADER" : "NO LOCK";
@@ -434,6 +435,33 @@ namespace OpenTuner.Linux.UI
                 "Frame: " + Or(st.Frame) + "   Pilots: " + Or(st.Pilots) + "\n" +
                 "Null packets: " + Or(st.NullPercent) + (string.IsNullOrEmpty(st.NullPercent) ? "" : "%") + "\n" +
                 "TS to: " + (string.IsNullOrEmpty(st.TsAddress) ? "—" : st.TsAddress + ":" + st.TsPort);
+        }
+
+        /// <summary>A network stream: no tuner, so no lock, MER or margin, only the stream.</summary>
+        private void ShowStream(ReceiverStatus st, bool connected)
+        {
+            bool playing = connected && st.StreamState == "Playing";
+            bool hasStream = !string.IsNullOrEmpty(st.StreamUrl);
+            _dot.Foreground = LTheme.B(playing ? LTheme.Green : hasStream && connected ? LTheme.Amber : LTheme.Muted);
+            _lockText.Text = !connected ? "OFFLINE" : playing ? "● STREAM" : hasStream ? "CONNECTING" : "NO STREAM";
+            _lockText.Foreground = LTheme.B(playing ? LTheme.Green : LTheme.Muted);
+            _lockBadge.Background = LTheme.B(playing ? LTheme.GreenFill : LTheme.Surface2);
+            _service.Text = hasStream ? (st.Service ?? "").Trim() : connected ? "Choose a stream: STREAMS" : "";
+            _bigFreq.Text = hasStream ? "Stream" : "—";
+            _merText.Text = "MER  — dB";
+            _marginText.Text = "Margin  — dB";
+            _merBar.Value = 0;
+            _marginBar.Value = 0;
+            _signal.Clear();
+            _data1.Text =
+                "Stream: " + Or(st.StreamState) + "\n" +
+                "Name: " + Or(st.Service) + "\n" +
+                "Source: " + Or(st.Provider) + "\n" +
+                "URL: " + Or(st.StreamUrl);
+            _data2.Text =
+                "Video: " + Or(st.VideoType) + "\n" +
+                "Picture: " + Or(st.StreamSize) + "\n" +
+                "Audio: " + Or(st.AudioType);
         }
 
         private static string Or(string s) { return string.IsNullOrWhiteSpace(s) ? "—" : s.Trim(); }

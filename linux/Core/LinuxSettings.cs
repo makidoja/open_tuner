@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -55,6 +56,19 @@ namespace OpenTuner.Linux.Core
         public int UsbDetectedReceivers { get; set; } = 1;
         [JsonIgnore]
         public bool UsbMode => ReceiverType == 1;
+        /// <summary>Network streams (BATC, URL): no tuner, the windows play streams (ReceiverType 4).</summary>
+        [JsonIgnore] public bool StreamMode => ReceiverType == 4;
+
+        // ---- network streams (v1.8.0)
+        public int StreamWindows { get; set; } = 4;
+        public int StreamCachingMs { get; set; } = 1500;
+        public bool StreamAutoReconnect { get; set; } = true;
+        public int StreamReconnectSeconds { get; set; } = 10;
+        public bool StreamLiveOnly { get; set; } = true;
+        public string StreamGroup { get; set; } = "All";
+        public List<string> StreamFavourites { get; set; } = new List<string>();
+        public List<StreamEntry> StreamRecent { get; set; } = new List<StreamEntry>();
+        public StreamEntry[] StreamAssigned { get; set; } = new StreamEntry[4];
 
         // ---- MiniTiouner default tuner settings (as the Windows MiniTiouner settings)
         /// <summary>Apply these at every connect (true, as Windows), or keep the last used values (false).</summary>
@@ -80,7 +94,8 @@ namespace OpenTuner.Linux.Core
         {
             get
             {
-                int n = UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : WinterHillMode || DualPico || CombinedMode ? 4 : Receivers;
+                int n = StreamMode ? StreamWindows
+                      : UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : WinterHillMode || DualPico || CombinedMode ? 4 : Receivers;
                 return ReceiverLimit > 0 ? Math.Min(n, ReceiverLimit) : n;
             }
         }
@@ -218,7 +233,14 @@ namespace OpenTuner.Linux.Core
             if (ChatNick == null) ChatNick = "";
             UsbDefaultLoKHz = Fit(UsbDefaultLoKHz, 2, 9750000L);
             UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
-            if (ReceiverType < 0 || ReceiverType > 3) ReceiverType = 0;
+            if (ReceiverType < 0 || ReceiverType > 4) ReceiverType = 0;
+            if (StreamWindows != 1 && StreamWindows != 2) StreamWindows = 4;
+            StreamCachingMs = Math.Max(200, Math.Min(20000, StreamCachingMs));
+            StreamReconnectSeconds = Math.Max(3, Math.Min(300, StreamReconnectSeconds));
+            if (StreamFavourites == null) StreamFavourites = new List<string>();
+            if (StreamRecent == null) StreamRecent = new List<StreamEntry>();
+            if (StreamAssigned == null || StreamAssigned.Length != 4) StreamAssigned = new StreamEntry[4];
+            if (string.IsNullOrWhiteSpace(StreamGroup)) StreamGroup = "All";
             if (CombinedNetType < 0 || CombinedNetType > 2) CombinedNetType = 0;
             if (WinterHillHost == null) WinterHillHost = "";
             if (WinterHillBasePort < 1024 || WinterHillBasePort > 65000) WinterHillBasePort = 9900;

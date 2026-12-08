@@ -32,6 +32,10 @@ namespace OpenTuner.Linux.Core
         public string Ber = "";            // $11
         public string LdpcErrors = "";     // $21
         public long TsErrors = -1;         // TS continuity / TEI errors since tuning (filled for the signal report)
+        // Network streams (no tuner): StreamState is set only for them ("Playing", "Connecting", ...).
+        public string StreamState;
+        public string StreamUrl = "";
+        public string StreamSize = "";
         public string CarrierOffset = "";  // $45
         public int RfPort = -1;            // $33: 0 top/A, 1 bottom/B
         public string TsAddress = "";      // $92 address part

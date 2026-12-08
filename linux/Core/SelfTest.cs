@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -171,6 +172,35 @@ namespace OpenTuner.Linux.Core
                 dp.InjectBroadcast("192.168.1.92", "PicoTuner WH\nBase IP port 10000\n");
                 dp.InjectBroadcast("192.168.1.91", "PicoTuner WH\nBase IP port 9900\n");
                 Check("Once moved, nothing more is sent", sent.Count == 1);
+            }
+
+            {
+                // ---- Network streams: BATC list parsing and the window state
+                string json = "{\"members\":[{\"stream_title\":\"G8GKQ\",\"stream_output_url\":\"g8gkq\",\"stream_listed\":\"1\",\"stream_description\":\"Portsdown\"}," +
+                              "{\"stream_title\":\"NoUrl\",\"stream_listed\":\"1\"}]," +
+                              "\"repeaters\":[{\"stream_title\":\"GB3FV\",\"stream_output_url\":\"gb3fv\",\"active\":\"1234\",\"stream_listed\":\"1\"," +
+                              "\"stream_description\":\"<h1><span>GB3FV &amp; friends</span></h1><p>second line</p>\"}],\"events\":[]}";
+                var parsed = BatcDirectory.Parse(json);
+                Check("BATC list: streams without a URL are left out", parsed.Count == 2);
+                Check("BATC list: live first, RTMP URL", parsed[0].Title == "GB3FV" && parsed[0].Live && parsed[0].Url == "rtmp://rtmp.batc.org.uk/live/gb3fv");
+                Check("BATC list: HTML description shown as text", parsed[0].ShortDescription == "GB3FV & friends");
+                Check("BATC list: member group", parsed[1].Group == "Member" && !parsed[1].Live);
+
+                var ns = new LinuxSettings { ReceiverType = 4, StreamWindows = 2 };
+                Check("Network streams: windows from the setting", ns.StreamMode && ns.ActiveReceivers == 2);
+                var net = new NetworkStreamSource { SaveSettings = () => { } };
+                var locks = new List<string>();
+                net.LockChanged += (rx, on) => locks.Add(rx + (on ? "+" : "-"));
+                net.Start(ns);
+                net.Play(1, new StreamEntry("GB3FV", "rtmp://rtmp.batc.org.uk/live/gb3fv"), true);
+                Check("Network streams: play starts the window", locks.LastOrDefault() == "1+" && net.State(1) == "Connecting" && ns.StreamRecent.Count == 1);
+                net.MarkPlaying(1, "h264", "1280 x 720", "");
+                Check("Network streams: picture up = playing", net.State(1) == "Playing" && net.GetStatus(1).StreamState == "Playing");
+                net.Ended(1);
+                Check("Network streams: a dropped stream waits to reconnect", net.State(1).StartsWith("Offline") && locks.LastOrDefault() == "1-");
+                net.StopWindow(1);
+                Check("Network streams: stop clears the window", net.Assigned(1) == null && net.State(1) == "Idle");
+                net.Stop();
             }
 
             Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&

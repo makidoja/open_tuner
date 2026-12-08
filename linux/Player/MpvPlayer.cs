@@ -85,6 +85,7 @@ namespace OpenTuner.Linux.Player
             SetMute(_mute);
             Log.Information("RX{Rx} MPV: ready (window 0x{Wid:X})", _rx + 1, wid);
             if (_pipe != null && Playing) Command("loadfile", "otts://rx" + (_rx + 1));
+            else if (_url != null && Playing) { UrlOptions(true, _cachingMs); Command("loadfile", _url); }
         }
 
         private void Opt(string name, string value) { Mpv.mpv_set_option_string(_mpv, name, value); }
@@ -104,8 +105,46 @@ namespace OpenTuner.Linux.Player
             }
         }
 
+        private string _url;
+
+        public void PlayUrl(string url, int cachingMs)
+        {
+            _pipe = null;
+            _url = url;
+            _end = false;
+            Playing = true;
+            if (_mpv != IntPtr.Zero) UrlOptions(true, cachingMs);
+            _cachingMs = cachingMs;
+            Command("loadfile", url);              // no-op until the window exists (Attach loads it)
+            Log.Information("RX{Rx} MPV: play URL {Url}", _rx + 1, url);
+        }
+
+        private int _cachingMs = 1500;
+
+        /// <summary>URL streams need a cache and normal probing; the receiver TS doesn't.</summary>
+        private void UrlOptions(bool url, int cachingMs)
+        {
+            Mpv.mpv_set_property_string(_mpv, "cache", url ? "yes" : "no");
+            Mpv.mpv_set_property_string(_mpv, "cache-secs", (Math.Max(200, cachingMs) / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+            Mpv.mpv_set_property_string(_mpv, "demuxer-lavf-probe-info", url ? "auto" : "nostreams");
+            Mpv.mpv_set_property_string(_mpv, "network-timeout", "10");
+        }
+
+        public bool StreamEnded
+        {
+            get
+            {
+                if (_url == null || !Playing || _mpv == IntPtr.Zero) return false;
+                return Mpv.Get(_mpv, "eof-reached") == "yes" || Mpv.Get(_mpv, "idle-active") == "yes";
+            }
+        }
+
+        public string VideoCodecName => _mpv == IntPtr.Zero || !Playing ? "" : Mpv.Get(_mpv, "video-format");
+
         public void Play(TsPipe pipe)
         {
+            if (_url != null && _mpv != IntPtr.Zero) UrlOptions(false, _cachingMs);
+            _url = null;
             _pipe = pipe;
             _end = false;
             Playing = true;

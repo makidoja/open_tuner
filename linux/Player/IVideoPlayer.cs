@@ -12,6 +12,12 @@ namespace OpenTuner.Linux.Player
         string Name { get; }
         bool Playing { get; }
         void Play(TsPipe pipe);
+        /// <summary>Network streams: play a URL directly (RTMP, SRT, RTSP, HLS, HTTP, UDP, a file).</summary>
+        void PlayUrl(string url, int cachingMs);
+        /// <summary>A URL stream ended or failed (for reconnecting).</summary>
+        bool StreamEnded { get; }
+        /// <summary>Video codec the decoder reports (URL streams), empty if unknown.</summary>
+        string VideoCodecName { get; }
         void Stop();
         void SetVolume(int volume);   // 0..100
         void SetMute(bool mute);
@@ -66,6 +72,9 @@ namespace OpenTuner.Linux.Player
         public string Name => "None";
         public bool Playing => false;
         public void Play(TsPipe pipe) { }
+        public void PlayUrl(string url, int cachingMs) { }
+        public bool StreamEnded => false;
+        public string VideoCodecName => "";
         public void Stop() { }
         public void SetVolume(int volume) { }
         public void SetMute(bool mute) { }

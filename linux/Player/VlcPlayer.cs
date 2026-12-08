@@ -87,9 +87,54 @@ namespace OpenTuner.Linux.Player
             }
         }
 
+        private bool _urlMode;
+
+        public void PlayUrl(string url, int cachingMs)
+        {
+            Stop();
+            _urlMode = true;
+            _media = new Media(_libVlc, new Uri(url));
+            _media.AddOption(":network-caching=" + Math.Max(200, cachingMs));
+            _player = new MediaPlayer(_media);
+            _player.Volume = _volume;
+            _player.Mute = _mute;
+            _view.MediaPlayer = _player;
+            _player.Play();
+            Playing = true;
+            Log.Information("RX{Rx} VLC: play URL {Url}", _rx + 1, url);
+        }
+
+        public bool StreamEnded
+        {
+            get
+            {
+                var p = _player;
+                if (!_urlMode || !Playing || p == null) return false;
+                var state = p.State;
+                return state == VLCState.Ended || state == VLCState.Error || state == VLCState.Stopped;
+            }
+        }
+
+        public string VideoCodecName
+        {
+            get
+            {
+                try
+                {
+                    var media = _player?.Media;
+                    if (media == null) return "";
+                    foreach (var t in media.Tracks)
+                        if (t.TrackType == TrackType.Video) return media.CodecDescription(TrackType.Video, t.Codec) ?? "";
+                }
+                catch { }
+                return "";
+            }
+        }
+
         public void Play(TsPipe pipe)
         {
             Stop();
+            _urlMode = false;
             _input = new PipeInput(pipe);
             _media = new Media(_libVlc, _input);
             _player = new MediaPlayer(_media);
