@@ -1,0 +1,28 @@
+# OpenTuner M0CKE v1.7.7 beta
+
+**This is a beta for testers.** Version 1.7.6 stays the normal download, and the update check does not offer this beta. Please send reports to jim@m0cke.co.uk.
+
+## New
+
+- **Network streams: BATC streams and any URL.** Choose the source **Network streams (BATC, URL)** and press **CONNECT**: up to four windows, each playing a BATC stream or a stream you type in (SRT, UDP, HTTP / HLS, RTSP, RTMP or a file). No tuner needed. A stream that drops is retried every 10 s, and each window's stream comes back when OpenTuner starts again. Use the **VLC** or **MPV** player.
+- **BATC stream browser** (**Source settings** with the Network streams source): BATC's live stream list with search, *live now only*, repeaters / members / events, **favourites**, recently played and a box for any URL. Pick the window (RX A to D) and press **PLAY**.
+- **Chat channels.** The **CHAT** button in the chat window switches between the QO-100 wideband chat and any BATC stream's own chat: pick a stream that's live now, or type a stream name (for example *gb3fv*). Your choice is remembered.
+- **Higher symbol rates.** 3000 and 4000 kS are in the symbol-rate list, and any rate up to 5000 kS can now be typed in the box (press Enter). For terrestrial DATV and repeaters such as 4000 kS.
+
+## Also changed
+
+- **LongMynd:** reconnects with a fresh connection after a LongMynd reboot or network drop; "Locked, no TS" is shown and recovered when the TS stops while locked; test mode shows **TS ONLY** with no made-up RF values. (Not yet tested on LongMynd hardware.)
+- MER shows "—" where there is no measurement (streams, test mode).
+
+## Not yet
+
+- Streams and tuners in the same layout (a tuner in RX A, a stream in RX C) is planned for a later version: for now a window shows either the tuner source or streams.
+- Recording and UDP output of stream windows.
+
+## Installation
+
+Run `OpenTuner-M0CKE-1.7.7-Setup.exe`. It installs over earlier versions and keeps your settings. To go back, install 1.7.6 again.
+
+If OpenTuner is useful to you, you can support its development on Ko-fi: https://ko-fi.com/m0cke. Thank you!
+
+**73 de M0CKE**
