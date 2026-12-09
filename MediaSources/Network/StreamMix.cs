@@ -46,6 +46,14 @@ namespace opentuner.MediaSources.Network
             TunerWindows = tunerWindows;
             ScreenWindows = net == null ? tunerWindows : ScreenFor(tunerWindows, net.Settings.ExtraWindows);
             Active = net != null;
+            // A receiver window switched to a stream is for this session only: every CONNECT
+            // starts with all receiver windows on the receiver (extra stream windows keep theirs).
+            if (Active && net.Settings.Override != null)
+            {
+                bool any = false;
+                for (int i = 0; i < net.Settings.Override.Length; i++) { any |= net.Settings.Override[i]; net.Settings.Override[i] = false; }
+                if (any) { net.SaveSettings(); Log.Information("Stream windows: receiver windows back on the receiver at connect"); }
+            }
             if (Active)
                 Log.Information("Stream windows: {Tuner} receiver window(s), {Screen} on screen", TunerWindows, ScreenWindows);
             return ScreenWindows;
