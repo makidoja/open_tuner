@@ -228,6 +228,9 @@ namespace OpenTuner.Linux.UI
             ShowWindows();
         }
 
+        /// <summary>The main window changed a window's stream.</summary>
+        public void Refresh() { ShowWindows(); }
+
         private void ShowWindows()
         {
             bool can = _canPlay();

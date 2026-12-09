@@ -21,6 +21,9 @@ namespace OpenTuner.Linux.UI
         public readonly int Rx;
         public event Action<int, long, int> TuneRequested;       // rx, downlink kHz, SR
         public event Action<int> SnapshotRequested;
+        /// <summary>The STREAM badge was clicked: stop the stream (a receiver window goes back to the tuner).</summary>
+        public event Action<int> StopStreamRequested;
+        private bool _showingStream;
         public event Action<int> FullScreenRequested;
         public event Action<int, bool> MuteChanged;
         public event Action<int, int> VolumeChanged;
@@ -115,6 +118,7 @@ namespace OpenTuner.Linux.UI
 
             var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,*"), Height = 34, Margin = new Thickness(0, 0, 0, 6) };
             Add(header, _dot, 0); Add(header, _title, 1); Add(header, _speaker, 2); Add(header, _volume, 3);
+            _lockBadge.PointerPressed += (s, e) => { if (_showingStream) StopStreamRequested?.Invoke(Rx); };
             Add(header, _snapshot, 4); Add(header, _full, 5); Add(header, _lockBadge, 6); Add(header, _service, 7);
             _speaker.Margin = new Thickness(0, 2, 0, 2);
             _snapshot.Margin = new Thickness(4, 2, 4, 2);
@@ -408,6 +412,9 @@ namespace OpenTuner.Linux.UI
         /// <summary>Show a status update.</summary>
         public void ShowStatus(ReceiverStatus st, bool connected)
         {
+            _showingStream = st.StreamState != null && !string.IsNullOrEmpty(st.StreamUrl);
+            _lockBadge.Cursor = _showingStream ? new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) : Avalonia.Input.Cursor.Default;
+            ToolTip.SetTip(_lockBadge, _showingStream ? "Click to stop the stream" : null);
             if (st.StreamState != null) { ShowStream(st, connected); return; }
             bool locked = connected && st.Locked;
             _dot.Foreground = LTheme.B(locked ? LTheme.Green : connected ? LTheme.Amber : LTheme.Muted);

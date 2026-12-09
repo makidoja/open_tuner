@@ -256,6 +256,7 @@ namespace OpenTuner.Linux.UI
                 p.VolumeChanged += (r, v) => { _settings.Volume[r] = v; _players[r]?.SetVolume(v); };
                 p.MuteChanged += (r, m) => { _settings.Muted[r] = m; _players[r]?.SetMute(m); };
                 p.SnapshotRequested += r => Snapshot(r);
+                p.StopStreamRequested += r => { StopStreamIn(r); _streams?.Refresh(); };
                 p.FullScreenRequested += r => ToggleFullScreen(r);
                 p.ExitFullScreenRequested += r => ExitFullScreen();
                 p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
