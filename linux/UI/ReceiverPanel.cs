@@ -59,7 +59,8 @@ namespace OpenTuner.Linux.UI
         public Control Bottom { get; }
         public Border VideoArea => _videoHost;
 
-        public static readonly int[] SymbolRates = { 33, 66, 125, 250, 333, 500, 1000, 1500, 2000 };
+        // Terrestrial DATV uses higher rates (e.g. 4000 kS repeaters in VK); any rate can also be typed.
+        public static readonly int[] SymbolRates = { 33, 66, 125, 250, 333, 500, 1000, 1500, 2000, 3000, 4000 };
 
         public ReceiverPanel(int rx)
         {
@@ -158,6 +159,7 @@ namespace OpenTuner.Linux.UI
             _freq = LTheme.TextBox(); ToolTip.SetTip(_freq, "Downlink frequency, MHz");
             _lo = LTheme.TextBox(); ToolTip.SetTip(_lo, "LNB LO, MHz");
             _sr = LTheme.Combo();
+            _sr.IsEditable = true;      // pick a rate or type one (kS)
             foreach (int s in SymbolRates) _sr.Items.Add(s.ToString(CultureInfo.InvariantCulture));
             _rf = LTheme.Combo();
             _rf.Items.Add("RF A"); _rf.Items.Add("RF B");
@@ -356,8 +358,17 @@ namespace OpenTuner.Linux.UI
             _lo.Text = (offsetKHz / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
             _sr.SelectedItem = sr.ToString(CultureInfo.InvariantCulture);
             if (_sr.SelectedItem == null) { _sr.Items.Add(sr.ToString(CultureInfo.InvariantCulture)); _sr.SelectedItem = sr.ToString(CultureInfo.InvariantCulture); }
+            _sr.Text = sr.ToString(CultureInfo.InvariantCulture);
             _rf.SelectedIndex = Math.Max(0, Math.Min(1, rfPort));
             _updating = false;
+        }
+
+        /// <summary>The rate picked or typed: 1 to 9000 kS ("4000", "4000 kS").</summary>
+        private bool TrySymbolRate(out int sr)
+        {
+            string text = (_sr.Text ?? _sr.SelectedItem as string ?? "").Trim();
+            text = text.Replace("kS", "").Replace("KS", "").Replace("ks", "").Trim();
+            return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out sr) && sr >= 1 && sr <= 9000;
         }
 
         private void RequestTune()
@@ -365,7 +376,7 @@ namespace OpenTuner.Linux.UI
             long khz;
             int sr;
             if (!TryMHzToKHz(_freq.Text, out khz) || khz < 100000) { _freq.Focus(); return; }
-            if (!int.TryParse(_sr.SelectedItem as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out sr) || sr <= 0) return;
+            if (!TrySymbolRate(out sr)) { _sr.Focus(); return; }
             long lo;
             if (TryMHzToKHz(_lo.Text, out lo)) OffsetChanged?.Invoke(Rx, lo);
             TuneRequested?.Invoke(Rx, khz, sr);
