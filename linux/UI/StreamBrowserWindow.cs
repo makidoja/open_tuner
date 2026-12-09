@@ -91,7 +91,12 @@ namespace OpenTuner.Linux.UI
             _group.SelectionChanged += (o, e) => { _s.StreamGroup = (string)_group.SelectedItem ?? "All"; Fill(); };
             _liveOnly.IsCheckedChanged += (o, e) => { _s.StreamLiveOnly = _liveOnly.IsChecked == true; Fill(); };
             _refresh.Click += async (o, e) => await RefreshList(true);
-            _list.SelectionChanged += (o, e) => UpdateButtons();
+            _list.SelectionChanged += (o, e) =>
+            {
+                var picked = Selected();      // the chosen stream's address goes into the URL box
+                if (picked != null) { _url.Text = picked.Group == "URL" ? picked.Description : picked.Url; _urlName.Text = picked.Title; }
+                UpdateButtons();
+            };
             _list.DoubleTapped += (o, e) => PlaySelected(false);
             _play.Click += (o, e) => PlaySelected(true);
             _stop.Click += (o, e) => { _net.StopWindow(_window.SelectedIndex); ShowWindows(); };
