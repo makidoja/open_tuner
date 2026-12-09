@@ -17,7 +17,8 @@ namespace OpenTuner.Linux.UI
         private readonly TextBlock _error;
         private readonly ComboBox _receivers, _player;
         private readonly CheckBox _discover, _rememberMute, _autoConnect, _second, _autoMove, _streamReconnect;
-        private readonly ComboBox _streamWindows;
+        private readonly ComboBox _streamWindows, _streamExtra;
+        private Control[] _extraSections;
         private readonly TextBox _streamBuffer;
         private Control[] _streamSections = new Control[0];
         private readonly PicoTunerIp _pico;
@@ -295,9 +296,25 @@ namespace OpenTuner.Linux.UI
             var streamCard = LTheme.Card(streams.Grid);
             _streamSections = new Control[] { streamHead, streamCard };
 
+            // ---- stream windows beside the receivers (any tuner type)
+            var extra = new LTheme.FieldGrid(220);
+            _streamExtra = LTheme.Combo();
+            _streamExtra.Items.Add("None"); _streamExtra.Items.Add("1"); _streamExtra.Items.Add("2");
+            _streamExtra.SelectedIndex = Math.Max(0, Math.Min(2, _s.StreamExtraWindows));
+            extra.Add("Extra stream windows", _streamExtra);
+            var extraNote = LTheme.Label("With 1 or 2 receivers: windows beside them for BATC / network streams " +
+                "(2 receivers + 2 streams = RX A/B live, RX C/D streams). Any receiver window can also show a stream: " +
+                "STREAMS → PLAY in that window; STOP gives it back to the receiver.", 11);
+            extraNote.TextWrapping = TextWrapping.Wrap;
+            extraNote.MaxWidth = 370;
+            extra.Add("", extraNote, 62);
+            var extraHead = Section("STREAM WINDOWS  (beside the receivers)");
+            var extraCard = LTheme.Card(extra.Grid);
+            _extraSections = new Control[] { extraHead, extraCard };
+
             var combinedHead = Section("TWO RECEIVERS  (RX A / B on USB, RX C / D on the second)");
             var combinedCard = LTheme.Card(combined.Grid);
-            foreach (var c in new Control[] { streamHead, streamCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
+            foreach (var c in new Control[] { streamHead, streamCard, extraHead, extraCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
             _ipSections = new Control[] { ipHead, ipCard };
             _secondSections = new Control[] { secondHead, secondCard };
             _whSections = new Control[] { whHead, whCard };
@@ -378,6 +395,7 @@ namespace OpenTuner.Linux.UI
             bool pico = type == 0 || (combined && _combinedNet.SelectedIndex == 0);   // index 2: second USB, no network section
             foreach (var c in _combinedSections) c.IsVisible = combined;
             foreach (var c in _streamSections) c.IsVisible = type == 4;
+            if (_extraSections != null) foreach (var c in _extraSections) c.IsVisible = type != 4;
             foreach (var c in _ipSections) c.IsVisible = pico;
             foreach (var c in _secondSections) c.IsVisible = type == 0;   // two PicoTuners: PicoTuner type only
             foreach (var c in _usbSections) c.IsVisible = usb;
@@ -493,6 +511,7 @@ namespace OpenTuner.Linux.UI
             _s.CheckUpdates = _checkUpdates.IsChecked == true;
             _s.ReceiverType = _type.SelectedIndex;
             _s.StreamWindows = _streamWindows.SelectedIndex == 0 ? 1 : _streamWindows.SelectedIndex == 1 ? 2 : 4;
+            _s.StreamExtraWindows = Math.Max(0, _streamExtra.SelectedIndex);
             int buffer;
             if (int.TryParse(_streamBuffer.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out buffer))
                 _s.StreamCachingMs = Math.Max(200, Math.Min(20000, buffer));

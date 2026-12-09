@@ -15,6 +15,8 @@ Installed copies get these through **UPDATE**; or download the beta again.
 
 ### New
 
+- **Streams and live receivers together.** **SETTINGS → Stream windows**: add 1 or 2 windows for streams beside your receivers, for example RX A/B live off air and RX C/D BATC streams. Any receiver window can also show a stream: **STREAMS → PLAY** in that window; **STOP** gives it back to the receiver. Before CONNECT, **CHOOSE** sets what each stream window plays.
+
 - **AV1 reception.** AV1 video in the transport stream (DVB-S2 / S2X AV1 transmissions) now shows a picture with MPV or VLC. OpenTuner spots AV1 from the PMT and hands it to the player in a form it can play; H.264, H.265 and H.266 are passed on unchanged. The bundled MPV now includes the dav1d AV1 decoder. Based on the AV1 work in DH1RK's OpenTuner.
 
 - **Network streams: BATC streams and any URL.** In **SETTINGS → Receiver** choose **Network streams** (1, 2 or 4 windows, network buffer, reconnect) and press **CONNECT**. Each window plays a BATC stream or a stream you type in (SRT, UDP, HTTP / HLS, RTSP, RTMP or a file). No tuner needed. A stream that drops is retried, and each window's stream comes back when OpenTuner starts again.

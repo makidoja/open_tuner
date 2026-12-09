@@ -52,9 +52,9 @@ namespace OpenTuner.Linux.Core
             {
                 _state[rx] = Assigned(rx) != null ? "Connecting" : "Idle";
                 Publish(rx);
-                if (rx < _s.ActiveReceivers && Assigned(rx) != null) LockChanged?.Invoke(rx, true);
+                if (rx < _s.ScreenWindows && _s.IsStreamWindow(rx) && Assigned(rx) != null) LockChanged?.Invoke(rx, true);
             }
-            Log.Information("Network streams: {N} windows", _s.ActiveReceivers);
+            Log.Information("Network streams: {N} windows", _s.ScreenWindows);
         }
 
         public void Stop()

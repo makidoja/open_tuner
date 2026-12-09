@@ -186,6 +186,15 @@ namespace OpenTuner.Linux.Core
                 Check("BATC list: HTML description shown as text", parsed[0].ShortDescription == "GB3FV & friends");
                 Check("BATC list: member group", parsed[1].Group == "Member" && !parsed[1].Live);
 
+                var mix = new LinuxSettings { ReceiverType = 1, UsbDetectedReceivers = 2, StreamExtraWindows = 2 };
+                Check("Mixed: 2 receivers + 2 stream windows = 4 on screen, C/D streams",
+                    mix.ActiveReceivers == 2 && mix.ScreenWindows == 4 && !mix.IsStreamWindow(0) && !mix.IsStreamWindow(1) && mix.IsStreamWindow(2) && mix.IsStreamWindow(3));
+                mix.StreamOverride[1] = true;
+                Check("Mixed: a receiver window switched to a stream", mix.IsStreamWindow(1) && !mix.IsStreamWindow(0));
+                var mix1 = new LinuxSettings { ReceiverType = 1, UsbDetectedReceivers = 1, StreamExtraWindows = 1 };
+                Check("Mixed: 1 receiver + 1 stream = 2 windows", mix1.ScreenWindows == 2 && mix1.IsStreamWindow(1));
+                var wh4 = new LinuxSettings { ReceiverType = 2, StreamExtraWindows = 2 };
+                Check("Mixed: 4 receivers leave no room for extra stream windows", wh4.ScreenWindows == 4 && !wh4.IsStreamWindow(3));
                 var ns = new LinuxSettings { ReceiverType = 4, StreamWindows = 2 };
                 Check("Network streams: windows from the setting", ns.StreamMode && ns.ActiveReceivers == 2);
                 var streams = new NetworkStreamSource { SaveSettings = () => { } };

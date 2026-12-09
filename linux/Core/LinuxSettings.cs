@@ -61,6 +61,10 @@ namespace OpenTuner.Linux.Core
 
         // ---- network streams (v1.8.0)
         public int StreamWindows { get; set; } = 4;
+        /// <summary>With a tuner: extra windows beside the receivers that play streams (0 to 2).</summary>
+        public int StreamExtraWindows { get; set; } = 0;
+        /// <summary>With a tuner: receiver windows switched to play a stream instead (from STREAMS).</summary>
+        public bool[] StreamOverride { get; set; } = new bool[4];
         public int StreamCachingMs { get; set; } = 1500;
         public bool StreamAutoReconnect { get; set; } = true;
         public int StreamReconnectSeconds { get; set; } = 10;
@@ -98,6 +102,31 @@ namespace OpenTuner.Linux.Core
                       : UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : WinterHillMode || DualPico || CombinedMode ? 4 : Receivers;
                 return ReceiverLimit > 0 ? Math.Min(n, ReceiverLimit) : n;
             }
+        }
+
+        /// <summary>
+        /// Windows on screen: the receivers, plus any extra stream windows (a 1- or 2-receiver
+        /// tuner with streams beside it, e.g. RX A/B live and RX C/D streams).
+        /// </summary>
+        [JsonIgnore]
+        public int ScreenWindows
+        {
+            get
+            {
+                int n = ActiveReceivers;
+                if (StreamMode || ReceiverLimit > 0) return n;
+                int extra = Math.Max(0, Math.Min(2, StreamExtraWindows));
+                if (extra == 0 || n >= 4) return n;
+                return n + extra >= 3 ? 4 : n + extra;    // 3 windows would not tile: 2 x 2 instead
+            }
+        }
+
+        /// <summary>A window that plays a network stream rather than the tuner.</summary>
+        public bool IsStreamWindow(int rx)
+        {
+            if (StreamMode) return true;
+            if (rx >= ActiveReceivers) return true;
+            return StreamOverride != null && rx >= 0 && rx < StreamOverride.Length && StreamOverride[rx];
         }
 
         /// <summary>
@@ -240,6 +269,8 @@ namespace OpenTuner.Linux.Core
             UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
             if (ReceiverType < 0 || ReceiverType > 4) ReceiverType = 0;
             if (StreamWindows != 1 && StreamWindows != 2) StreamWindows = 4;
+            if (StreamOverride == null || StreamOverride.Length != 4) StreamOverride = new bool[4];
+            StreamExtraWindows = Math.Max(0, Math.Min(2, StreamExtraWindows));
             StreamCachingMs = Math.Max(200, Math.Min(20000, StreamCachingMs));
             StreamReconnectSeconds = Math.Max(3, Math.Min(300, StreamReconnectSeconds));
             if (StreamFavourites == null) StreamFavourites = new List<string>();

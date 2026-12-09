@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -105,7 +106,7 @@ namespace OpenTuner.Linux.UI
             _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
             _spectrumButton.Content = narrow ? "QO-100" : "QO-100 SPECTRUM";
-            bool four = _settings.ActiveReceivers == 4;
+            bool four = _settings.ScreenWindows == 4;
             bool fourLnbs = _settings.DualPico || _settings.CombinedMode;   // a BATC WinterHill has 4 receivers but 2 LNB supplies
             // Two PicoTuners: "1 LNB A: 18 V (H)" needs ~170 px; below 1900 px use the short form "1A: 18 V".
             bool compact = fourLnbs && width < 1900;
@@ -113,7 +114,7 @@ namespace OpenTuner.Linux.UI
             _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = fourLnbs ? (compact ? (narrow ? 104 : 118) : 172) : narrow ? 128 : 150;
             if (four && width < 2100) _hw.IsVisible = false;
             _donate.Content = narrow || (four && width < 1650) ? "♥" : "♥ DONATE";
-            double panel = width / (four ? 2 : Math.Max(1, _settings.ActiveReceivers));
+            double panel = width / (four ? 2 : Math.Max(1, _settings.ScreenWindows));
             if (four)
             {
                 // Tabs / tune column left of each video; the header shares what is left.
@@ -295,8 +296,8 @@ namespace OpenTuner.Linux.UI
             foreach (IReceiverSource source in new IReceiverSource[] { _pico, _usb, _combined, _net })
             {
                 var src = source;
-                src.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => { if (src == _active) OnStatus(rx, st); });
-                src.LockChanged += (rx, locked) => Dispatcher.UIThread.Post(() => { if (src == _active) OnLock(rx, locked); });
+                src.StatusChanged += (rx, st) => Dispatcher.UIThread.Post(() => { if (Routes(src, rx)) OnStatus(rx, st); });
+                src.LockChanged += (rx, locked) => Dispatcher.UIThread.Post(() => { if (Routes(src, rx)) OnLock(rx, locked); });
             }
             _usb.Bind(_settings);
             _pico.HostLearned += (unit, ip) => Dispatcher.UIThread.Post(() =>
@@ -313,15 +314,17 @@ namespace OpenTuner.Linux.UI
             _tsTimer.Tick += (s, e) =>
             {
                 ScanTick();
-                for (int rx = 0; rx < _settings.ActiveReceivers; rx++)
+                for (int rx = 0; rx < _settings.ScreenWindows; rx++)
                 {
-                    Current.Stats[rx].Tick();
-                    _panels[rx].ShowTsStats(Current.Stats[rx]);
+                    var statsSource = _settings.IsStreamWindow(rx) ? _net : Current;
+                    if (rx >= statsSource.Stats.Length) continue;
+                    statsSource.Stats[rx].Tick();
+                    _panels[rx].ShowTsStats(statsSource.Stats[rx]);
                     string size = "", audio = "";
                     _players[rx]?.MediaInfo(out size, out audio);
                     _panels[rx].ShowMediaInfo(size, audio);
                     // Network streams: picture up = playing; stream ended = reconnect later.
-                    if (_active == _net && _players[rx] != null)
+                    if (_active != null && _settings.IsStreamWindow(rx) && _players[rx] != null)
                     {
                         if (_players[rx].StreamEnded) _net.Ended(rx);
                         else if (size.Length > 0) _net.MarkPlaying(rx, _players[rx].VideoCodecName, size, audio);
@@ -555,7 +558,7 @@ namespace OpenTuner.Linux.UI
                     var st = rx >= 0 && rx < 4 ? _lastStatus[rx] : null;
                     if (st != null) try { st.TsErrors = rx < Current.Stats.Length ? Current.Stats[rx].Errors : -1; } catch { st.TsErrors = -1; }
                     return st;
-                }, () => _settings.ActiveReceivers);
+                }, () => _settings.ScreenWindows);
             return _chat;
         }
 
@@ -583,7 +586,7 @@ namespace OpenTuner.Linux.UI
 
         private void ConnectUsb()
         {
-            int before = _settings.ActiveReceivers;
+            int before = _settings.ScreenWindows;
             if (_settings.UsbUseDefaults)
             {
                 _settings.ApplyUsbDefaults();
@@ -608,7 +611,7 @@ namespace OpenTuner.Linux.UI
                 _active = null;
                 _statusText.Text = "Could not connect: " + ex.Message;
             }
-            if (_settings.ActiveReceivers != before)
+            if (_settings.ScreenWindows != before)
             {
                 LayoutReceivers();
                 CreatePlayers();
@@ -657,7 +660,7 @@ namespace OpenTuner.Linux.UI
             _receiversGrid.ColumnDefinitions.Clear();
             _receiversGrid.RowDefinitions.Clear();
             foreach (var panel in _panels) { Grid.SetColumn(panel, 0); Grid.SetColumnSpan(panel, 1); Grid.SetRow(panel, 0); Grid.SetRowSpan(panel, 1); }
-            int n = _settings.ActiveReceivers;
+            int n = _settings.ScreenWindows;
             // 1 or 2 receivers side by side; 4 (two PicoTuners) as a 2 x 2 grid: A B / C D.
             int cols = n == 4 ? 2 : n, rows = n == 4 ? 2 : 1;
             for (int c = 0; c < cols; c++) _receiversGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
@@ -672,13 +675,14 @@ namespace OpenTuner.Linux.UI
                 _receiversGrid.Children.Add(p);
                 p.SetQuad(n == 4);
             }
-            _spectrum.Receivers = n;
+            int tuners = Math.Min(n, _settings.ActiveReceivers);   // quick tune: receivers only, not stream windows
+            _spectrum.Receivers = tuners;
             // Two units (two PicoTuners, or USB + network): four LNB supplies. WinterHill: LNB A / B only.
             _lnbC.IsVisible = _lnbD.IsVisible = _settings.DualPico || _settings.CombinedMode;
             LabelLnbs(_settings.DualPico || _settings.CombinedMode);
-            ShowScanRows(n);
-            _specTitle.Text = n == 4 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
-                : n == 2 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B"
+            ShowScanRows(tuners);
+            _specTitle.Text = tuners == 4 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
+                : tuners == 2 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B"
                 : "BATC WIDEBAND QUICK TUNE  •  click a signal to tune";
             FitToWidth(Bounds.Width > 0 ? Bounds.Width : Width);
         }
@@ -700,7 +704,7 @@ namespace OpenTuner.Linux.UI
             {
                 _players[rx]?.Dispose();
                 _players[rx] = null;
-                if (rx >= _settings.ActiveReceivers) continue;
+                if (rx >= _settings.ScreenWindows) continue;
                 _players[rx] = _demo ? new NullPlayer("") : Players.Create(_settings.Player, rx);
                 _players[rx].SetVolume(_settings.Volume[rx]);
                 _players[rx].SetMute(_panels[rx].Muted);
@@ -748,14 +752,15 @@ namespace OpenTuner.Linux.UI
             {
                 for (int rx = 0; rx < 4; rx++) { _players[rx]?.Stop(); _lastStatus[rx] = null; }
                 Current.Stop();
+                if (_net.Running) _net.Stop();
                 _active = null;
                 _settings.Save();
                 UpdateHardwareLabel();
             }
             else
             {
-                if (_settings.UsbMode) { ConnectUsb(); RefreshConnectionState(); return; }
-                if (_settings.CombinedMode) { ConnectCombined(); RefreshConnectionState(); return; }
+                if (_settings.UsbMode) { ConnectUsb(); StartStreamWindows(); RefreshConnectionState(); return; }
+                if (_settings.CombinedMode) { ConnectCombined(); StartStreamWindows(); RefreshConnectionState(); return; }
                 if (_settings.StreamMode)
                 {
                     _net.Start(_settings);
@@ -783,8 +788,70 @@ namespace OpenTuner.Linux.UI
                     _active = null;
                     _statusText.Text = "Could not connect: " + ex.Message;
                 }
+                StartStreamWindows();
             }
             RefreshConnectionState();
+        }
+
+        /// <summary>
+        /// Which source a window follows: the tuner, or the stream player for stream windows
+        /// (extra windows beside the receivers, or a receiver window switched to a stream).
+        /// </summary>
+        private bool Routes(IReceiverSource src, int rx)
+        {
+            if (_active == null) return false;
+            if (src == _net) return _net.Running && _settings.IsStreamWindow(rx);
+            return src == _active && !_settings.IsStreamWindow(rx);
+        }
+
+        /// <summary>A tuner is connected: start the stream windows alongside it.</summary>
+        private void StartStreamWindows()
+        {
+            if (_active == null || _active == _net || _settings.StreamMode) return;
+            bool any = false;
+            for (int rx = 0; rx < _settings.ScreenWindows; rx++) any |= _settings.IsStreamWindow(rx);
+            if (!any) return;
+            _net.Start(_settings);
+            Log.Information("Stream windows beside the receivers: {List}", string.Join(",",
+                Enumerable.Range(0, _settings.ScreenWindows).Where(_settings.IsStreamWindow).Select(i => "RX " + (char)('A' + i))));
+        }
+
+        /// <summary>Stream browser PLAY / CHOOSE: a stream in a window (a receiver window becomes a stream window).</summary>
+        private void PlayStreamIn(int rx, StreamEntry entry)
+        {
+            if (rx < 0 || rx >= _settings.ScreenWindows) return;
+            if (!_settings.StreamMode && rx < _settings.ActiveReceivers && !_settings.StreamOverride[rx])
+            {
+                _settings.StreamOverride[rx] = true;
+                _players[rx]?.Stop();
+                Log.Information("RX {Rx}: receiver window now plays a stream", (char)('A' + rx));
+            }
+            if (_active != null && _active != _net && !_net.Running) _net.Start(_settings);
+            _net.Play(rx, entry);
+        }
+
+        /// <summary>Stream browser STOP: a receiver window goes back to the receiver.</summary>
+        private void StopStreamIn(int rx)
+        {
+            if (rx < 0 || rx >= 4) return;
+            _net.StopWindow(rx);
+            if (!_settings.StreamMode && rx < _settings.ActiveReceivers && _settings.StreamOverride[rx])
+            {
+                _settings.StreamOverride[rx] = false;
+                _settings.Save();
+                Log.Information("RX {Rx}: back to the receiver", (char)('A' + rx));
+                if (_active != null && _active != _net && _players[rx] != null)
+                {
+                    var st = Current.GetStatus(rx);
+                    if (st != null) OnStatus(rx, st);
+                    if (st != null && st.Locked)
+                    {
+                        _players[rx].SetVolume(_settings.Volume[rx]);
+                        _players[rx].SetMute(_panels[rx].Muted);
+                        _players[rx].Play(Current.Pipes[rx]);
+                    }
+                }
+            }
         }
 
         /// <summary>CONNECT: grey while no receiver has been heard, blue when one is, green when status is flowing.</summary>
@@ -815,7 +882,7 @@ namespace OpenTuner.Linux.UI
 
         private void OnStatus(int rx, ReceiverStatus st)
         {
-            if (rx < 0 || rx >= _settings.ActiveReceivers) return;
+            if (rx < 0 || rx >= _settings.ScreenWindows) return;
             _lastStatus[rx] = st;
             _panels[rx].ShowStatus(st, true);
             _spectrum.SetReceiver(rx, st.FrequencyKHz / 1000.0, st.Locked, st.Service);
@@ -823,8 +890,8 @@ namespace OpenTuner.Linux.UI
 
         private void OnLock(int rx, bool locked)
         {
-            if (rx < 0 || rx >= _settings.ActiveReceivers || _players[rx] == null) return;
-            if (_active == _net)
+            if (rx < 0 || rx >= _settings.ScreenWindows || _players[rx] == null) return;
+            if (_settings.IsStreamWindow(rx))
             {
                 var entry = _net.Assigned(rx);
                 if (locked && entry != null)
@@ -847,6 +914,7 @@ namespace OpenTuner.Linux.UI
 
         private void Tune(int rx, long downlinkKHz, int sr)
         {
+            if (rx >= _settings.ActiveReceivers) return;     // an extra stream window has no tuner
             _settings.FrequencyKHz[rx] = downlinkKHz;
             _settings.SymbolRate[rx] = sr;
             _panels[rx].LoadTuning(downlinkKHz, sr, _settings.OffsetKHz[rx], _settings.RfPort[rx]);
@@ -865,7 +933,7 @@ namespace OpenTuner.Linux.UI
         private void OpenStreams()
         {
             if (_streams != null) { _streams.Activate(); return; }
-            _streams = new StreamBrowserWindow(_settings, _net, () => _active == _net, SwitchToStreams, SwitchToTuner);
+            _streams = new StreamBrowserWindow(_settings, _net, () => _active != null, PlayStreamIn, StopStreamIn, SwitchToTuner);
             _streams.Closed += (s, e) => { _streams = null; _settings.Save(); };
             _streams.Show(this);
         }
@@ -961,7 +1029,7 @@ namespace OpenTuner.Linux.UI
             _topBar.IsVisible = false;
             _spectrumCard.IsVisible = false;
             _statusBar.IsVisible = false;
-            for (int i = 0; i < _settings.ActiveReceivers; i++) _panels[i].IsVisible = i == rx;
+            for (int i = 0; i < _settings.ScreenWindows; i++) _panels[i].IsVisible = i == rx;
             _panels[rx].SetVideoOnly(true);
             _receiversGrid.Margin = new Thickness(0);
             // Keep the column definitions (the hidden panel still refers to its
@@ -987,7 +1055,7 @@ namespace OpenTuner.Linux.UI
             _panels[_fullScreenRx].SetVideoOnly(false);
             _fullScreenRx = -1;
             foreach (var p in _panels) p.IsVisible = true;
-            for (int i = 0; i < 4; i++) _panels[i].SetQuad(_settings.ActiveReceivers == 4);
+            for (int i = 0; i < 4; i++) _panels[i].SetQuad(_settings.ScreenWindows == 4);
             _topBar.IsVisible = true;
             _statusBar.IsVisible = true;
             _spectrumCard.IsVisible = _settings.ShowSpectrum;
@@ -1010,7 +1078,7 @@ namespace OpenTuner.Linux.UI
             {
                 // F11: full screen for the first receiver that is playing (RX A otherwise).
                 int rx = 0;
-                for (int i = 0; i < _settings.ActiveReceivers; i++) if (_players[i] != null && _players[i].Playing) { rx = i; break; }
+                for (int i = 0; i < _settings.ScreenWindows; i++) if (_players[i] != null && _players[i].Playing) { rx = i; break; }
                 ToggleFullScreen(rx);
                 e.Handled = true;
             }
