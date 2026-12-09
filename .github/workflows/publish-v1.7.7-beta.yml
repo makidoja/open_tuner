@@ -2,6 +2,7 @@ name: Publish OpenTuner M0CKE v1.7.7 beta
 
 # Publishes the installer built from the same commit that adds this file
 # (the version bump, release notes and this workflow are committed together).
+# Run again on an existing beta, it refreshes the files (beta refresh 2: stream chat fix).
 on:
   push:
     branches:
@@ -33,7 +34,8 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists"; exit 1
+            echo "Release $RELEASE_TAG already exists: refreshing its files"
+            echo "UPDATE=1" >> "$GITHUB_ENV"
           fi
           build_run=""
           for attempt in $(seq 1 40); do
@@ -86,6 +88,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ "${UPDATE:-0}" = "1" ]; then
+            # Beta refresh: move the tag to this commit and replace the files.
+            gh api -X PATCH "repos/${{ github.repository }}/git/refs/tags/$RELEASE_TAG" \
+              -f sha="$RELEASE_SHA" -F force=true >/dev/null
+            gh release upload "$RELEASE_TAG" \
+              "release-out/$INSTALLER" \
+              release-out/OpenTuner-User-Manual.html \
+              release-out/SHA256SUMS.txt \
+              release-out/*.uf2 \
+              release-out/PicoTuneWH-firmware-README.txt \
+              --repo "${{ github.repository }}" --clobber
+            gh release edit "$RELEASE_TAG" --repo "${{ github.repository }}" \
+              --notes-file RELEASE_NOTES_1.7.7-beta.md --prerelease --latest=false
+            exit 0
+          fi
           gh release create "$RELEASE_TAG" \
             "release-out/$INSTALLER" \
             release-out/OpenTuner-User-Manual.html \

@@ -9,6 +9,10 @@
 - **Chat channels.** The **CHAT** button in the chat window switches between the QO-100 wideband chat and any BATC stream's own chat: pick a stream that's live now, or type a stream name (for example *gb3fv*). Your choice is remembered.
 - **Higher symbol rates.** 3000 and 4000 kS are in the symbol-rate list, and any rate up to 5000 kS can now be typed in the box (press Enter). For terrestrial DATV and repeaters such as 4000 kS.
 
+## Fixed in this beta update (9 December)
+
+- **Stream chats now connect.** Choosing a BATC stream's chat (for example G8KOE) gave *Cannot connect to server*. The stream chats run an older chat server, and OpenTuner now talks to it in its own protocol. The QO-100 wideband chat is unchanged. If you installed the beta before 9 December, download and install it again.
+
 ## Also changed
 
 - **LongMynd:** reconnects with a fresh connection after a LongMynd reboot or network drop; "Locked, no TS" is shown and recovered when the TS stops while locked; test mode shows **TS ONLY** with no made-up RF values. (Not yet tested on LongMynd hardware.)
