@@ -2,7 +2,7 @@ name: Publish OpenTuner M0CKE v1.7.7 beta
 
 # Publishes the installer built from the same commit that adds this file
 # (the version bump, release notes and this workflow are committed together).
-# Run again on an existing beta, it refreshes the files (beta refresh 3: AV1, stream browser).
+# Run again on an existing beta, it refreshes the files (beta refresh 4: streams and receivers together).
 on:
   push:
     branches:
