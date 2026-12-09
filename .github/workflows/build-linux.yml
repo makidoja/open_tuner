@@ -184,14 +184,23 @@ jobs:
         run: |
           v=${{ steps.ver.outputs.version }}
           tag="Linux-v$v"
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
-            echo "$tag already released"; exit 0
-          fi
           {
             cat linux/RELEASE_NOTES.md
             echo ""
             echo "Commit: ${GITHUB_SHA}"
           } > stable-notes.md
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            case "$v" in
+              *-*)
+                # A beta: refresh it with this build so the testers' link has the fixes.
+                gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+                gh release upload "$tag" *.run *.AppImage *.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+                gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file stable-notes.md --prerelease --latest=false
+                echo "$tag refreshed";;
+              *) echo "$tag already released";;
+            esac
+            exit 0
+          fi
           pre=""
           case "$v" in *-*) pre="--prerelease";; esac
           gh release create "$tag" *.run *.AppImage *.tar.gz --repo "$GITHUB_REPOSITORY" \

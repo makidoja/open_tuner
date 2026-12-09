@@ -2,6 +2,10 @@
 
 **This is a beta for testers.** Please send reports to jim@m0cke.co.uk.
 
+### Fixed in this beta update (9 December)
+
+- **Stream chats now connect.** Choosing a BATC stream's chat (for example G8KOE) gave *Cannot connect to server*. The stream chats run an older chat server, and OpenTuner now talks to it in its own protocol. The QO-100 wideband chat is unchanged. Installed copies get this through **UPDATE**; or download the beta again.
+
 ### New
 
 - **Network streams: BATC streams and any URL.** In **SETTINGS → Receiver** choose **Network streams** (1, 2 or 4 windows, network buffer, reconnect) and press **CONNECT**. Each window plays a BATC stream or a stream you type in (SRT, UDP, HTTP / HLS, RTSP, RTMP or a file). No tuner needed. A stream that drops is retried, and each window's stream comes back when OpenTuner starts again.
