@@ -6,9 +6,10 @@ jobs:
     steps:
       - run: |
           curl -sSL -A "Mozilla/5.0" "https://batc.org.uk/live/gb3fv" -o page.html
-          echo "bytes $(wc -c < page.html)"
-          grep -oiE "[^\"' ]*socket\.io[^\"' ]*|io\([^)]*\)|room[\"' ]*[:=][^,;]{0,80}|chat[A-Za-z_]*[\"' ]*[:=][^,;]{0,100}|https?://[a-z0-9.-]*batc[a-z0-9./_-]*chat[a-z0-9./_?=-]*" page.html | sort -u | head -40
-          for js in $(grep -oE "src=\"[^\"]*\.js[^\"]*\"" page.html | sed 's/src="//;s/"$//' | head -15); do
-            case "$js" in http*) u="$js";; //*) u="https:$js";; /*) u="https://batc.org.uk$js";; *) u="https://batc.org.uk/live/$js";; esac
-            echo "== $u"; curl -sSL "$u" | grep -oiE "socket\.io[^\"' ]*|io\([^)]{0,160}\)|path[\"' ]*:[^,}]{0,60}|room[\"' ]*[:=][^,;}]{0,80}|query[\"' ]*:[^}]{0,120}|emit\([\"'][a-z_]+" | sort -u | head -15
+          grep -n "BATC_Chat\|chat\.js\|live-assets" page.html | cut -c1-220 | head -20
+          echo "---- around new BATC_Chat"
+          grep -n -A14 "new BATC_Chat" page.html | cut -c1-200
+          for js in $(grep -oE "/live-assets/[a-zA-Z0-9_./-]*chat[a-zA-Z0-9_./-]*\.js" page.html | sort -u); do
+            echo "== $js"; curl -sSL "https://batc.org.uk$js" -o chat.js; wc -c chat.js
+            grep -oE "io\([^)]{0,200}\)|io\.connect\([^)]{0,200}\)|path[\"' ]*:[^,}]{0,80}|query[\"' ]*:[^}]{0,200}|emit\([^)]{0,80}\)|\.on\([\"'][a-z_]+" chat.js | sort -u | head -40
           done
