@@ -198,6 +198,14 @@ namespace OpenTuner.Linux.Core
                 Check("Network streams: picture up = playing", streams.State(1) == "Playing" && streams.GetStatus(1).StreamState == "Playing");
                 streams.Ended(1);
                 Check("Network streams: a dropped stream waits to reconnect", streams.State(1).StartsWith("Offline") && locks.LastOrDefault() == "1-");
+                int saves = 0;
+                var favSettings = new LinuxSettings();
+                var fav = new NetworkStreamSource { SaveSettings = () => saves++ };
+                fav.Bind(favSettings);
+                fav.ToggleFavourite("rtmp://rtmp.batc.org.uk/live/gb3fv");
+                bool added = fav.IsFavourite("RTMP://rtmp.batc.org.uk/live/GB3FV");
+                fav.ToggleFavourite("rtmp://rtmp.batc.org.uk/live/gb3fv");
+                Check("Network streams: favourite on and off, saved each time", added && !fav.IsFavourite("rtmp://rtmp.batc.org.uk/live/gb3fv") && saves == 2);
                 streams.StopWindow(1);
                 Check("Network streams: stop clears the window", streams.Assigned(1) == null && streams.State(1) == "Idle");
                 streams.Stop();

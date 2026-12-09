@@ -42,7 +42,7 @@ namespace OpenTuner.Linux.Core
 
         /// <summary>Saves the settings (tests replace it, so they never touch the real file).</summary>
         public Action SaveSettings;
-        private void Save() { if (SaveSettings != null) SaveSettings(); else Save(); }
+        private void Save() { if (SaveSettings != null) SaveSettings(); else _s?.Save(); }
 
         public void Start(LinuxSettings settings)
         {

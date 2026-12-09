@@ -6,6 +6,7 @@
 
 - **Stream chats now connect.** Choosing a BATC stream's chat (for example G8KOE) gave *Cannot connect to server*. The stream chats run an older chat server, and OpenTuner now talks to it in its own protocol. The QO-100 wideband chat is unchanged.
 - **Playing a stream from STREAMS while a tuner is selected.** Clicking a stream did nothing unless the receiver was already set to Network streams. The button now reads **SWITCH TO STREAMS + PLAY**: it stops the tuner, changes the receiver to Network streams and plays. **SETTINGS → Receiver** changes it back. A double-click only tells you this, so it never stops a tuner by accident.
+- **FAVOURITE closed OpenTuner**, and so would playing a stream: saving the stream settings went round in a loop until the program crashed. Fixed.
 
 Installed copies get these through **UPDATE**; or download the beta again.
 
