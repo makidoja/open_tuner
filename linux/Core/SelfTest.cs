@@ -362,7 +362,7 @@ namespace OpenTuner.Linux.Core
         /// CI: feed a TS file through the receiver path (TsPipe -> Av1PipeReader), write what the
         /// player would get, then play that with libmpv. AV1 must come out as Matroska and decode.
         /// </summary>
-        public static int Av1File(string tsPath, string outPath)
+        public static int Av1File(string tsPath, string outPath, bool expectTs = false)
         {
             byte[] ts = System.IO.File.ReadAllBytes(tsPath);
             var pipe = new TsPipe(64 * 1024 * 1024);
@@ -403,6 +403,13 @@ namespace OpenTuner.Linux.Core
             var tm = System.Text.RegularExpressions.Regex.Match(play, @"time=([0-9.]+)");
             double t = tm.Success ? double.Parse(tm.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
             bool ok = reader.IsAv1 && mkv && decoded && (frames > 10 || (pf.Success && t > 1.0));
+            if (expectTs)
+            {
+                // Not AV1: the receiver TS must reach the player byte for byte, and play.
+                bool same = head.Length == ts.Length && head.AsSpan().SequenceEqual(ts);
+                Console.WriteLine("pass-through unchanged: " + same);
+                ok = !reader.IsAv1 && same && pf.Success && t > 1.0;
+            }
             Console.WriteLine(ok ? "AV1 TEST PASSED" : "AV1 TEST FAILED");
             return ok ? 0 : 1;
         }

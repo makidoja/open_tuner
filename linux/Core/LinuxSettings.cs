@@ -163,6 +163,8 @@ namespace OpenTuner.Linux.Core
         // Chat channel: blank = the QO-100 wideband chat; else a BATC stream's chat room (its stream name).
         public string ChatRoom { get; set; } = "";
         public string ChatRoomTitle { get; set; } = "";
+        /// <summary>The receiver type in use before the stream browser switched to Network streams (-1 = none).</summary>
+        public int TunerReceiverType { get; set; } = -1;
         public bool ChatAutoLogin { get; set; } = true;
         public bool ChatStayOnTop { get; set; } = false;
         public string ChatDish { get; set; } = "";

@@ -10,6 +10,9 @@
 
 Installed copies get these through **UPDATE**; or download the beta again.
 
+- **Chat: QO-100 Wideband could disappear from the CHAT list.** With many live streams the list ran off the screen. QO-100 Wideband is now always first, and the live streams are in a submenu.
+- **Back to the tuner from STREAMS.** **BACK TO TUNER** in the stream browser returns to the receiver you used before switching to streams, and connects it.
+
 ### New
 
 - **AV1 reception.** AV1 video in the transport stream (DVB-S2 / S2X AV1 transmissions) now shows a picture with MPV or VLC. OpenTuner spots AV1 from the PMT and hands it to the player in a form it can play; H.264, H.265 and H.266 are passed on unchanged. The bundled MPV now includes the dav1d AV1 decoder. Based on the AV1 work in DH1RK's OpenTuner.

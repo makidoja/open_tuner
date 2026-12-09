@@ -21,6 +21,8 @@ namespace OpenTuner.Linux.UI
         private readonly NetworkStreamSource _net;
         private readonly Func<bool> _canPlay;
         private readonly Action _switchToStreams;
+        private readonly Action _switchToTuner;
+        private readonly Button _tuner = LTheme.Button("BACK TO TUNER");
         private readonly TextBox _search = LTheme.TextBox();
         private readonly ComboBox _group = LTheme.Combo();
         private readonly CheckBox _liveOnly = LTheme.Check("Live now only");
@@ -38,9 +40,9 @@ namespace OpenTuner.Linux.UI
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         private List<BatcStream> _shown = new List<BatcStream>();
 
-        public StreamBrowserWindow(LinuxSettings settings, NetworkStreamSource net, Func<bool> canPlay, Action switchToStreams = null)
+        public StreamBrowserWindow(LinuxSettings settings, NetworkStreamSource net, Func<bool> canPlay, Action switchToStreams = null, Action switchToTuner = null)
         {
-            _s = settings; _net = net; _canPlay = canPlay; _switchToStreams = switchToStreams;
+            _s = settings; _net = net; _canPlay = canPlay; _switchToStreams = switchToStreams; _switchToTuner = switchToTuner;
             Title = "BATC streams and network streams";
             Icon = LTheme.AppIcon();
             Width = 980; Height = 640; MinWidth = 760; MinHeight = 460;
@@ -64,7 +66,7 @@ namespace OpenTuner.Linux.UI
             _window.Width = 110;
             var row1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row1.Children.Add(LTheme.Label("Play in", 12, false, LTheme.Muted));
-            row1.Children.Add(_window); row1.Children.Add(_play); row1.Children.Add(_stop); row1.Children.Add(_fav);
+            row1.Children.Add(_window); row1.Children.Add(_play); row1.Children.Add(_stop); row1.Children.Add(_fav); row1.Children.Add(_tuner);
             foreach (var c in row1.Children) c.VerticalAlignment = VerticalAlignment.Center;
             _url.Watermark = "rtmp://, srt://, rtsp://, http(s):// (HLS), udp://@:port or a file";
             _url.Width = 470;
@@ -100,6 +102,7 @@ namespace OpenTuner.Linux.UI
             _list.DoubleTapped += (o, e) => PlaySelected(false);
             _play.Click += (o, e) => PlaySelected(true);
             _stop.Click += (o, e) => { _net.StopWindow(_window.SelectedIndex); ShowWindows(); };
+            _tuner.Click += (o, e) => { _switchToTuner?.Invoke(); ShowWindows(); };
             _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _net.ToggleFavourite(st.Url); Fill(); } };
             _playUrl.Click += (o, e) => PlayTypedUrl();
             _url.KeyDown += (o, e) => { if (e.Key == Avalonia.Input.Key.Enter) PlayTypedUrl(); };
@@ -194,6 +197,7 @@ namespace OpenTuner.Linux.UI
             _playUrl.IsEnabled = can || canSwitch;
             _window.IsEnabled = can || canSwitch;
             _fav.IsEnabled = st != null;
+            _tuner.IsVisible = _switchToTuner != null && _s.StreamMode;
             _fav.Content = st != null && _net.IsFavourite(st.Url) ? "☆ UNFAVOURITE" : "★ FAVOURITE";
         }
 

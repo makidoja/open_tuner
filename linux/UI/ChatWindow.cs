@@ -252,14 +252,22 @@ namespace OpenTuner.Linux.UI
                 if (act != null) mi.Click += (s, e) => act();
                 menu.Items.Add(mi);
             }
-            Item(WidebandTitle, () => SwitchRoom("", ""));
+            // QO-100 wideband first; the live streams in a submenu, so a long list
+            // never pushes the wideband entry off the screen.
+            Item(WidebandTitle + (string.IsNullOrWhiteSpace(_settings.ChatRoom) ? "   ✓" : ""), () => SwitchRoom("", ""));
             menu.Items.Add(new Separator());
-            Item("BATC streams live now", null, false);
             try { await BatcDirectory.RefreshAsync(false); } catch { }
             var live = BatcDirectory.Streams.FindAll(st => st.Live);
-            foreach (var st in live.Take(30)) { var stream = st; Item(stream.Title + "   (" + stream.Group + ")", () => SwitchRoom(stream.Name, stream.Title)); }
-            if (live.Count == 0) Item("(none, or the BATC list could not be read)", null, false);
-            menu.Items.Add(new Separator());
+            var sub = new MenuItem { Header = "BATC streams live now (" + live.Count + ")", IsEnabled = live.Count > 0 };
+            foreach (var st in live.Take(40))
+            {
+                var stream = st;
+                var mi = new MenuItem { Header = stream.Title + "   (" + stream.Group + ")" };
+                mi.Click += (s, e) => SwitchRoom(stream.Name, stream.Title);
+                sub.Items.Add(mi);
+            }
+            menu.Items.Add(sub);
+            if (live.Count == 0) Item("(no live streams, or the BATC list could not be read)", null, false);
             Item("Other stream's chat…", async () =>
             {
                 var box = LTheme.TextBox(); box.Watermark = "stream name, e.g. gb3fv"; box.Width = 300;
