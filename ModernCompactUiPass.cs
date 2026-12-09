@@ -8,7 +8,8 @@ namespace opentuner
     internal static class ModernCompactUiPass
     {
         private static bool attached;
-        private static readonly int[] SymbolRates = { 66, 125, 250, 333, 500, 1000, 1500, 2000 };
+        // Terrestrial DATV uses higher rates (e.g. 4000 kS repeaters in VK); any rate can also be typed.
+        private static readonly int[] SymbolRates = { 66, 125, 250, 333, 500, 1000, 1500, 2000, 3000, 4000 };
         private static Panel spectrumCard;
         private static PictureBox spectrumProxy;
         private static Button connectButton;
@@ -524,7 +525,7 @@ namespace opentuner
                 ComboBox combo = new ComboBox
                 {
                     Name = "ModernSrCombo" + tuner,
-                    DropDownStyle = ComboBoxStyle.DropDownList,
+                    DropDownStyle = ComboBoxStyle.DropDown,      // pick a rate or type one (kS)
                     FlatStyle = FlatStyle.Flat,
                     BackColor = Color.FromArgb(18, 38, 60),
                     ForeColor = Color.FromArgb(242, 247, 252),
@@ -543,6 +544,22 @@ namespace opentuner
                     decimal value = Convert.ToDecimal((int)combo.SelectedItem);
                     input.Value = Math.Min(input.Maximum, Math.Max(input.Minimum, value));
                 };
+                // A typed rate applies on Enter or when leaving the box; anything else is put back.
+                NumericUpDown target = input;
+                Action applyTyped = delegate
+                {
+                    int typed;
+                    string text = (combo.Text ?? "").Trim().Replace("kS", "").Replace("KS", "").Trim();
+                    if (int.TryParse(text, out typed) && typed >= (int)target.Minimum && typed <= (int)target.Maximum)
+                    {
+                        if (!combo.Items.Contains(typed)) combo.Items.Add(typed);
+                        combo.SelectedItem = typed;
+                        target.Value = typed;
+                    }
+                    else combo.Text = ((int)target.Value).ToString();
+                };
+                combo.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { applyTyped(); e.SuppressKeyPress = true; } };
+                combo.Leave += (s, e) => applyTyped();
 
                 input.ValueChanged += delegate
                 {
