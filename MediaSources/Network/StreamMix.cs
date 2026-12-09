@@ -125,7 +125,7 @@ namespace opentuner.MediaSources.Network
             if (rx < TunerWindows && !Net.Settings.Override[rx])
             {
                 Net.Settings.Override[rx] = true;
-                Log.Information("RX {Rx}: receiver window now plays a stream", (char)('A' + rx));
+                Log.Information("RX " + (char)('A' + rx) + ": receiver window now plays a stream");
             }
             if (rx < _wrapped.Count && _wrapped[rx] is GatedPlayer g) g.SetGated(true);
             return Net.Play(rx, entry);
@@ -140,7 +140,7 @@ namespace opentuner.MediaSources.Network
             {
                 Net.Settings.Override[rx] = false;
                 Net.SaveSettings();
-                Log.Information("RX {Rx}: back to the receiver", (char)('A' + rx));
+                Log.Information("RX " + (char)('A' + rx) + ": back to the receiver");
                 if (rx < _wrapped.Count && _wrapped[rx] is GatedPlayer g) g.SetGated(false);
             }
         }
