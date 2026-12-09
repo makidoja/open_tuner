@@ -88,12 +88,62 @@ namespace opentuner
                 txtNick.Text = "NONICK";
             }
 
-            client = new SocketIO("https://eshail.batc.org.uk/", new SocketIOOptions
+            lbUsers.Font = consoleFontBold;
+            lbUsers.ForeColor = Color.FromArgb(204, 204, 204);
+            txtMessage.BackColor = Color.FromArgb(63, 70, 76);
+            txtMessage.ForeColor = Color.FromArgb(204, 204, 204);
+            txtMessage.Font = consoleFontBold;
+
+            ConnectRoom(_settings.chat_room);
+
+            if (_source.GetVideoSourceCount() > 0)
+                btnSigReportTuner1.Enabled = true;
+            if (_source.GetVideoSourceCount() > 1)
+                btnSigReportTuner2.Enabled = true;
+            if (_source.GetVideoSourceCount() > 2)
             {
-                Path = "/wb/chat/socket.io",
+                btnSigReportTuner3.Enabled = true;
+                btnSigReportTuner4.Enabled = true;
+            }
+            // Socket.IO connects asynchronously; never block the UI thread
+            // here waiting up to 20 seconds. Auto-login runs in OnConnected.
+        }
+
+        // ---- chat channels: the QO-100 wideband chat, or any BATC stream's chat room.
+        // Both use the same Socket.IO events; a stream's room is its stream name
+        // (batc.org.uk/live/<name>), served from batc.org.uk/live-chat.
+        public const string WidebandTitle = "QO-100 Wideband";
+
+        public string ChannelTitle => string.IsNullOrWhiteSpace(_settings.chat_room) ? WidebandTitle
+            : string.IsNullOrWhiteSpace(_settings.chat_room_title) ? _settings.chat_room : _settings.chat_room_title;
+
+        /// <summary>Switch the chat to another channel ("" = QO-100 wideband).</summary>
+        public void SwitchRoom(string room, string title)
+        {
+            room = (room ?? "").Trim();
+            _settings.chat_room = room;
+            _settings.chat_room_title = (title ?? "").Trim();
+            var old = client;
+            client = null;
+            if (old != null)
+            {
+                try { old.DisconnectAsync().ContinueWith(_ => { try { old.Dispose(); } catch { } }); } catch { }
+            }
+            try { richChat.Clear(); lbUsers.Items.Clear(); } catch { }
+            ConnectRoom(room);
+        }
+
+        private void ConnectRoom(string room)
+        {
+            bool wideband = string.IsNullOrWhiteSpace(room) || room == "eshail-wb";
+            string server = wideband ? "https://eshail.batc.org.uk/" : "https://batc.org.uk/";
+            string path = wideband ? "/wb/chat/socket.io" : "/live-chat/socket.io";
+            client = new SocketIO(server, new SocketIOOptions
+            {
+                Path = path,
                 Query = new List<KeyValuePair<string, string>>
                     {
-                        new KeyValuePair<string, string>("room", "eshail-wb"),
+                        new KeyValuePair<string, string>("room", wideband ? "eshail-wb" : room),
                     }
             });
 
@@ -110,18 +160,12 @@ namespace opentuner
             client.On("nicks", callbackNicks);
             client.On("viewers", callbackViewers);
 
-            lbUsers.Font = consoleFontBold;
-            lbUsers.ForeColor = Color.FromArgb(204, 204, 204);
-            txtMessage.BackColor = Color.FromArgb(63, 70, 76);
-            txtMessage.ForeColor = Color.FromArgb(204, 204, 204);
-            txtMessage.Font = consoleFontBold;
-
-            AddChat(richChat, "", "", "Connecting...");
+            AddChat(richChat, "", "", "Connecting to " + ChannelTitle + "...");
             client.OnError += delegate (object errorSender, string error)
             {
                 Log.Warning("[BATC-CHAT] Socket.IO error: " + error);
             };
-            Log.Information("[BATC-CHAT] Connecting to https://eshail.batc.org.uk/wb/chat");
+            Log.Information("[BATC-CHAT] Connecting to {Server}{Path} room {Room}", server, path, wideband ? "eshail-wb" : room);
             try
             {
                 // Fire and forget, but record why it failed instead of sitting
@@ -141,18 +185,6 @@ namespace opentuner
                 Log.Error(ex, "[BATC-CHAT] Could not start the chat connection");
                 AddChat(richChat, "", "", "Chat connection failed: " + ex.Message);
             }
-
-            if (_source.GetVideoSourceCount() > 0)
-                btnSigReportTuner1.Enabled = true;
-            if (_source.GetVideoSourceCount() > 1)
-                btnSigReportTuner2.Enabled = true;
-            if (_source.GetVideoSourceCount() > 2)
-            {
-                btnSigReportTuner3.Enabled = true;
-                btnSigReportTuner4.Enabled = true;
-            }
-            // Socket.IO connects asynchronously; never block the UI thread
-            // here waiting up to 20 seconds. Auto-login runs in OnConnected.
         }
 
         private void ShowChatStatus(string text)
@@ -373,7 +405,7 @@ namespace opentuner
 
         private void setNick()
         {
-            if (client.Connected)
+            if (client != null && client.Connected)
             {
                 string nick = txtNick.Text.Trim();
 
@@ -399,7 +431,7 @@ namespace opentuner
 
         private void sendMessage()
         {
-            if (client.Connected)
+            if (client != null && client.Connected)
             {
                 string msg = txtMessage.Text.Trim();
 

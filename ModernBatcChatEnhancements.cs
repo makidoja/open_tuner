@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Reflection;
+using System.Linq;
 using System.Windows.Forms;
 using opentuner.ExtraFeatures.BATCWebchat;
 
@@ -170,6 +171,29 @@ namespace opentuner
         // NICK [box] SET NICK, Auto log on, Stay on top, DISH (m) [box],
         // SIG REPORT RX A..D, connected indicator. It wraps only when the
         // window is too narrow. The old side panel and status bar go.
+        /// <summary>Ask for a BATC stream name (as in batc.org.uk/live/&lt;name&gt;).</summary>
+        private static string AskStreamName(Form owner)
+        {
+            using (var f = new Form
+            {
+                Text = "Chat channel", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
+                MinimizeBox = false, MaximizeBox = false, ClientSize = new Size(420, 130), Font = new Font("Segoe UI", 9.5f)
+            })
+            {
+                var label = new Label { Text = "BATC stream name, as in batc.org.uk/live/<name> (e.g. gb3fv):", AutoSize = true, Location = new Point(14, 16) };
+                var box = new TextBox { Location = new Point(14, 42), Width = 390 };
+                var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(236, 84), Size = new Size(80, 30) };
+                var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(324, 84), Size = new Size(80, 30) };
+                f.Controls.AddRange(new Control[] { label, box, ok, cancel });
+                f.AcceptButton = ok; f.CancelButton = cancel;
+                if (f.ShowDialog(owner) != DialogResult.OK) return null;
+                string name = box.Text.Trim();
+                int slash = name.LastIndexOf('/');
+                if (slash >= 0) name = name.Substring(slash + 1);      // a pasted batc.org.uk/live/... link
+                return name;
+            }
+        }
+
         private static void BuildTopBar(WebChatForm form, WebChatSettings settings)
         {
             if (form.Controls.Find("ModernChatTopBar", false).Length > 0) return;
@@ -306,6 +330,43 @@ namespace opentuner
             // Status text changes ("Connected", "Disconnected"): keep the width fitting it.
             connected.TextChanged += delegate { connected.Width = TextRenderer.MeasureText(connected.Text, connected.Font).Width + 6; };
 
+            // ---- channel: QO-100 wideband or any BATC stream's chat
+            Button channel = new Button { Name = "ModernChatChannel", Text = form.ChannelTitle + "  ▾", AutoSize = false, Height = RowHeight, Margin = Padding.Empty };
+            StyleButton(channel, Text, Border);
+            channel.Width = Math.Max(120, TextRenderer.MeasureText(channel.Text, channel.Font).Width + 24);
+            tips.SetToolTip(channel, "Chat channel: the QO-100 wideband chat or a BATC stream's chat");
+            channel.Click += async delegate
+            {
+                var menu = new ContextMenuStrip { ShowImageMargin = false, BackColor = Surface2, ForeColor = Text, Font = new Font("Segoe UI", 9.5f) };
+                Action<string, string> choose = (room, title) =>
+                {
+                    form.SwitchRoom(room, title);
+                    channel.Text = form.ChannelTitle + "  ▾";
+                    channel.Width = Math.Max(120, TextRenderer.MeasureText(channel.Text, channel.Font).Width + 24);
+                };
+                menu.Items.Add(WebChatForm.WidebandTitle, null, (s, e) => choose("", ""));
+                menu.Items.Add(new ToolStripSeparator());
+                var header = new ToolStripMenuItem("BATC streams live now") { Enabled = false };
+                menu.Items.Add(header);
+                try { await opentuner.MediaSources.Network.BatcDirectory.RefreshAsync(false); } catch { }
+                var live = opentuner.MediaSources.Network.BatcDirectory.Streams.FindAll(st => st.Live);
+                foreach (var st in live.Take(30))
+                {
+                    var stream = st;
+                    menu.Items.Add(stream.Title + "   (" + stream.Group + ")", null, (s, e) => choose(stream.Name, stream.Title));
+                }
+                if (live.Count == 0) menu.Items.Add(new ToolStripMenuItem("(none, or the BATC list could not be read)") { Enabled = false });
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add("Other stream's chat…", null, (s, e) =>
+                {
+                    string name = AskStreamName(form);
+                    if (!string.IsNullOrWhiteSpace(name)) choose(name.Trim().ToLowerInvariant(), name.Trim().ToUpperInvariant());
+                });
+                menu.Show(channel, new Point(0, channel.Height));
+            };
+
+            add(Caption("CHAT:"), 4);
+            add(channel, 16);
             add(Caption("NICK:"), 4);
             add(RowField(nick, 130), 6);
             add(setNickButton, 16);

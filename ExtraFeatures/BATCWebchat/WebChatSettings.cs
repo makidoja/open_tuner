@@ -5,6 +5,9 @@
         // chat settings        
         public string sigreport_template = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {MODCOD} - {CODEC} - {SR} - {FREQ} - TS err: {TSERR}";
         public string nickname = "NONICK";
+        // Chat channel: blank = the QO-100 wideband chat; else a BATC stream's chat room (its stream name).
+        public string chat_room = "";
+        public string chat_room_title = "";
         // Dish size added to signal reports ("Dish: 1.2m"); empty = not added.
         public string dish_size = "";
         public int chat_font_size = 12;
