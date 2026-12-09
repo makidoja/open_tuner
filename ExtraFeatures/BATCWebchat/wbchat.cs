@@ -161,6 +161,7 @@ namespace opentuner
             client.On("viewers", callbackViewers);
 
             AddChat(richChat, "", "", "Connecting to " + ChannelTitle + "...");
+            Text = ChannelTitle + " Chat";
             client.OnError += delegate (object errorSender, string error)
             {
                 Log.Warning("[BATC-CHAT] Socket.IO error: " + error);
@@ -350,7 +351,7 @@ namespace opentuner
 
         private void onViewersCallback(SocketIOResponse response)
         {
-            updateTitle(this, "QO-100 Wideband Chat - Viewers: " + response.GetValue(0).GetProperty("num").ToString());
+            updateTitle(this, ChannelTitle + " Chat - Viewers: " + response.GetValue(0).GetProperty("num").ToString());
         }
 
         private void onMessageCallback(SocketIOResponse response)
