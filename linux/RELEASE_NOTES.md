@@ -1,15 +1,18 @@
-## OpenTuner (M0CKE) for Linux 1.0.6
+## OpenTuner (M0CKE) for Linux 1.0.7 beta
+
+**This is a beta for testers.** Please send reports to jim@m0cke.co.uk.
 
 ### New
 
-- **Two PicoTuners on the same base port are sorted out automatically**: both units start on base port 9900 at power-up. When OpenTuner hears both broadcasting the same base port, it sends the second one the base-port change, so it moves to its own ports and comes up as RX C / D without using PicoTuner tools.
-  - The second PicoTuner moves to the **Second UDP base port** in **SETTINGS** (10000 by default).
-  - A new tick box under the second PicoTuner settings turns this on or off (on by default).
+- **Network streams: BATC streams and any URL.** In **SETTINGS → Receiver** choose **Network streams** (1, 2 or 4 windows, network buffer, reconnect) and press **CONNECT**. Each window plays a BATC stream or a stream you type in (SRT, UDP, HTTP / HLS, RTSP, RTMP or a file). No tuner needed. A stream that drops is retried, and each window's stream comes back when OpenTuner starts again.
+- **STREAMS button**: BATC's live stream list with search, *live now only*, repeaters / members / events, **favourites**, recently played and a box for any URL. Pick the window (RX A to D) and press **PLAY**. You can browse at any time; it plays in Network streams mode.
+- **Chat channels.** The **CHAT** button in the chat window switches between the QO-100 wideband chat and any BATC stream's own chat: pick a stream that's live now, or type a stream name (for example *gb3fv*). Remembered.
+- **Higher symbol rates.** 3000 and 4000 kS are in the symbol-rate list, and any rate can now be typed in the box (Enter tunes). For terrestrial DATV and repeaters such as 4000 kS.
 
-### Also in 1.0.5
+### Not yet
 
-- Fuller BATC chat signal report: MODCOD, video type and TS errors.
+- Streams and tuners in the same layout is planned for a later version.
 
-**Install:** download `OpenTuner-M0CKE-1.0.6-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.6-Linux-Install.run` (no sudo). Installed copies update with the UPDATE button.
+**Install:** download `OpenTuner-M0CKE-1.0.7-beta-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.7-beta-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
 
 Feedback and bug reports: jim@m0cke.co.uk. If OpenTuner is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE

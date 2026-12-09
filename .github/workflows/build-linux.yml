@@ -167,11 +167,12 @@ jobs:
             --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "OpenTuner M0CKE for Linux $v (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
 
-      # A stable version (no "-beta" etc.) also gets its own permanent release, once.
-      # Not marked "latest": that stays the Windows release, which the Windows update check reads.
+      # Each version gets its own permanent release, once: a stable one (no "-beta" etc.) as a
+      # release, a beta as a pre-release (a fixed link for testers). Never marked "latest": that
+      # stays the Windows release, which the Windows update check reads.
       # In-app updates keep coming from linux-beta above.
-      - name: Publish the Linux release for a stable version
-        if: ${{ inputs.release_tag == '' && github.ref == 'refs/heads/linux-desktop' && !contains(steps.ver.outputs.version, '-') }}
+      - name: Publish the Linux release for this version
+        if: ${{ inputs.release_tag == '' && github.ref == 'refs/heads/linux-desktop' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -185,8 +186,10 @@ jobs:
             echo ""
             echo "Commit: ${GITHUB_SHA}"
           } > stable-notes.md
+          pre=""
+          case "$v" in *-*) pre="--prerelease";; esac
           gh release create "$tag" *.run *.AppImage *.tar.gz --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --latest=false \
+            --target "$GITHUB_SHA" --latest=false $pre \
             --title "OpenTuner M0CKE for Linux $v" --notes-file stable-notes.md
 
       - name: Attach to release
