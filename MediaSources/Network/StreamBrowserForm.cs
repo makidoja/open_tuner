@@ -101,11 +101,18 @@ namespace opentuner.MediaSources.Network
             _liveOnly.CheckedChanged += (o, e) => { s.LiveOnly = _liveOnly.Checked; Fill(); };
             _refresh.Click += async (o, e) => await RefreshList(true);
             _list.DoubleClick += (o, e) => PlaySelected();
-            _list.SelectedIndexChanged += (o, e) => UpdateButtons();
+            _list.SelectedIndexChanged += (o, e) =>
+            {
+                // The chosen stream's address goes into the URL box, ready to play or edit.
+                var picked = Selected();
+                if (picked != null) { _url.Text = StreamUrl(picked); _urlName.Text = picked.Title; }
+                UpdateButtons();
+            };
             _play.Click += (o, e) => PlaySelected();
-            _stop.Click += (o, e) => { _source.StopWindow(_window.SelectedIndex); ShowWindows(); };
+            _stop.Click += (o, e) => { _source.StopWindow(Math.Max(0, _window.SelectedIndex)); ShowWindows(); };
             _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _source.ToggleFavourite(st.Url); Fill(); } };
             _playUrl.Click += (o, e) => PlayTypedUrl();
+            _url.TextChanged += (o, e) => UpdateButtons();
             _buffer.ValueChanged += (o, e) => { s.CachingMs = (int)_buffer.Value; };
             _timer.Tick += async (o, e) => await RefreshList(false);
             _source.AssignmentsChanged += OnAssignmentsChanged;
@@ -219,10 +226,13 @@ namespace opentuner.MediaSources.Network
         private void UpdateButtons()
         {
             bool sel = Selected() != null;
-            _play.Enabled = sel && CanPlay;
-            _playUrl.Enabled = CanPlay;
-            _stop.Enabled = CanPlay;
-            _window.Enabled = CanPlay;
+            // Not connected: PLAY chooses what the window plays, and it starts at CONNECT.
+            _play.Enabled = sel;
+            _play.Text = CanPlay ? "PLAY" : "CHOOSE";
+            _playUrl.Enabled = _url.Text.Trim().Length > 0;
+            _playUrl.Text = CanPlay ? "PLAY URL" : "CHOOSE URL";
+            _stop.Enabled = true;
+            _window.Enabled = true;
             _fav.Enabled = sel;
             var st = Selected();
             _fav.Text = st != null && _source.IsFavourite(StreamUrl(st)) ? "☆ UNFAVOURITE" : "★ FAVOURITE";
@@ -231,8 +241,8 @@ namespace opentuner.MediaSources.Network
         private void PlaySelected()
         {
             var st = Selected();
-            if (st == null || !CanPlay) return;
-            Report(_source.Play(_window.SelectedIndex, new StreamEntry(st.Title, StreamUrl(st))));
+            if (st == null) return;
+            Start(new StreamEntry(st.Title, StreamUrl(st)));
         }
 
         private void PlayTypedUrl()
@@ -240,7 +250,14 @@ namespace opentuner.MediaSources.Network
             string url = _url.Text.Trim();
             if (url.Length == 0) return;
             string name = _urlName.Text.Trim();
-            Report(_source.Play(_window.SelectedIndex, new StreamEntry(name.Length > 0 ? name : UrlTitle(url), url)));
+            Start(new StreamEntry(name.Length > 0 ? name : UrlTitle(url), url));
+        }
+
+        private void Start(StreamEntry entry)
+        {
+            int rx = Math.Max(0, _window.SelectedIndex);
+            if (CanPlay) Report(_source.Play(rx, entry));
+            else { _source.Assign(rx, entry); ShowWindows(); }
         }
 
         private void Report(string error)
@@ -251,19 +268,16 @@ namespace opentuner.MediaSources.Network
 
         private void ShowWindows()
         {
-            if (!CanPlay)
-            {
-                _windows.Text = "Browse now; to play, choose \"Network streams (BATC, URL)\" as the source and press CONNECT.";
-                UpdateButtons();
-                return;
-            }
             var lines = new List<string>();
             for (int i = 0; i < _source.GetVideoSourceCount(); i++)
             {
                 var a = _source.Assigned(i);
-                lines.Add("RX " + (char)('A' + i) + ":  " + (a == null ? "—" : a.Title + "   (" + _source.State(i) + ")"));
+                lines.Add("RX " + (char)('A' + i) + ":  " + (a == null ? "—" : a.Title + "   (" + (CanPlay ? _source.State(i) : "plays at CONNECT") + ")"));
             }
-            _windows.Text = string.Join(Environment.NewLine, lines);
+            if (!CanPlay)
+                lines.Add("Choose a stream for each window, close this window and press CONNECT (source: Network streams (BATC, URL)).");
+            _windows.Text = CanPlay ? string.Join(Environment.NewLine, lines)
+                : string.Join("    ", lines.Take(lines.Count - 1)) + Environment.NewLine + lines[lines.Count - 1];
             UpdateButtons();
         }
     }

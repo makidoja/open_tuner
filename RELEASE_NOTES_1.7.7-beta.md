@@ -12,7 +12,8 @@
 
 ## Fixed in this beta update (9 December)
 
-- **Stream chats now connect.** Choosing a BATC stream's chat (for example G8KOE) gave *Cannot connect to server*. The stream chats run an older chat server, and OpenTuner now talks to it in its own protocol. The QO-100 wideband chat is unchanged. If you installed the beta before 9 December, download and install it again.
+- **Stream chats now connect.** Choosing a BATC stream's chat (for example G8KOE) gave *Cannot connect to server*. The stream chats run an older chat server, and OpenTuner now talks to it in its own protocol. The QO-100 wideband chat is unchanged.
+- **Stream browser before CONNECT.** PLAY did nothing until the Network streams source was connected. Now picking a stream fills in the URL box, and before CONNECT the button reads **CHOOSE**: it sets what each window plays, and the streams start when you press CONNECT. Once connected it plays at once. If you installed the beta before 9 December, download and install it again.
 
 ## Also changed
 

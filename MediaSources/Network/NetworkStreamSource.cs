@@ -157,6 +157,16 @@ namespace opentuner.MediaSources.Network
             return null;
         }
 
+        /// <summary>Not connected yet: remember what a window plays; it starts at CONNECT.</summary>
+        public void Assign(int rx, StreamEntry entry)
+        {
+            if (rx < 0 || rx >= 4 || entry == null || string.IsNullOrWhiteSpace(entry.Url)) return;
+            _settings.Assigned[rx] = new StreamEntry(entry.Title, entry.Url.Trim());
+            AddRecent(entry);
+            SaveSettings();
+            AssignmentsChanged?.Invoke();
+        }
+
         public void StopWindow(int rx)
         {
             if (rx < 0 || rx >= 4) return;
