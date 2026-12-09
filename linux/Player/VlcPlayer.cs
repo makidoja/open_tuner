@@ -219,11 +219,11 @@ namespace OpenTuner.Linux.Player
         /// <summary>Feeds VLC from the pipe; blocks while there is no data (live stream).</summary>
         private sealed class PipeInput : MediaInput
         {
-            private readonly TsPipe _pipe;
+            private readonly Av1PipeReader _pipe;   // AV1 in the TS is played as Matroska
             private volatile bool _end;
             private byte[] _buf = new byte[65536];
 
-            public PipeInput(TsPipe pipe) { _pipe = pipe; CanSeek = false; }
+            public PipeInput(TsPipe pipe) { _pipe = new Av1PipeReader(pipe); CanSeek = false; }
             public void End() { _end = true; }
 
             public override bool Open(out ulong size) { size = ulong.MaxValue; return true; }

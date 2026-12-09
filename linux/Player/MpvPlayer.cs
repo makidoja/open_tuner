@@ -75,6 +75,8 @@ namespace OpenTuner.Linux.Player
                 string decoders = Mpv.Get(_mpv, "decoder-list");
                 Mpv.FfmpegVersion = Mpv.Get(_mpv, "ffmpeg-version");
                 Mpv.VvcDecoder = decoders.IndexOf("vvc", StringComparison.OrdinalIgnoreCase) >= 0;
+                Mpv.Av1Decoder = decoders.IndexOf("libdav1d", StringComparison.OrdinalIgnoreCase) >= 0;
+                Log.Information("MPV: AV1 software decoder (dav1d) {State}", Mpv.Av1Decoder ? "available" : "not available: AV1 needs hardware decoding");
                 if (Mpv.VvcDecoder == true)
                     Log.Information("MPV: {Source} libmpv, FFmpeg {Ver}, H.266 (VVC) decoder available", Mpv.Source, Mpv.FfmpegVersion);
                 else
@@ -206,9 +208,13 @@ namespace OpenTuner.Linux.Player
 
         // ---- stream callbacks (called on mpv's demuxer thread)
 
+        private Av1PipeReader _reader;      // AV1 in the TS is played as Matroska (new for each open)
+
         private int OnOpen(IntPtr userData, IntPtr uri, ref Mpv.StreamCbInfo info)
         {
             _end = false;
+            var p = _pipe;
+            _reader = p != null ? new Av1PipeReader(p, _rx) : null;
             info.Cookie = IntPtr.Zero;
             info.Read = Marshal.GetFunctionPointerForDelegate(_readFn);
             info.Seek = IntPtr.Zero;
@@ -220,7 +226,7 @@ namespace OpenTuner.Linux.Player
 
         private long OnRead(IntPtr cookie, IntPtr buf, ulong nbytes)
         {
-            var pipe = _pipe;
+            var pipe = _reader;
             if (pipe == null) return 0;
             int want = (int)Math.Min(nbytes, (ulong)_buf.Length);
             while (!_end)
@@ -280,6 +286,33 @@ namespace OpenTuner.Linux.Player
             return _handle;
         }
 
+        /// <summary>
+        /// CI check: play a file headless and return the video codec and decoded frame count
+        /// after a few seconds ("" codec = nothing decoded).
+        /// </summary>
+        public static string PlayFileProbe(string path, int seconds)
+        {
+            EnsureLoaded();
+            IntPtr ctx = mpv_create();
+            if (ctx == IntPtr.Zero) return "mpv_create failed";
+            try
+            {
+                mpv_set_option_string(ctx, "vo", "null");
+                mpv_set_option_string(ctx, "ao", "null");
+                mpv_set_option_string(ctx, "hwdec", "no");
+                mpv_set_option_string(ctx, "keep-open", "yes");
+                int err = mpv_initialize(ctx);
+                if (err < 0) return "mpv_initialize " + err;
+                var args = new[] { Utf8("loadfile"), Utf8(path), IntPtr.Zero };
+                try { mpv_command(ctx, args); } finally { Marshal.FreeHGlobal(args[0]); Marshal.FreeHGlobal(args[1]); }
+                System.Threading.Thread.Sleep(seconds * 1000);
+                return "codec=" + Get(ctx, "video-codec") + " format=" + Get(ctx, "video-format") +
+                       " size=" + Get(ctx, "width") + "x" + Get(ctx, "height") +
+                       " frames=" + Get(ctx, "estimated-frame-number") + " audio=" + Get(ctx, "audio-codec-name");
+            }
+            finally { mpv_terminate_destroy(ctx); }
+        }
+
         /// <summary>Self-test: load libmpv and say whether it decodes H.266.</summary>
         public static bool ProbeVvc(out string detail)
         {
@@ -333,6 +366,7 @@ namespace OpenTuner.Linux.Player
 
         /// <summary>Whether the system libmpv can decode H.266 (null until first checked).</summary>
         public static bool? VvcDecoder;
+        public static bool Av1Decoder;
         public static string FfmpegVersion = "";
 
         public static string Get(IntPtr ctx, string name)

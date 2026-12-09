@@ -357,5 +357,51 @@ namespace OpenTuner.Linux.Core
             Array.Copy(section, 0, p, 5, section.Length);
             return p;
         }
+
+        /// <summary>
+        /// CI: feed a TS file through the receiver path (TsPipe -> Av1PipeReader), write what the
+        /// player would get, then play that with libmpv. AV1 must come out as Matroska and decode.
+        /// </summary>
+        public static int Av1File(string tsPath, string outPath)
+        {
+            byte[] ts = System.IO.File.ReadAllBytes(tsPath);
+            var pipe = new TsPipe(64 * 1024 * 1024);
+            var reader = new Av1PipeReader(pipe);
+            var writer = new System.Threading.Thread(() =>
+            {
+                for (int i = 0; i < ts.Length; i += 188 * 7)
+                {
+                    pipe.Write(ts, i, Math.Min(188 * 7, ts.Length - i));
+                    if ((i / (188 * 7)) % 50 == 0) System.Threading.Thread.Sleep(1);
+                }
+            });
+            writer.Start();
+            var output = new System.IO.MemoryStream();
+            var buf = new byte[65536];
+            int idle = 0;
+            while (idle < 10)
+            {
+                int n = reader.Read(buf, 0, buf.Length, 200);
+                if (n > 0) { output.Write(buf, 0, n); idle = 0; }
+                else if (!writer.IsAlive && pipe.Count == 0) idle++;
+            }
+            System.IO.File.WriteAllBytes(outPath, output.ToArray());
+            byte[] head = output.ToArray();
+            bool mkv = head.Length > 4 && head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3;
+            Console.WriteLine("AV1 detected: " + reader.IsAv1 + ", output " + head.Length + " bytes, Matroska: " + mkv);
+            string play = "";
+            try { play = OpenTuner.Linux.Player.Mpv.PlayFileProbe(outPath, 4); }
+            catch (Exception ex) { play = "mpv: " + ex.Message; }
+            Console.WriteLine("mpv: " + play);
+            bool decoded = play.Contains("codec=") && play.IndexOf("av1", StringComparison.OrdinalIgnoreCase) >= 0
+                           && !play.Contains("frames= ") && !play.EndsWith("frames=");
+            int frames = 0;
+            var m = System.Text.RegularExpressions.Regex.Match(play, @"frames=(\d+)");
+            if (m.Success) frames = int.Parse(m.Groups[1].Value);
+            bool ok = reader.IsAv1 && mkv && decoded && frames > 10;
+            Console.WriteLine(ok ? "AV1 TEST PASSED" : "AV1 TEST FAILED");
+            return ok ? 0 : 1;
+        }
+
     }
 }
