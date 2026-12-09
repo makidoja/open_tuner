@@ -14,8 +14,8 @@
     <RootNamespace>OpenTuner.Linux</RootNamespace>
     <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
     <Version>1.0.7</Version>
-    <InformationalVersion>1.0.7-beta</InformationalVersion>
-    <!-- CI passes SourceRevisionId=<commit>: InformationalVersion becomes 1.0.7-beta+<commit>, which the updater compares. -->
+    <InformationalVersion>1.0.7</InformationalVersion>
+    <!-- CI passes SourceRevisionId=<commit>: InformationalVersion becomes 1.0.7+<commit>, which the updater compares. -->
     <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>$(NoWarn);CS0618;CA1416;CS0168;CS0219;CS0649;CS0414</NoWarn>
