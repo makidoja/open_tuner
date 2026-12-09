@@ -759,6 +759,14 @@ namespace OpenTuner.Linux.UI
             }
             else
             {
+                // A receiver window switched to a stream is for this session only: every CONNECT
+                // starts with all receiver windows on the receiver (extra stream windows keep theirs).
+                if (_settings.StreamOverride != null && _settings.StreamOverride.Any(o => o))
+                {
+                    for (int i = 0; i < _settings.StreamOverride.Length; i++) _settings.StreamOverride[i] = false;
+                    _settings.Save();
+                    Log.Information("Stream windows: receiver windows back on the receiver at connect");
+                }
                 if (_settings.UsbMode) { ConnectUsb(); StartStreamWindows(); RefreshConnectionState(); return; }
                 if (_settings.CombinedMode) { ConnectCombined(); StartStreamWindows(); RefreshConnectionState(); return; }
                 if (_settings.StreamMode)
