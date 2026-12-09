@@ -308,7 +308,9 @@ namespace OpenTuner.Linux.Player
                 System.Threading.Thread.Sleep(seconds * 1000);
                 return "codec=" + Get(ctx, "video-codec") + " format=" + Get(ctx, "video-format") +
                        " size=" + Get(ctx, "width") + "x" + Get(ctx, "height") +
-                       " frames=" + Get(ctx, "estimated-frame-number") + " audio=" + Get(ctx, "audio-codec-name");
+                       " frames=" + Get(ctx, "estimated-frame-number") + " audio=" + Get(ctx, "audio-codec-name") +
+                       " pixfmt=" + Get(ctx, "video-params/pixelformat") + " time=" + Get(ctx, "time-pos") +
+                       " decoder=" + Get(ctx, "current-tracks/video/decoder-desc") + " hwdec=" + Get(ctx, "hwdec-current");
             }
             finally { mpv_terminate_destroy(ctx); }
         }

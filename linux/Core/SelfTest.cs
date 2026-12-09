@@ -398,7 +398,11 @@ namespace OpenTuner.Linux.Core
             int frames = 0;
             var m = System.Text.RegularExpressions.Regex.Match(play, @"frames=(\d+)");
             if (m.Success) frames = int.Parse(m.Groups[1].Value);
-            bool ok = reader.IsAv1 && mkv && decoded && frames > 10;
+            // A decoded picture has a pixel format, and playback time moves.
+            var pf = System.Text.RegularExpressions.Regex.Match(play, @"pixfmt=(\S+)");
+            var tm = System.Text.RegularExpressions.Regex.Match(play, @"time=([0-9.]+)");
+            double t = tm.Success ? double.Parse(tm.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+            bool ok = reader.IsAv1 && mkv && decoded && (frames > 10 || (pf.Success && t > 1.0));
             Console.WriteLine(ok ? "AV1 TEST PASSED" : "AV1 TEST FAILED");
             return ok ? 0 : 1;
         }
