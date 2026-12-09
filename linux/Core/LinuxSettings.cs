@@ -160,6 +160,9 @@ namespace OpenTuner.Linux.Core
         public const string OldDefaultSigReport = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}";
         public const string DefaultSigReport = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {MODCOD} - {CODEC} - {SR} - {FREQ} - TS err: {TSERR}";
         public string ChatNick { get; set; } = "";
+        // Chat channel: blank = the QO-100 wideband chat; else a BATC stream's chat room (its stream name).
+        public string ChatRoom { get; set; } = "";
+        public string ChatRoomTitle { get; set; } = "";
         public bool ChatAutoLogin { get; set; } = true;
         public bool ChatStayOnTop { get; set; } = false;
         public string ChatDish { get; set; } = "";

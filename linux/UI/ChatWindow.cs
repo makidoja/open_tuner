@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -52,7 +53,7 @@ namespace OpenTuner.Linux.UI
             _settings = settings;
             _status = status;
             _receivers = receivers;
-            Title = "QO-100 Wideband Chat";
+            Title = ChannelTitle + " Chat";
             Icon = LTheme.AppIcon();
             Width = Math.Max(600, settings.ChatWidth); Height = Math.Max(400, settings.ChatHeight);
             MinWidth = 900; MinHeight = 320;   // narrower makes the transcript unreadable
@@ -86,6 +87,12 @@ namespace OpenTuner.Linux.UI
             top.Children.Add(leftBar);
             Panel target = leftBar;
             void Add(Control c, double gap = 10) { c.VerticalAlignment = VerticalAlignment.Center; c.Margin = new Thickness(0, 2, gap, 2); target.Children.Add(c); }
+            // Channel: the QO-100 wideband chat or any BATC stream's chat.
+            _channel = LTheme.Button(ChannelTitle + "  ▾"); _channel.Height = 30;
+            ToolTip.SetTip(_channel, "Chat channel: the QO-100 wideband chat or a BATC stream's chat");
+            _channel.Click += async (s, e) => await ShowChannels();
+            Add(LTheme.Label("CHAT:", 12, true, LTheme.Muted), 6);
+            Add(_channel, 14);
             Add(LTheme.Label("NICK:", 12, true, LTheme.Muted), 6);
             Add(_nick, 6); Add(_setNick, 14);
             Add(autoLogin); Add(onTop, 14);
@@ -228,16 +235,80 @@ namespace OpenTuner.Linux.UI
 
         // ------------------------------------------------------------ connection
 
+        // ---- chat channels. A BATC stream's chat uses the same Socket.IO events as the wideband
+        // chat; its room is the stream name (batc.org.uk/live/<name>), served from batc.org.uk/live-chat.
+        public const string WidebandTitle = "QO-100 Wideband";
+        private Button _channel;
+
+        public string ChannelTitle => string.IsNullOrWhiteSpace(_settings.ChatRoom) ? WidebandTitle
+            : string.IsNullOrWhiteSpace(_settings.ChatRoomTitle) ? _settings.ChatRoom : _settings.ChatRoomTitle;
+
+        private async System.Threading.Tasks.Task ShowChannels()
+        {
+            var menu = new MenuFlyout();
+            void Item(string text, Action act, bool enabled = true)
+            {
+                var mi = new MenuItem { Header = text, IsEnabled = enabled };
+                if (act != null) mi.Click += (s, e) => act();
+                menu.Items.Add(mi);
+            }
+            Item(WidebandTitle, () => SwitchRoom("", ""));
+            menu.Items.Add(new Separator());
+            Item("BATC streams live now", null, false);
+            try { await BatcDirectory.RefreshAsync(false); } catch { }
+            var live = BatcDirectory.Streams.FindAll(st => st.Live);
+            foreach (var st in live.Take(30)) { var stream = st; Item(stream.Title + "   (" + stream.Group + ")", () => SwitchRoom(stream.Name, stream.Title)); }
+            if (live.Count == 0) Item("(none, or the BATC list could not be read)", null, false);
+            menu.Items.Add(new Separator());
+            Item("Other stream's chat…", async () =>
+            {
+                var box = LTheme.TextBox(); box.Watermark = "stream name, e.g. gb3fv"; box.Width = 300;
+                var ok = LTheme.Button("OK", true);
+                var dlg = new Window { Title = "Chat channel", Width = 360, Height = 140, Background = LTheme.B(LTheme.Bg), WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false };
+                var panel = new StackPanel { Margin = new Thickness(14), Spacing = 10 };
+                panel.Children.Add(LTheme.Label("BATC stream name, as in batc.org.uk/live/<name>:", 12));
+                panel.Children.Add(box); panel.Children.Add(ok);
+                dlg.Content = panel;
+                string chosen = null;
+                ok.Click += (s, e) => { chosen = box.Text; dlg.Close(); };
+                box.KeyDown += (s, e) => { if (e.Key == Key.Enter) { chosen = box.Text; dlg.Close(); } };
+                await dlg.ShowDialog(this);
+                string name = (chosen ?? "").Trim();
+                int slash = name.LastIndexOf('/');
+                if (slash >= 0) name = name.Substring(slash + 1);
+                if (name.Length > 0) SwitchRoom(name.ToLowerInvariant(), name.ToUpperInvariant());
+            });
+            menu.ShowAt(_channel);
+        }
+
+        /// <summary>Switch to another channel ("" = QO-100 wideband).</summary>
+        public void SwitchRoom(string room, string title)
+        {
+            _settings.ChatRoom = (room ?? "").Trim();
+            _settings.ChatRoomTitle = (title ?? "").Trim();
+            _settings.Save();
+            var old = _client;
+            _client = null;
+            if (old != null) { try { old.DisconnectAsync(); } catch { } try { old.Dispose(); } catch { } }
+            SetConnected(false);
+            ClearChat();
+            _channel.Content = ChannelTitle + "  ▾";
+            Title = ChannelTitle + " Chat";
+            Connect();
+        }
+
         public void Connect()
         {
             if (_client != null) return;
-            AddLine("", "", "Connecting…");
+            string room = (_settings.ChatRoom ?? "").Trim();
+            bool wideband = room.Length == 0 || room == "eshail-wb";
+            AddLine("", "", "Connecting to " + ChannelTitle + "…");
             try
             {
-                _client = new SocketIO(Server, new SocketIOOptions
+                _client = new SocketIO(wideband ? Server : "https://batc.org.uk/", new SocketIOOptions
                 {
-                    Path = "/wb/chat/socket.io",
-                    Query = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("room", "eshail-wb") }
+                    Path = wideband ? "/wb/chat/socket.io" : "/live-chat/socket.io",
+                    Query = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("room", wideband ? "eshail-wb" : room) }
                 });
                 _client.OnConnected += (s, e) => Ui(() =>
                 {
@@ -259,9 +330,9 @@ namespace OpenTuner.Linux.UI
                     var v = Value(r);
                     JsonElement num;
                     if (v.ValueKind == JsonValueKind.Object && v.TryGetProperty("num", out num))
-                        Ui(() => Title = "QO-100 Wideband Chat - Viewers: " + num.ToString());
+                        Ui(() => Title = ChannelTitle + " Chat - Viewers: " + num.ToString());
                 });
-                Log.Information("[BATC-CHAT] Connecting to {Server}wb/chat", Server);
+                Log.Information("[BATC-CHAT] Connecting to {Channel}", ChannelTitle);
                 _client.ConnectAsync().ContinueWith(t =>
                 {
                     if (!t.IsFaulted) return;
@@ -328,6 +399,13 @@ namespace OpenTuner.Linux.UI
             foreach (var n in nicks.EnumerateArray()) list.Add(n.ToString());
             list.Sort(StringComparer.OrdinalIgnoreCase);
             _users.ItemsSource = list;
+        }
+
+        private void ClearChat()
+        {
+            _chat.Inlines?.Clear();
+            _lines = 0;
+            _users.ItemsSource = null;
         }
 
         private void ShowHistory(JsonElement v)
