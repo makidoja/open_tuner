@@ -25,6 +25,7 @@ namespace opentuner.MediaSources.Network
         private readonly Button _stop = new Button { Text = "STOP" };
         private readonly Button _fav = new Button { Text = "★ FAVOURITE" };
         private readonly TextBox _url = new TextBox();
+        private readonly ComboBox _extra = new ComboBox();
         private readonly TextBox _urlName = new TextBox();
         private readonly Button _playUrl = new Button { Text = "PLAY URL" };
         private readonly Label _windows = new Label { AutoSize = false };
@@ -66,7 +67,7 @@ namespace opentuner.MediaSources.Network
             var bottom = new Panel { Dock = DockStyle.Bottom, Height = 204 };
             var playIn = new Label { Text = "Play in:", AutoSize = true, Location = new Point(14, 14) };
             _window.SetBounds(74, 10, 110, 26);
-            for (int i = 0; i < Math.Max(1, _source.GetVideoSourceCount()); i++) _window.Items.Add("RX " + (char)('A' + i));
+            for (int i = 0; i < 4; i++) _window.Items.Add("RX " + (char)('A' + i));
             _window.SelectedIndex = 0;
             _play.SetBounds(196, 8, 90, 30);
             _stop.SetBounds(294, 8, 90, 30);
@@ -85,8 +86,18 @@ namespace opentuner.MediaSources.Network
                 Text = "Any stream the player opens: rtmp://, srt://, rtsp://, http(s):// (HLS .m3u8), udp://@:port, or a file path.",
                 AutoSize = true, Location = new Point(74, 82), ForeColor = Color.Gray
             };
-            _windows.SetBounds(14, 110, 900, 88);
-            bottom.Controls.AddRange(new Control[] { playIn, _window, _play, _stop, _fav, bufferLabel, _buffer, urlLabel, _url, nameLabel, _urlName, _playUrl, urlHint, _windows });
+            var extraLabel = new Label { Text = "Stream windows beside the receivers:", AutoSize = true, Location = new Point(14, 112) };
+            _extra.DropDownStyle = ComboBoxStyle.DropDownList;
+            _extra.Items.AddRange(new object[] { "None", "1", "2" });
+            _extra.SetBounds(256, 108, 80, 26);
+            _extra.SelectedIndex = Math.Max(0, Math.Min(2, _source.Settings.ExtraWindows));
+            var extraHint = new Label
+            {
+                Text = "With a tuner connected: e.g. 2 receivers + 2 = RX A/B live, RX C/D streams (from the next CONNECT).",
+                AutoSize = true, Location = new Point(346, 112), ForeColor = Color.Gray
+            };
+            _windows.SetBounds(14, 140, 900, 60);
+            bottom.Controls.AddRange(new Control[] { playIn, _window, _play, _stop, _fav, bufferLabel, _buffer, urlLabel, _url, nameLabel, _urlName, _playUrl, urlHint, extraLabel, _extra, extraHint, _windows });
 
             Controls.AddRange(new Control[] { searchLabel, _search, _group, _liveOnly, _refresh, _status, _list, bottom });
 
@@ -109,11 +120,17 @@ namespace opentuner.MediaSources.Network
                 UpdateButtons();
             };
             _play.Click += (o, e) => PlaySelected();
-            _stop.Click += (o, e) => { _source.StopWindow(Math.Max(0, _window.SelectedIndex)); ShowWindows(); };
+            _stop.Click += (o, e) =>
+            {
+                int rx = Math.Max(0, _window.SelectedIndex);
+                if (StreamMix.Active) StreamMix.StopIn(rx); else _source.StopWindow(rx);
+                ShowWindows();
+            };
             _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _source.ToggleFavourite(st.Url); Fill(); } };
             _playUrl.Click += (o, e) => PlayTypedUrl();
             _url.TextChanged += (o, e) => UpdateButtons();
             _buffer.ValueChanged += (o, e) => { s.CachingMs = (int)_buffer.Value; };
+            _extra.SelectedIndexChanged += (o, e) => { s.ExtraWindows = Math.Max(0, _extra.SelectedIndex); _source.SaveSettings(); };
             _timer.Tick += async (o, e) => await RefreshList(false);
             _source.AssignmentsChanged += OnAssignmentsChanged;
 
@@ -138,6 +155,8 @@ namespace opentuner.MediaSources.Network
         }
 
         private bool CanPlay => _source.DeviceConnected;
+        /// <summary>Windows on screen: with a tuner, its receivers plus the stream windows.</summary>
+        private int WindowCount => StreamMix.Active ? StreamMix.ScreenWindows : Math.Max(1, _source.GetVideoSourceCount());
 
         private async System.Threading.Tasks.Task RefreshList(bool force)
         {
@@ -256,7 +275,9 @@ namespace opentuner.MediaSources.Network
         private void Start(StreamEntry entry)
         {
             int rx = Math.Max(0, _window.SelectedIndex);
-            if (CanPlay) Report(_source.Play(rx, entry));
+            if (rx >= WindowCount) { Report("RX " + (char)('A' + rx) + " is not on screen. Choose a window up to RX " + (char)('A' + WindowCount - 1) + "."); return; }
+            if (StreamMix.Active) Report(StreamMix.PlayIn(rx, entry));
+            else if (CanPlay) Report(_source.Play(rx, entry));
             else { _source.Assign(rx, entry); ShowWindows(); }
         }
 
@@ -269,15 +290,20 @@ namespace opentuner.MediaSources.Network
         private void ShowWindows()
         {
             var lines = new List<string>();
-            for (int i = 0; i < _source.GetVideoSourceCount(); i++)
+            for (int i = 0; i < WindowCount; i++)
             {
+                if (StreamMix.Active && !StreamMix.IsStreamWindow(i)) { lines.Add("RX " + (char)('A' + i) + ":  receiver (live off air)"); continue; }
                 var a = _source.Assigned(i);
                 lines.Add("RX " + (char)('A' + i) + ":  " + (a == null ? "—" : a.Title + "   (" + (CanPlay ? _source.State(i) : "plays at CONNECT") + ")"));
             }
             if (!CanPlay)
-                lines.Add("Choose a stream for each window, close this window and press CONNECT (source: Network streams (BATC, URL)).");
-            _windows.Text = CanPlay ? string.Join(Environment.NewLine, lines)
-                : string.Join("    ", lines.Take(lines.Count - 1)) + Environment.NewLine + lines[lines.Count - 1];
+                lines.Add("Choose a stream for each window, close this window and press CONNECT.");
+            // Two windows per line (RX A / B, then RX C / D), then the hint.
+            int shown = CanPlay ? lines.Count : lines.Count - 1;
+            var rows = new List<string>();
+            for (int i = 0; i < shown; i += 2) rows.Add(string.Join("        ", lines.Skip(i).Take(Math.Min(2, shown - i))));
+            if (!CanPlay) rows.Add(lines[lines.Count - 1]);
+            _windows.Text = string.Join(Environment.NewLine, rows);
             UpdateButtons();
         }
     }

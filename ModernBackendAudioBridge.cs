@@ -15,6 +15,13 @@ namespace opentuner
             volume = Math.Max(0, Math.Min(100, volume));
             RememberAudio(tuner, volume);
 
+            if (opentuner.MediaSources.Network.StreamMix.IsStreamWindow(tuner))
+            {
+                // A stream window: the stream source sets its player's volume.
+                try { opentuner.MediaSources.Network.StreamMix.Net.ModernApplyVolume(tuner, volume); } catch { }
+                return;
+            }
+
             if (videoSource != null)
             {
                 try { videoSource.ModernApplyVolume(tuner, volume); } catch { }

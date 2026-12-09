@@ -161,6 +161,7 @@ namespace opentuner
 
         private void BackendForwardSourceData(int videoNr, OTSourceData data, string description)
         {
+            if (DropForStreamWindow(videoNr)) return;
             // Never retune in response to an incoming status update. An already
             // streaming PicoTuner can report a lock while VLC is attaching;
             // restarting playback at that instant races native HWND ownership.
@@ -223,6 +224,20 @@ namespace opentuner
                 _availableSources[sourceIndex].ShowSettings();
         }
 
+        private opentuner.MediaSources.Network.StreamBrowserForm _streamBrowser;
+
+        /// <summary>STREAMS: the BATC / network stream browser, with or without a tuner connected.</summary>
+        public void BackendOpenStreams(IWin32Window owner)
+        {
+            var net = _availableSources.OfType<opentuner.MediaSources.Network.NetworkStreamSource>().FirstOrDefault();
+            if (net == null) return;
+            if (_streamBrowser != null && !_streamBrowser.IsDisposed) { _streamBrowser.Activate(); return; }
+            _streamBrowser = new opentuner.MediaSources.Network.StreamBrowserForm(net);
+            _streamBrowser.StartPosition = FormStartPosition.CenterScreen;
+            _streamBrowser.FormClosed += delegate { _streamBrowser = null; };
+            _streamBrowser.Show(owner);
+        }
+
         public void BackendShowGeneralSettings()
         {
             settingsToolStripMenuItem_Click(this, EventArgs.Empty);
@@ -258,6 +273,8 @@ namespace opentuner
             {
                 if (videoSource == null)
                     return 2;
+                if (source_connected && opentuner.MediaSources.Network.StreamMix.Active)
+                    return opentuner.MediaSources.Network.StreamMix.ScreenWindows;
                 try { return videoSource.GetVideoSourceCount(); }
                 catch { return 2; }
             }
@@ -276,6 +293,7 @@ namespace opentuner
 
         public void BackendTune(int tuner, uint frequencyKHz, uint symbolRate)
         {
+            if (opentuner.MediaSources.Network.StreamMix.Active && tuner >= opentuner.MediaSources.Network.StreamMix.TunerWindows) return;   // extra stream window: no tuner
             if (videoSource == null)
                 return;
             TsErrorMonitor.Reset(tuner);        // signal report: TS errors since this tune
@@ -379,6 +397,7 @@ namespace opentuner
                     try { stop_video(i); }
                     catch (Exception ex) { Log.Warning(ex, "Stopping receiver {Receiver}", i + 1); }
                 }
+                opentuner.MediaSources.Network.StreamMix.End();
                 bool wasMinitiounerUsb = videoSource is MinitiounerSource;
                 int disconnectedSourceIndex = BackendSelectedSourceIndex;
                 videoSource.Close();

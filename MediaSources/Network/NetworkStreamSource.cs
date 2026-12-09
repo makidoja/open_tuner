@@ -22,6 +22,8 @@ namespace opentuner.MediaSources.Network
         public StreamEntry[] Assigned = new StreamEntry[4];       // what each window plays (restored at connect)
         public int[] Volume = new int[] { 50, 50, 50, 50 };
         public bool[] Muted = new bool[4];
+        public int ExtraWindows = 0;               // with a tuner: stream windows beside the receivers (0 to 2)
+        public bool[] Override = new bool[4];      // with a tuner: receiver windows showing a stream instead
     }
 
     public class StreamEntry
@@ -70,6 +72,8 @@ namespace opentuner.MediaSources.Network
             if (_settings.Assigned == null || _settings.Assigned.Length != 4) _settings.Assigned = new StreamEntry[4];
             if (_settings.Volume == null || _settings.Volume.Length != 4) _settings.Volume = new int[] { 50, 50, 50, 50 };
             if (_settings.Muted == null || _settings.Muted.Length != 4) _settings.Muted = new bool[4];
+            if (_settings.Override == null || _settings.Override.Length != 4) _settings.Override = new bool[4];
+            _settings.ExtraWindows = Math.Max(0, Math.Min(2, _settings.ExtraWindows));
             if (_settings.Favourites == null) _settings.Favourites = new List<string>();
             if (_settings.Recent == null) _settings.Recent = new List<StreamEntry>();
             _settings.CachingMs = Math.Max(200, Math.Min(20000, _settings.CachingMs));
@@ -112,13 +116,39 @@ namespace opentuner.MediaSources.Network
                 _players[i].onVideoOut += (s, m) => { _media[rx] = m; Publish(rx); };
             }
             // Restore what each window played last time, once the windows are up.
+            var overlay = _overlay;
             new System.Threading.Timer(_ =>
             {
                 for (int i = 0; i < _players.Count && i < 4; i++)
+                {
+                    if (overlay != null && !overlay(i)) continue;      // a receiver window: the tuner's
                     if (_settings.Assigned[i] != null && !string.IsNullOrWhiteSpace(_settings.Assigned[i].Url))
                         Play(i, _settings.Assigned[i], false);
                     else Publish(i);
+                }
             }, null, 1500, Timeout.Infinite);
+        }
+
+        // ---- streams beside a tuner (StreamMix): this source plays only the stream windows
+        private Func<int, bool> _overlay;
+        public bool OverlayActive => _overlay != null;
+
+        public void AttachOverlay(List<OTMediaPlayer> players, Func<int, bool> isStreamWindow)
+        {
+            _overlay = isStreamWindow;
+            _connected = true;
+            for (int i = 0; i < 4; i++) { CancelRetry(i); _state[i] = "Idle"; }
+            ConfigureVideoPlayers(players);
+        }
+
+        public void DetachOverlay()
+        {
+            if (_overlay == null) return;
+            _overlay = null;
+            _connected = false;
+            for (int i = 0; i < 4; i++) { CancelRetry(i); _state[i] = "Idle"; }
+            _players = new List<OTMediaPlayer>();
+            SaveSettings();
         }
 
         /// <summary>Play a stream in a receiver window (0 = RX A).</summary>

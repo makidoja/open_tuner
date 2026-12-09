@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -427,8 +428,18 @@ namespace opentuner
             // preferred player to use for each video view
             // 0 = vlc, 1 = ffmpeg, 2 = mpv
             Log.Information("Configuring Media Players");
-            _mediaPlayers = ConfigureMediaPlayers(videoSource.GetVideoSourceCount(), _settings.mediaplayer_preferences, _settings.mediaplayer_windowed );
-            videoSource.ConfigureVideoPlayers(_mediaPlayers);
+            // Streams beside the receivers (StreamMix): extra windows for streams, and receiver
+            // windows behind a gate so a stream can take one over. Not for Network streams itself.
+            int tunerWindows = videoSource.GetVideoSourceCount();
+            var streamNet = videoSource is opentuner.MediaSources.Network.NetworkStreamSource ? null
+                : _availableSources.OfType<opentuner.MediaSources.Network.NetworkStreamSource>().FirstOrDefault();
+            int screenWindows = opentuner.MediaSources.Network.StreamMix.Begin(streamNet, tunerWindows);
+            var rawPlayers = ConfigureMediaPlayers(screenWindows, _settings.mediaplayer_preferences, _settings.mediaplayer_windowed );
+            _mediaPlayers = opentuner.MediaSources.Network.StreamMix.Wrap(rawPlayers);
+            videoSource.ConfigureVideoPlayers(opentuner.MediaSources.Network.StreamMix.TunerPlayers(_mediaPlayers));
+            opentuner.MediaSources.Network.StreamMix.StreamWindowData -= StreamMixData;
+            opentuner.MediaSources.Network.StreamMix.StreamWindowData += StreamMixData;
+            opentuner.MediaSources.Network.StreamMix.Attach();
             videoSource.ConfigureMediaPath(_settings.media_path);
 
             // set recorders
@@ -460,8 +471,29 @@ namespace opentuner
             return true;
         }
 
+        // A stream window's info comes from the stream source; the tuner's for it is dropped.
+        [ThreadStatic] private static bool _streamMixEvent;
+
+        private void StreamMixData(int video_nr, OTSourceData properties, string description)
+        {
+            _streamMixEvent = true;
+            try
+            {
+                try { VideoSource_OnSourceData(video_nr, properties, description); } catch (Exception ex) { Log.Warning(ex, "Stream window info"); }
+                try { if (backendSourceHooked) BackendForwardSourceData(video_nr, properties, description); } catch (Exception ex) { Log.Warning(ex, "Stream window info (modern)"); }
+                try { if (modernHookedSource != null) ModernSourceData(video_nr, properties, description); } catch (Exception ex) { Log.Warning(ex, "Stream window info (status)"); }
+            }
+            finally { _streamMixEvent = false; }
+        }
+
+        private static bool DropForStreamWindow(int video_nr)
+        {
+            return !_streamMixEvent && opentuner.MediaSources.Network.StreamMix.IsStreamWindow(video_nr);
+        }
+
         private void VideoSource_OnSourceData(int video_nr, OTSourceData properties, string description)
         {
+            if (DropForStreamWindow(video_nr)) return;
             SigReportExtras.Update(video_nr, properties);
             if (video_nr < info_display.Count && video_nr >= 0)
             {
@@ -864,7 +896,7 @@ namespace opentuner
                     }
 
                     player = new VLCMediaPlayer(vlc_video_player);
-                    player.Initialize(videoSource.GetVideoDataQueue(nr), nr);
+                    player.Initialize(opentuner.MediaSources.Network.StreamMix.QueueFor(videoSource, nr), nr);
                     break;
                     
                 case 1: // ffmpeg
@@ -888,7 +920,7 @@ namespace opentuner
                     }
 
                     player = new FFMPEGMediaPlayer(ffmpeg_video_player);
-                    player.Initialize(videoSource.GetVideoDataQueue(nr), nr);
+                    player.Initialize(opentuner.MediaSources.Network.StreamMix.QueueFor(videoSource, nr), nr);
                     break;
 
                 case 2: // mpv
@@ -913,7 +945,7 @@ namespace opentuner
                     }
 
                     player = new MPVMediaPlayer(mpv_video_player.Handle.ToInt64());
-                    player.Initialize(videoSource.GetVideoDataQueue(nr), nr);
+                    player.Initialize(opentuner.MediaSources.Network.StreamMix.QueueFor(videoSource, nr), nr);
                     break;
             }
 
@@ -945,16 +977,16 @@ namespace opentuner
 
             if (e.Delta < 0)
             {
-                videoSource.UpdateVolume(video_nr, -1 * wheel_volume_rate);
+                opentuner.MediaSources.Network.StreamMix.SourceFor(videoSource, video_nr).UpdateVolume(video_nr, -1 * wheel_volume_rate);
             }
             if (e.Delta > 0)
             {
-                videoSource.UpdateVolume(video_nr, wheel_volume_rate);
+                opentuner.MediaSources.Network.StreamMix.SourceFor(videoSource, video_nr).UpdateVolume(video_nr, wheel_volume_rate);
             }
 
             if (volume_display.Count > video_nr)
             {
-                volume_display[video_nr].UpdateVolume(videoSource.GetVolume(video_nr));
+                volume_display[video_nr].UpdateVolume(opentuner.MediaSources.Network.StreamMix.SourceFor(videoSource, video_nr).GetVolume(video_nr));
             }
         }
 

@@ -160,6 +160,7 @@ namespace opentuner
             left.Controls.Add(ToolButton("RECORDINGS", delegate { backend.BackendOpenRecordingsFolder(); }));
             left.Controls.Add(ToolButton("SNAPSHOTS", delegate { backend.BackendOpenSnapshotsFolder(); }));
             left.Controls.Add(ToolButton("BATC CHAT", delegate { backend.BackendShowBatcChat(); }));
+            left.Controls.Add(ToolButton("STREAMS", delegate { backend.BackendOpenStreams(header.FindForm()); }));
             left.Controls.Add(ToolButton("MEDIA SETTINGS", delegate { backend.BackendShowGeneralSettings(); }));
 
             sourceSettingsButton = ToolButton("SOURCE SETTINGS ▼", delegate { ShowSourceMenu(backend, sourceCombo); });

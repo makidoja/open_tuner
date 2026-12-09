@@ -532,6 +532,7 @@ namespace opentuner
 
         private void ModernSourceData(int videoNumber, OTSourceData data, string description)
         {
+            if (DropForStreamWindow(videoNumber)) return;
             if (data == null || videoNumber < 0 || videoNumber >= modernTunerFrequencies.Length)
                 return;
 
