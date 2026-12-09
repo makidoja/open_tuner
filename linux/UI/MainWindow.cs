@@ -865,9 +865,26 @@ namespace OpenTuner.Linux.UI
         private void OpenStreams()
         {
             if (_streams != null) { _streams.Activate(); return; }
-            _streams = new StreamBrowserWindow(_settings, _net, () => _active == _net);
+            _streams = new StreamBrowserWindow(_settings, _net, () => _active == _net, SwitchToStreams);
             _streams.Closed += (s, e) => { _streams = null; _settings.Save(); };
             _streams.Show(this);
+        }
+
+        /// <summary>From the stream browser: change the receiver to Network streams and connect.</summary>
+        private void SwitchToStreams()
+        {
+            if (_active == _net && _net.Running) return;
+            if (Current.Running) ToggleConnection();
+            if (!_settings.StreamMode)
+            {
+                Log.Information("Stream browser: receiver changed from type {Type} to Network streams", _settings.ReceiverType);
+                _settings.ReceiverType = 4;
+                _settings.Save();
+                LayoutReceivers();
+                CreatePlayers();
+            }
+            ToggleConnection();
+            UpdateHardwareLabel();
         }
 
         private void TuneFromSpectrum(int rx, long khz, int sr)

@@ -20,6 +20,7 @@ namespace OpenTuner.Linux.UI
         private readonly LinuxSettings _s;
         private readonly NetworkStreamSource _net;
         private readonly Func<bool> _canPlay;
+        private readonly Action _switchToStreams;
         private readonly TextBox _search = LTheme.TextBox();
         private readonly ComboBox _group = LTheme.Combo();
         private readonly CheckBox _liveOnly = LTheme.Check("Live now only");
@@ -37,9 +38,9 @@ namespace OpenTuner.Linux.UI
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         private List<BatcStream> _shown = new List<BatcStream>();
 
-        public StreamBrowserWindow(LinuxSettings settings, NetworkStreamSource net, Func<bool> canPlay)
+        public StreamBrowserWindow(LinuxSettings settings, NetworkStreamSource net, Func<bool> canPlay, Action switchToStreams = null)
         {
-            _s = settings; _net = net; _canPlay = canPlay;
+            _s = settings; _net = net; _canPlay = canPlay; _switchToStreams = switchToStreams;
             Title = "BATC streams and network streams";
             Icon = LTheme.AppIcon();
             Width = 980; Height = 640; MinWidth = 760; MinHeight = 460;
@@ -58,7 +59,7 @@ namespace OpenTuner.Linux.UI
             top.Children.Add(_search); top.Children.Add(_group); top.Children.Add(_liveOnly); top.Children.Add(_refresh); top.Children.Add(_status);
 
             // ---- controls
-            for (int i = 0; i < Math.Max(1, _s.StreamMode ? _s.ActiveReceivers : 4); i++) _window.Items.Add("RX " + (char)('A' + i));
+            for (int i = 0; i < 4; i++) _window.Items.Add("RX " + (char)('A' + i));
             _window.SelectedIndex = 0;
             _window.Width = 110;
             var row1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -91,11 +92,12 @@ namespace OpenTuner.Linux.UI
             _liveOnly.IsCheckedChanged += (o, e) => { _s.StreamLiveOnly = _liveOnly.IsChecked == true; Fill(); };
             _refresh.Click += async (o, e) => await RefreshList(true);
             _list.SelectionChanged += (o, e) => UpdateButtons();
-            _list.DoubleTapped += (o, e) => PlaySelected();
-            _play.Click += (o, e) => PlaySelected();
+            _list.DoubleTapped += (o, e) => PlaySelected(false);
+            _play.Click += (o, e) => PlaySelected(true);
             _stop.Click += (o, e) => { _net.StopWindow(_window.SelectedIndex); ShowWindows(); };
             _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _net.ToggleFavourite(st.Url); Fill(); } };
             _playUrl.Click += (o, e) => PlayTypedUrl();
+            _url.KeyDown += (o, e) => { if (e.Key == Avalonia.Input.Key.Enter) PlayTypedUrl(); };
             _timer.Tick += async (o, e) => await RefreshList(false);
             _net.AssignmentsChanged += OnAssignments;
             Opened += async (o, e) => { Fill(); ShowWindows(); await RefreshList(false); _timer.Start(); };
@@ -179,29 +181,57 @@ namespace OpenTuner.Linux.UI
         private void UpdateButtons()
         {
             bool can = _canPlay();
+            bool canSwitch = _switchToStreams != null;
             var st = Selected();
-            _play.IsEnabled = can && st != null;
+            _play.IsEnabled = st != null && (can || canSwitch);
+            _play.Content = can || !canSwitch ? "PLAY" : "SWITCH TO STREAMS + PLAY";
             _stop.IsEnabled = can;
-            _playUrl.IsEnabled = can;
-            _window.IsEnabled = can;
+            _playUrl.IsEnabled = can || canSwitch;
+            _window.IsEnabled = can || canSwitch;
             _fav.IsEnabled = st != null;
             _fav.Content = st != null && _net.IsFavourite(st.Url) ? "☆ UNFAVOURITE" : "★ FAVOURITE";
         }
 
-        private void PlaySelected()
+        /// <summary>
+        /// Not in Network streams mode: the PLAY button switches the receiver to
+        /// Network streams (stopping the tuner) and plays; a double-click only says how,
+        /// so a stray double-click never stops a tuner that is receiving.
+        /// </summary>
+        private bool EnsureStreams(bool mayStopTuner)
+        {
+            if (_canPlay()) return true;
+            if (!mayStopTuner || _switchToStreams == null)
+            {
+                _windows.Text = "The receiver is not in Network streams mode. Press \"SWITCH TO STREAMS + PLAY\" (this stops the tuner), " +
+                                "or choose \"Network streams\" as the receiver in SETTINGS and press CONNECT.";
+                _windows.Foreground = LTheme.B(LTheme.Amber);
+                return false;
+            }
+            _switchToStreams();
+            if (!_canPlay()) { _windows.Text = "Could not start Network streams."; _windows.Foreground = LTheme.B(LTheme.Amber); return false; }
+            return true;
+        }
+
+        private int TargetWindow()
+        {
+            int w = Math.Max(0, _window.SelectedIndex);
+            return Math.Min(w, Math.Max(1, _s.ActiveReceivers) - 1);
+        }
+
+        private void PlaySelected(bool mayStopTuner)
         {
             var st = Selected();
-            if (st == null || !_canPlay()) return;
-            _net.Play(_window.SelectedIndex, new StreamEntry(st.Title, st.Url));
+            if (st == null || !EnsureStreams(mayStopTuner)) return;
+            _net.Play(TargetWindow(), new StreamEntry(st.Title, st.Url));
             ShowWindows();
         }
 
         private void PlayTypedUrl()
         {
             string url = (_url.Text ?? "").Trim();
-            if (url.Length == 0 || !_canPlay()) return;
+            if (url.Length == 0 || !EnsureStreams(true)) return;
             string name = (_urlName.Text ?? "").Trim();
-            _net.Play(_window.SelectedIndex, new StreamEntry(name.Length > 0 ? name : UrlTitle(url), url));
+            _net.Play(TargetWindow(), new StreamEntry(name.Length > 0 ? name : UrlTitle(url), url));
             ShowWindows();
         }
 
@@ -209,7 +239,9 @@ namespace OpenTuner.Linux.UI
         {
             if (!_canPlay())
             {
-                _windows.Text = "Browse now. To play, choose \"Network streams\" as the receiver in SETTINGS and press CONNECT.";
+                _windows.Text = _switchToStreams != null
+                    ? "The tuner is in use. Select a stream and press \"SWITCH TO STREAMS + PLAY\" to change the receiver to Network streams (SETTINGS → Receiver changes it back)."
+                    : "Browse now. To play, choose \"Network streams\" as the receiver in SETTINGS and press CONNECT.";
                 _windows.Foreground = LTheme.B(LTheme.Muted);
                 UpdateButtons();
                 return;
