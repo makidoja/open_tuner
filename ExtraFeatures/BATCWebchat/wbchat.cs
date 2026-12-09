@@ -133,19 +133,36 @@ namespace opentuner
             ConnectRoom(room);
         }
 
+        /// <summary>Ask the Socket.IO client for Engine.IO protocol 3 (Socket.IO 2.x servers).</summary>
+        internal static void UseEngineIo3(SocketIOOptions options)
+        {
+            try
+            {
+                var p = options.GetType().GetProperty("EIO");
+                if (p == null || !p.CanWrite) return;
+                var t = p.PropertyType;
+                p.SetValue(options, t.IsEnum ? Enum.ToObject(t, 3) : Convert.ChangeType(3, t));
+            }
+            catch (Exception ex) { Log.Warning("[BATC-CHAT] Could not select Engine.IO 3: " + ex.Message); }
+        }
+
         private void ConnectRoom(string room)
         {
             bool wideband = string.IsNullOrWhiteSpace(room) || room == "eshail-wb";
             string server = wideband ? "https://eshail.batc.org.uk/" : "https://batc.org.uk/";
             string path = wideband ? "/wb/chat/socket.io" : "/live-chat/socket.io";
-            client = new SocketIO(server, new SocketIOOptions
+            var options = new SocketIOOptions
             {
                 Path = path,
                 Query = new List<KeyValuePair<string, string>>
                     {
                         new KeyValuePair<string, string>("room", wideband ? "eshail-wb" : room),
                     }
-            });
+            };
+            // The stream chats on batc.org.uk run an older Socket.IO 2.x server
+            // (Engine.IO 3); the wideband chat runs Engine.IO 4.
+            if (!wideband) UseEngineIo3(options);
+            client = new SocketIO(server, options);
 
             client.OnConnected += Client_OnConnected;
             client.OnDisconnected += Client_OnDisconnected;
