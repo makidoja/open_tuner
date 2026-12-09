@@ -38,7 +38,8 @@ namespace OpenTuner.Linux.UI
         private readonly Slider _volume;
         private readonly ProgressBar _merBar, _marginBar;
         private readonly TextBox _freq, _lo;
-        private readonly ComboBox _sr, _rf;
+        private readonly ComboBox _rf;
+        private readonly EditCombo _sr;      // pick a rate or type one (kS)
         private readonly Border _videoHost;
         private readonly DockPanel _root;
         private readonly Control _header;
@@ -158,9 +159,9 @@ namespace OpenTuner.Linux.UI
             // ---- tune box
             _freq = LTheme.TextBox(); ToolTip.SetTip(_freq, "Downlink frequency, MHz");
             _lo = LTheme.TextBox(); ToolTip.SetTip(_lo, "LNB LO, MHz");
-            _sr = LTheme.Combo();
-            _sr.IsEditable = true;      // pick a rate or type one (kS)
+            _sr = new EditCombo { MinHeight = 28, VerticalAlignment = VerticalAlignment.Center };
             foreach (int s in SymbolRates) _sr.Items.Add(s.ToString(CultureInfo.InvariantCulture));
+            _sr.Box.KeyDown += (s, e) => { if (e.Key == Avalonia.Input.Key.Enter) RequestTune(); };
             _rf = LTheme.Combo();
             _rf.Items.Add("RF A"); _rf.Items.Add("RF B");
             _rf.SelectionChanged += (s, e) => { if (_rf.SelectedIndex >= 0 && !_updating) RfPortChanged?.Invoke(Rx, _rf.SelectedIndex); };
@@ -356,8 +357,6 @@ namespace OpenTuner.Linux.UI
             _updating = true;
             _freq.Text = (downlinkKHz / 1000.0).ToString("0.000", CultureInfo.InvariantCulture);
             _lo.Text = (offsetKHz / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
-            _sr.SelectedItem = sr.ToString(CultureInfo.InvariantCulture);
-            if (_sr.SelectedItem == null) { _sr.Items.Add(sr.ToString(CultureInfo.InvariantCulture)); _sr.SelectedItem = sr.ToString(CultureInfo.InvariantCulture); }
             _sr.Text = sr.ToString(CultureInfo.InvariantCulture);
             _rf.SelectedIndex = Math.Max(0, Math.Min(1, rfPort));
             _updating = false;
@@ -366,7 +365,7 @@ namespace OpenTuner.Linux.UI
         /// <summary>The rate picked or typed: 1 to 9000 kS ("4000", "4000 kS").</summary>
         private bool TrySymbolRate(out int sr)
         {
-            string text = (_sr.Text ?? _sr.SelectedItem as string ?? "").Trim();
+            string text = (_sr.Text ?? "").Trim();
             text = text.Replace("kS", "").Replace("KS", "").Replace("ks", "").Trim();
             return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out sr) && sr >= 1 && sr <= 9000;
         }
@@ -376,7 +375,7 @@ namespace OpenTuner.Linux.UI
             long khz;
             int sr;
             if (!TryMHzToKHz(_freq.Text, out khz) || khz < 100000) { _freq.Focus(); return; }
-            if (!TrySymbolRate(out sr)) { _sr.Focus(); return; }
+            if (!TrySymbolRate(out sr)) { _sr.Box.Focus(); return; }
             long lo;
             if (TryMHzToKHz(_lo.Text, out lo)) OffsetChanged?.Invoke(Rx, lo);
             TuneRequested?.Invoke(Rx, khz, sr);
