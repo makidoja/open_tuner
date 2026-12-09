@@ -5,11 +5,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -sSL -A "Mozilla/5.0" "https://batc.org.uk/live/gb3fv" -o page.html
-          grep -n "BATC_Chat\|chat\.js\|live-assets" page.html | cut -c1-220 | head -20
-          echo "---- around new BATC_Chat"
-          grep -n -A14 "new BATC_Chat" page.html | cut -c1-200
-          for js in $(grep -oE "/live-assets/[a-zA-Z0-9_./-]*chat[a-zA-Z0-9_./-]*\.js" page.html | sort -u); do
-            echo "== $js"; curl -sSL "https://batc.org.uk$js" -o chat.js; wc -c chat.js
-            grep -oE "io\([^)]{0,200}\)|io\.connect\([^)]{0,200}\)|path[\"' ]*:[^,}]{0,80}|query[\"' ]*:[^}]{0,200}|emit\([^)]{0,80}\)|\.on\([\"'][a-z_]+" chat.js | sort -u | head -40
+          for u in "https://batc.org.uk/live-chat/socket.io/?EIO=3&transport=polling&room=g8koe" \
+                   "https://batc.org.uk/live-chat/socket.io/?EIO=4&transport=polling&room=g8koe" \
+                   "https://eshail.batc.org.uk/wb/chat/socket.io/?EIO=3&transport=polling&room=eshail-wb" \
+                   "https://eshail.batc.org.uk/wb/chat/socket.io/?EIO=4&transport=polling&room=eshail-wb"; do
+            echo "== $u"; curl -sS -m 15 -A "Mozilla/5.0" -D - "$u" | head -c 600; echo
           done
+          echo "== list output urls"
+          curl -sSL -m 15 "https://batc.org.uk/live-api/stream_list.php" | python3 -c "import sys,json;d=json.load(sys.stdin);[print(s.get('stream_title'),'|',s.get('stream_output_url')) for k in d for s in (d[k] if isinstance(d[k],list) else []) if 'koe' in json.dumps(s).lower()]" || true
