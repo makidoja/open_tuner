@@ -17,11 +17,15 @@ namespace opentuner
         public bool ts_sync = false;
         public volatile bool end = false;
 
+        // AV1 in a transport stream goes to VLC as Matroska (DH1RK #306); other streams pass unchanged.
+        private readonly opentuner.Transport.Av1StreamAdapter _av1;
+
         public TSStreamMediaInput(CircularBuffer _ts_data_queue )
         {
             // we can't seek live data
             CanSeek = false;
             ts_data_queue = _ts_data_queue;
+            _av1 = new opentuner.Transport.Av1StreamAdapter(_ts_data_queue);
         }
 
         public override bool Open(out ulong size)
@@ -43,6 +47,21 @@ namespace opentuner
         public override int Read(IntPtr buf, uint len)
         {
             if (end || len == 0) return 0;
+
+            if (_av1 != null)
+            {
+                byte[] converted = new byte[len];
+                int n = _av1.Read(converted, 0, (int)len, () => end);
+                if (n == 0)
+                    return 0;
+                if (n > 0)
+                {
+                    Marshal.Copy(converted, 0, buf, n);
+                    return n;
+                }
+                if (_av1.PassThroughStarted)
+                    ts_sync = true;
+            }
 
             // Every dequeue is performed atomically by CircularBuffer. Count
             // can change between a separate Count check and Dequeue when

@@ -163,6 +163,9 @@ namespace opentuner.MediaPlayers.MPV
 
         bool ts_sync = false;
 
+        // AV1 in a transport stream goes to mpv as Matroska (DH1RK #306); other streams pass unchanged.
+        private opentuner.Transport.Av1StreamAdapter _av1;
+
         Int64 MyStreamReadFn(IntPtr cookie, IntPtr buf, Int64 numbytes)
         {
             if (stopFlag == true)
@@ -170,6 +173,22 @@ namespace opentuner.MediaPlayers.MPV
 
             try
             {
+                var av1 = _av1;
+                if (av1 != null)
+                {
+                    byte[] converted = new byte[numbytes];
+                    int n = av1.Read(converted, 0, (int)numbytes, () => stopFlag);
+                    if (n == 0)
+                        return 0;
+                    if (n > 0)
+                    {
+                        Marshal.Copy(converted, 0, buf, n);
+                        return n;
+                    }
+                    if (av1.PassThroughStarted)
+                        ts_sync = true;
+                }
+
                 int timeout = 0;
 
                 while (_videoBuffer.Count < 2000)
@@ -335,6 +354,7 @@ namespace opentuner.MediaPlayers.MPV
             CurrentUrl = url;
             ts_sync = false;
             stopFlag = false;
+            _av1 = url == null && _videoBuffer != null ? new opentuner.Transport.Av1StreamAdapter(_videoBuffer) : null;
 
             if (_mpvHandle != IntPtr.Zero)
             {

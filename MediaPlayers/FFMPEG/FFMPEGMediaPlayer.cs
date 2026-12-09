@@ -191,9 +191,13 @@ namespace opentuner.MediaPlayers.FFMPEG
         BinaryWriter testFile = null;
 
 
+        // AV1 in a transport stream goes to FFmpeg as Matroska (DH1RK #306); other streams pass unchanged.
+        private readonly opentuner.Transport.Av1StreamAdapter _av1;
+
         public MediaStream(CircularBuffer TSDataQueue) 
         {
             ts_data_queue = TSDataQueue;
+            _av1 = new opentuner.Transport.Av1StreamAdapter(TSDataQueue);
         }
 
         public override bool CanRead => throw new NotImplementedException();
@@ -212,6 +216,19 @@ namespace opentuner.MediaPlayers.FFMPEG
         }
 
         public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_av1 != null)
+            {
+                int n = _av1.Read(buffer, offset, count, () => end);
+                if (n >= 0)
+                    return n;
+                if (_av1.PassThroughStarted)
+                    ts_sync = true;
+            }
+            return ReadTransportStream(buffer, offset, count);
+        }
+
+        private int ReadTransportStream(byte[] buffer, int offset, int count)
         {
             while (ts_data_queue.Count< 100000)
             {

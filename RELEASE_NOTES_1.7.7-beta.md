@@ -4,6 +4,7 @@
 
 ## New
 
+- **AV1 reception.** AV1 video in the transport stream (DVB-S2 / S2X AV1 transmissions) now shows a picture with MPV, VLC or FFmpeg. OpenTuner spots AV1 from the PMT and hands it to the player in a form it can play; H.264, H.265 and H.266 pass through unchanged. Based on the AV1 work in DH1RK's OpenTuner.
 - **Network streams: BATC streams and any URL.** Choose the source **Network streams (BATC, URL)** and press **CONNECT**: up to four windows, each playing a BATC stream or a stream you type in (SRT, UDP, HTTP / HLS, RTSP, RTMP or a file). No tuner needed. A stream that drops is retried every 10 s, and each window's stream comes back when OpenTuner starts again. Use the **VLC** or **MPV** player.
 - **BATC stream browser** (**Source settings** with the Network streams source): BATC's live stream list with search, *live now only*, repeaters / members / events, **favourites**, recently played and a box for any URL. Pick the window (RX A to D) and press **PLAY**.
 - **Chat channels.** The **CHAT** button in the chat window switches between the QO-100 wideband chat and any BATC stream's own chat: pick a stream that's live now, or type a stream name (for example *gb3fv*). Your choice is remembered.
