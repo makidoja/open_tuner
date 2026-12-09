@@ -226,6 +226,31 @@ namespace opentuner
 
         private opentuner.MediaSources.Network.StreamBrowserForm _streamBrowser;
 
+        /// <summary>The window plays a network stream (Network streams source, or a stream window beside a tuner).</summary>
+        public bool BackendIsStreamWindow(int tuner)
+        {
+            if (!source_connected || videoSource == null) return false;
+            if (videoSource is opentuner.MediaSources.Network.NetworkStreamSource net) return net.Assigned(tuner) != null;
+            return opentuner.MediaSources.Network.StreamMix.IsStreamWindow(tuner);
+        }
+
+        /// <summary>A stream window that is a receiver window (stopping it gives the picture back to the tuner).</summary>
+        public bool BackendStreamWindowIsReceiver(int tuner)
+        {
+            return opentuner.MediaSources.Network.StreamMix.Active && tuner < opentuner.MediaSources.Network.StreamMix.TunerWindows;
+        }
+
+        /// <summary>Stop a window's stream; a receiver window goes back to the live tuner.</summary>
+        public void BackendStopStreamIn(int tuner)
+        {
+            try
+            {
+                if (videoSource is opentuner.MediaSources.Network.NetworkStreamSource net) net.StopWindow(tuner);
+                else if (opentuner.MediaSources.Network.StreamMix.Active) opentuner.MediaSources.Network.StreamMix.StopIn(tuner);
+            }
+            catch (Exception ex) { Log.Warning(ex, "Stopping the stream in window {Rx}", tuner + 1); }
+        }
+
         /// <summary>STREAMS: the BATC / network stream browser, with or without a tuner connected.</summary>
         public void BackendOpenStreams(IWin32Window owner)
         {

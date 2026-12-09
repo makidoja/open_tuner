@@ -26,6 +26,7 @@ namespace opentuner
         private readonly Label[] liveFreq = new Label[4];
         private readonly Label[] serviceLabels = new Label[4];
         private readonly Label[] lockLabels = new Label[4];
+        private readonly ToolTip streamTips = new ToolTip();
         private readonly Label[] merLabels = new Label[4];
         private readonly Label[] marginLabels = new Label[4];
         private readonly TrackBar[] volumeBars = new TrackBar[4];
@@ -539,6 +540,16 @@ namespace opentuner
 
             lockLabels[tuner] = new Label { Name = "ModernReceiverLock" + tuner, Text = "NO LOCK", Location = new Point(4, 51), Size = new Size(105, 28), TextAlign = ContentAlignment.MiddleCenter, ForeColor = Muted, BackColor = Surface2, Font = new Font("Segoe UI Semibold", 9f) };
             controls.Controls.Add(lockLabels[tuner]);
+            int lockTuner = tuner;
+            lockLabels[tuner].Click += delegate
+            {
+                if (!backend.BackendIsStreamWindow(lockTuner)) return;
+                backend.BackendStopStreamIn(lockTuner);
+                lockLabels[lockTuner].Text = "NO LOCK";
+                lockLabels[lockTuner].ForeColor = Muted;
+                lockLabels[lockTuner].BackColor = Surface2;
+                lockLabels[lockTuner].Cursor = Cursors.Default;
+            };
             serviceLabels[tuner] = new Label { Name = "ModernReceiverService" + tuner, Text = "Waiting", Location = new Point(120, 55), Size = new Size(220, 24), ForeColor = Muted };
             controls.Controls.Add(serviceLabels[tuner]);
             merLabels[tuner] = new Label { Text = "MER  — dB", Location = new Point(350, 55), Size = new Size(95, 24), ForeColor = Text };
@@ -1218,8 +1229,15 @@ namespace opentuner
             bool tsOnly = !data.demod_locked && data.streaming && (data.demode_state ?? "").StartsWith("TS only");
             bool netStream = !data.demod_locked && (data.demode_state ?? "") == "Stream" && data.streaming;
             lockLabels[tuner].Text = data.demod_locked ? "● LOCKED" : netStream ? "● STREAM" : tsOnly ? "● TS ONLY" : "NO LOCK";
-            lockLabels[tuner].ForeColor = data.demod_locked ? Green : Muted;
-            lockLabels[tuner].BackColor = data.demod_locked ? Color.FromArgb(17, 56, 44) : Surface2;
+            // A playing stream is green like a lock; click it to stop the stream (a receiver window
+            // goes back to the live tuner).
+            bool green = data.demod_locked || netStream;
+            lockLabels[tuner].ForeColor = green ? Green : Muted;
+            lockLabels[tuner].BackColor = green ? Color.FromArgb(17, 56, 44) : Surface2;
+            bool clickable = !data.demod_locked && backend.BackendIsStreamWindow(tuner);
+            lockLabels[tuner].Cursor = clickable ? Cursors.Hand : Cursors.Default;
+            streamTips.SetToolTip(lockLabels[tuner], clickable ? (backend.BackendStreamWindowIsReceiver(tuner)
+                ? "Click to stop the stream and go back to the live receiver" : "Click to stop the stream") : null);
             merLabels[tuner].Text = data.demod_locked
                 ? "MER  " + data.mer.ToString("0.0", CultureInfo.InvariantCulture) + " dB"
                 : "MER  — dB";
