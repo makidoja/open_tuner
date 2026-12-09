@@ -73,6 +73,12 @@ jobs:
           cat selftest.log
           exit $code
 
+      - name: BATC chat probe (live servers, informational)
+        continue-on-error: true
+        run: |
+          timeout 60 ./out-linux/opentuner --chat-probe eshail-wb
+          timeout 60 ./out-linux/opentuner --chat-probe g8koe
+
       - name: Screenshots (headless render)
         run: |
           ./out-linux/opentuner --screenshot shots

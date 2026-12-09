@@ -297,6 +297,41 @@ namespace OpenTuner.Linux.UI
             Connect();
         }
 
+        /// <summary>Ask the Socket.IO client for Engine.IO protocol 3 (Socket.IO 2.x servers).</summary>
+        internal static void UseEngineIo3(SocketIOOptions options)
+        {
+            try
+            {
+                var p = options.GetType().GetProperty("EIO");
+                if (p == null || !p.CanWrite) return;
+                var t = p.PropertyType;
+                p.SetValue(options, t.IsEnum ? Enum.ToObject(t, 3) : Convert.ChangeType(3, t));
+            }
+            catch (Exception ex) { Log.Warning("[BATC-CHAT] Could not select Engine.IO 3: " + ex.Message); }
+        }
+
+        /// <summary>CI check: connect to a chat room ("" or eshail-wb = wideband) and wait for its history.</summary>
+        public static int Probe(string room)
+        {
+            bool wideband = room.Length == 0 || room == "eshail-wb";
+            var options = new SocketIOOptions
+            {
+                Path = wideband ? "/wb/chat/socket.io" : "/live-chat/socket.io",
+                Query = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("room", wideband ? "eshail-wb" : room) }
+            };
+            if (!wideband) UseEngineIo3(options);
+            var got = new TaskCompletionSource<string>();
+            using var c = new SocketIO(wideband ? Server : "https://batc.org.uk/", options);
+            c.On("history", r => got.TrySetResult("history: " + r.ToString().Length + " chars"));
+            c.OnError += (s, e) => Console.WriteLine("error: " + e);
+            try { c.ConnectAsync().Wait(TimeSpan.FromSeconds(20)); }
+            catch (Exception ex) { Console.WriteLine("connect failed: " + (ex.InnerException ?? ex).Message); return 1; }
+            Console.WriteLine("connected=" + c.Connected);
+            bool ok = got.Task.Wait(TimeSpan.FromSeconds(15));
+            Console.WriteLine(ok ? got.Task.Result : "no history received");
+            return c.Connected && ok ? 0 : 1;
+        }
+
         public void Connect()
         {
             if (_client != null) return;
@@ -305,11 +340,15 @@ namespace OpenTuner.Linux.UI
             AddLine("", "", "Connecting to " + ChannelTitle + "…");
             try
             {
-                _client = new SocketIO(wideband ? Server : "https://batc.org.uk/", new SocketIOOptions
+                var options = new SocketIOOptions
                 {
                     Path = wideband ? "/wb/chat/socket.io" : "/live-chat/socket.io",
                     Query = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("room", wideband ? "eshail-wb" : room) }
-                });
+                };
+                // The stream chats on batc.org.uk run an older Socket.IO 2.x server
+                // (Engine.IO 3); the wideband chat runs Engine.IO 4.
+                if (!wideband) UseEngineIo3(options);
+                _client = new SocketIO(wideband ? Server : "https://batc.org.uk/", options);
                 _client.OnConnected += (s, e) => Ui(() =>
                 {
                     Log.Information("[BATC-CHAT] Connected");

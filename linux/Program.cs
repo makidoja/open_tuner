@@ -39,6 +39,9 @@ namespace OpenTuner.Linux
             // opentuner --screenshot <dir>   : render the windows headless to PNG files (CI)
             if (args.Length > 0 && args[0] == "--selftest")
                 return SelfTest.Run(args.Length > 1 ? args[1] : "selftest.log");
+            // opentuner --chat-probe <room>   : connect to a BATC chat room and wait for its history
+            if (args.Length > 1 && args[0] == "--chat-probe")
+                return UI.ChatWindow.Probe(args[1]);
             if (args.Length > 1 && args[0] == "--screenshot")
                 return Screenshots(args[1]);
 
