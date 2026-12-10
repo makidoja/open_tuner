@@ -870,13 +870,18 @@ namespace OpenTuner.Linux.Core
         public long Errors { get { lock (_lock) return _errors; } }
         private static int[] NewCc() { var a = new int[8192]; for (int i = 0; i < a.Length; i++) a[i] = -1; return a; }
 
+        /// <summary>PAT / PMT / SDT / NIT details of the stream (the PIDs tab).</summary>
+        public readonly TsPsi Psi = new TsPsi();
+
         public void ResetErrors()
         {
             lock (_lock) { _errors = 0; for (int i = 0; i < _lastCc.Length; i++) _lastCc[i] = -1; }
+            Psi.Reset();
         }
 
         private void CheckPacket(byte[] p, int i)
         {
+            Psi.Feed(p, i);
             if ((p[i + 1] & 0x80) != 0) { _errors++; return; }      // transport error indicator
             int pid = ((p[i + 1] & 0x1F) << 8) | p[i + 2];
             if (pid == 0x1FFF) return;
@@ -894,6 +899,7 @@ namespace OpenTuner.Linux.Core
             lock (_lock)
             {
                 _errors = 0; for (int i = 0; i < _lastCc.Length; i++) _lastCc[i] = -1;
+                Psi.Reset();
                 _bytes = _packets = _nulls = 0;
                 _windowStart = DateTime.UtcNow;
                 _history.Clear(); _usefulHistory.Clear();

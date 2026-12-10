@@ -37,6 +37,7 @@ namespace OpenTuner.Linux.UI
         private readonly Border _speaker;
         private readonly Avalonia.Controls.Shapes.Path _speakerBody, _speakerWaves, _speakerSlash;
         private readonly Border _lockBadge;
+        private TextBlock _pids;
         private readonly TextBlock _lockText;
         private readonly Slider _volume;
         private readonly ProgressBar _merBar, _marginBar;
@@ -153,7 +154,8 @@ namespace OpenTuner.Linux.UI
                     new TabItem { Header = Tab("Current"), Content = current },
                     new TabItem { Header = Tab("TS Info"), Content = _tsInfo = new TsInfoView() },
                     new TabItem { Header = Tab("Tuner Data"), Content = data },
-                    new TabItem { Header = Tab("Signal"), Content = _signal = new SignalMeterView(rx) }
+                    new TabItem { Header = Tab("Signal"), Content = _signal = new SignalMeterView(rx) },
+                    new TabItem { Header = Tab("PIDs"), Content = new ScrollViewer { Content = _pids = new TextBlock { FontFamily = new FontFamily("DejaVu Sans Mono, Monospace"), FontSize = 11, Foreground = LTheme.B(LTheme.Text), LineHeight = 15, Margin = new Thickness(10, 6), Text = "Waiting for the PAT…" } } }
                 },
                 Background = LTheme.B(Color.FromRgb(10, 23, 38)),
                 Padding = new Thickness(0)
@@ -484,7 +486,37 @@ namespace OpenTuner.Linux.UI
         private static string Or(string s) { return string.IsNullOrWhiteSpace(s) ? "—" : s.Trim(); }
 
         /// <summary>Once a second: measured TS bitrate for the TS Info tab.</summary>
-        public void ShowTsStats(TsStats stats) { _tsInfo.UpdateStats(stats); }
+        public void ShowTsStats(TsStats stats)
+        {
+            _tsInfo.UpdateStats(stats);
+            if (_pids != null && stats != null) _pids.Text = PidText(stats.Psi, _quad);
+        }
+
+        /// <summary>The PIDs tab: PAT / PMT / SDT / NIT of the received transport stream.</summary>
+        private static string PidText(TsPsi p, bool narrow)
+        {
+            if (!p.HasPat) return "Waiting for the PAT…";
+            string v = TsPsi.Pid(p.VideoPid) + (p.VideoType.Length > 0 ? "  " + p.VideoType : "");
+            string a = TsPsi.Pid(p.AudioPid) + (p.AudioType.Length > 0 ? "  " + p.AudioType : "");
+            string[] left =
+            {
+                "Video PID:  " + v,
+                "Audio PID:  " + a,
+                "PMT PID:    " + TsPsi.Pid(p.PmtPid),
+                "PCR PID:    " + TsPsi.Pid(p.PcrPid),
+            };
+            string[] right =
+            {
+                "TS ID:      " + TsPsi.Id(p.TransportStreamId),
+                "Orig NW ID: " + TsPsi.Id(p.OriginalNetworkId),
+                "Network ID: " + TsPsi.Id(p.NetworkId),
+                "Service ID: " + TsPsi.Id(p.ProgramNumber) + (p.Programs > 1 ? "  (" + p.Programs + " services)" : ""),
+            };
+            if (narrow) return string.Join("\n", left) + "\n" + string.Join("\n", right);
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < 4; i++) sb.Append(left[i].PadRight(34)).Append(right[i]).Append('\n');
+            return sb.ToString().TrimEnd();
+        }
 
         /// <summary>Picture size / audio format from the player (TS Info).</summary>
         public void ShowMediaInfo(string size, string audio) { _tsInfo.UpdateMedia(size, audio); }

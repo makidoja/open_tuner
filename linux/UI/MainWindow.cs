@@ -105,6 +105,7 @@ namespace OpenTuner.Linux.UI
             _brand.IsVisible = !tight;
             _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
+            if (_quadButton != null) _quadButton.Content = narrow ? "FULL" : "FULL SCREEN";
             _spectrumButton.Content = narrow ? "QO-100" : "QO-100 SPECTRUM";
             bool four = _settings.ScreenWindows == 4;
             bool fourLnbs = _settings.DualPico || _settings.CombinedMode;   // a BATC WinterHill has 4 receivers but 2 LNB supplies
@@ -190,6 +191,9 @@ namespace OpenTuner.Linux.UI
             _streamsButton = TopButton("STREAMS");
             ToolTip.SetTip(_streamsButton, "BATC streams and network streams: choose what each window plays");
             _streamsButton.Click += (s, e) => OpenStreams();
+            _quadButton = TopButton("FULL SCREEN");
+            ToolTip.SetTip(_quadButton, "Every receiver's video full screen (Esc or F11 to go back)");
+            _quadButton.Click += (s, e) => ToggleFullScreen(AllWindows);
             var help = TopButton("HELP");
             help.Click += (s, e) => OpenManual();
             _connect = LTheme.Button("CONNECT", true);
@@ -203,6 +207,7 @@ namespace OpenTuner.Linux.UI
             left.Children.Add(_chatButton);
             left.Children.Add(_spectrumButton);
             left.Children.Add(_streamsButton);
+            left.Children.Add(_quadButton);
             left.Children.Add(_hw);
             left.Children.Add(_lnbA);
             left.Children.Add(_lnbB);
@@ -935,7 +940,9 @@ namespace OpenTuner.Linux.UI
             _spectrum.SetReceiver(rx, downlinkKHz / 1000.0, false, "");
         }
 
-        private Button _streamsButton;
+        private Button _streamsButton, _quadButton;
+        /// <summary>ToggleFullScreen(AllWindows): every window's video, full screen (quad).</summary>
+        private const int AllWindows = 4;
         private StreamBrowserWindow _streams;
 
         /// <summary>The BATC / network stream browser (browse any time; plays in Network streams mode).</summary>
@@ -1038,6 +1045,22 @@ namespace OpenTuner.Linux.UI
             _topBar.IsVisible = false;
             _spectrumCard.IsVisible = false;
             _statusBar.IsVisible = false;
+            if (rx == AllWindows)
+            {
+                // Every window's video in its usual grid place, nothing else.
+                for (int i = 0; i < 4; i++)
+                {
+                    _panels[i].IsVisible = i < _settings.ScreenWindows;
+                    if (i < _settings.ScreenWindows) { _panels[i].SetVideoOnly(true); _panels[i].Margin = new Thickness(1); }
+                }
+                _receiversGrid.Margin = new Thickness(0);
+                WindowState = WindowState.FullScreen;
+                Activate();
+                Focus();
+                Log.Information("Full screen, all windows (Esc or F11 to exit)");
+                StartFullScreenKeyWatch();
+                return;
+            }
             for (int i = 0; i < _settings.ScreenWindows; i++) _panels[i].IsVisible = i == rx;
             _panels[rx].SetVideoOnly(true);
             _receiversGrid.Margin = new Thickness(0);
@@ -1061,7 +1084,8 @@ namespace OpenTuner.Linux.UI
         {
             if (_fullScreenRx < 0) return;
             _fullScreenKeyTimer?.Stop();
-            _panels[_fullScreenRx].SetVideoOnly(false);
+            if (_fullScreenRx == AllWindows) foreach (var p in _panels) p.SetVideoOnly(false);
+            else _panels[_fullScreenRx].SetVideoOnly(false);
             _fullScreenRx = -1;
             foreach (var p in _panels) p.IsVisible = true;
             for (int i = 0; i < 4; i++) _panels[i].SetQuad(_settings.ScreenWindows == 4);
