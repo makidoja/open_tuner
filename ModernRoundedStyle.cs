@@ -24,7 +24,7 @@ namespace opentuner
         private static readonly HashSet<Control> styled = new HashSet<Control>();
         private static readonly Dictionary<Button, PaintEventHandler> contentPainters = new Dictionary<Button, PaintEventHandler>();
         private static readonly HashSet<string> TabTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { "Current", "TS Info", "Tuner Data", "Signal" };
+            { "Current", "TS Info", "Tuner Data", "Signal", "PIDs" };
         private static readonly HashSet<Form> attachedForms = new HashSet<Form>();
         private static readonly Dictionary<TextBoxBase, int> roundedBoxes = new Dictionary<TextBoxBase, int>();
         private static readonly HashSet<Control> framedParents = new HashSet<Control>();

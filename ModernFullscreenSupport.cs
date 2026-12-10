@@ -124,6 +124,7 @@ namespace opentuner
                         Form existing;
                         if (activeWindows.TryGetValue(tuner, out existing) && existing != null && !existing.IsDisposed)
                             return;
+                        if (quadWindow != null && !quadWindow.IsDisposed) return;
                         ToggleFullscreen(form, tuner);
                     });
                 };
@@ -169,6 +170,105 @@ namespace opentuner
                     return nested;
             }
             return null;
+        }
+
+        private static Form quadWindow;
+
+        /// <summary>
+        /// FULL SCREEN in the toolbar: every receiver's video in one full-screen window
+        /// (1, 2 or a 2 x 2 quad). ESC or right-click goes back; ← → moves it to another screen.
+        /// </summary>
+        public static void ToggleQuad(ModernConceptForm form)
+        {
+            if (form == null) return;
+            if (quadWindow != null && !quadWindow.IsDisposed) { quadWindow.Close(); return; }
+            Panel[] hosts = form.VideoHosts;
+            if (hosts == null) return;
+            // Single-window full screen first, so each video host is in its own place.
+            foreach (var w in new List<Form>(activeWindows.Values)) if (w != null && !w.IsDisposed) w.Close();
+
+            int count = Math.Max(1, Math.Min(4, Math.Min(hosts.Length, form.ModernReceiverCount)));
+            var moved = new List<Tuple<Panel, Control, int, DockStyle, AnchorStyles, Rectangle>>();
+
+            FullscreenForm fullscreen = new FullscreenForm
+            {
+                Text = "OpenTuner - Full Screen",
+                BackColor = Color.Black,
+                FormBorderStyle = FormBorderStyle.None,
+                WindowState = FormWindowState.Maximized,
+                StartPosition = FormStartPosition.Manual,
+                KeyPreview = true,
+                ShowInTaskbar = true
+            };
+            int cols = count == 1 ? 1 : 2;
+            int rows = count <= 2 ? 1 : 2;
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Black, ColumnCount = cols, RowCount = rows, Margin = Padding.Empty, Padding = Padding.Empty };
+            for (int c = 0; c < cols; c++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / cols));
+            for (int r = 0; r < rows; r++) grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / rows));
+
+            Label hint = new Label
+            {
+                Text = Screen.AllScreens.Length > 1
+                    ? "ESC or right-click to exit full screen  •  ← → move to another screen"
+                    : "ESC or right-click to exit full screen",
+                AutoSize = true,
+                BackColor = Color.FromArgb(20, 20, 20),
+                ForeColor = Color.White,
+                Padding = new Padding(8, 5, 8, 5)
+            };
+            fullscreen.Controls.Add(hint);
+            fullscreen.Controls.Add(grid);
+            fullscreen.Resize += delegate
+            {
+                hint.Location = new Point(Math.Max(8, fullscreen.ClientSize.Width - hint.Width - 12), 12);
+                hint.BringToFront();
+            };
+            // The hint goes after a few seconds so it does not cover the video.
+            var hintTimer = new Timer { Interval = 4000 };
+            hintTimer.Tick += delegate { hintTimer.Stop(); if (!hint.IsDisposed) hint.Visible = false; };
+
+            for (int i = 0; i < count; i++)
+            {
+                Panel host = hosts[i];
+                if (host == null || host.Parent == null) continue;
+                Control parent = host.Parent;
+                moved.Add(Tuple.Create(host, parent, parent.Controls.GetChildIndex(host), host.Dock, host.Anchor, host.Bounds));
+                parent.Controls.Remove(host);
+                host.Dock = DockStyle.Fill;
+                host.Margin = new Padding(1);
+                grid.Controls.Add(host, i % cols, i / cols);
+            }
+
+            fullscreen.ExitRequested += delegate { fullscreen.Close(); };
+            fullscreen.MoveRequested += delegate(int direction) { MoveToAdjacentScreen(fullscreen, direction); };
+            fullscreen.FormClosed += delegate
+            {
+                hintTimer.Dispose();
+                foreach (var m in moved)
+                {
+                    try
+                    {
+                        grid.Controls.Remove(m.Item1);
+                        m.Item2.Controls.Add(m.Item1);
+                        m.Item2.Controls.SetChildIndex(m.Item1, Math.Min(m.Item3, m.Item2.Controls.Count - 1));
+                        m.Item1.Dock = m.Item4;
+                        m.Item1.Anchor = m.Item5;
+                        m.Item1.Bounds = m.Item6;
+                        m.Item1.BringToFront();
+                    }
+                    catch { }
+                }
+                quadWindow = null;
+            };
+
+            quadWindow = fullscreen;
+            Screen target = InitialScreen(form);
+            fullscreen.Bounds = target.Bounds;
+            lastScreenName = target.DeviceName;
+            fullscreen.Show(form);
+            fullscreen.Activate();
+            hint.BringToFront();
+            hintTimer.Start();
         }
 
         private static void ToggleFullscreen(ModernConceptForm form, int tuner)

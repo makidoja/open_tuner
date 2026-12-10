@@ -332,6 +332,7 @@
     <Compile Include="MediaSources\ModernAudioState.cs" />
     <Compile Include="MediaSources\DualUsb\DualUsbSource.cs" />
     <Compile Include="Transport\TsErrorMonitor.cs" />
+    <Compile Include="Transport\TsPsi.cs" />
     <Compile Include="Transport\Av1TsToMatroska.cs" />
     <Compile Include="Transport\Av1StreamAdapter.cs" />
     <Compile Include="Transport\Av1SequenceHeader.cs" />

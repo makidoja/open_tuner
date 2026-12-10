@@ -161,6 +161,7 @@ namespace opentuner
             left.Controls.Add(ToolButton("SNAPSHOTS", delegate { backend.BackendOpenSnapshotsFolder(); }));
             left.Controls.Add(ToolButton("BATC CHAT", delegate { backend.BackendShowBatcChat(); }));
             left.Controls.Add(ToolButton("STREAMS", delegate { backend.BackendOpenStreams(header.FindForm()); }));
+            left.Controls.Add(ToolButton("FULL SCREEN", delegate { ModernFullscreenSupport.ToggleQuad(header.FindForm() as ModernConceptForm); }));
             left.Controls.Add(ToolButton("MEDIA SETTINGS", delegate { backend.BackendShowGeneralSettings(); }));
 
             sourceSettingsButton = ToolButton("SOURCE SETTINGS ▼", delegate { ShowSourceMenu(backend, sourceCombo); });
@@ -266,6 +267,7 @@ namespace opentuner
             { "MEDIA SETTINGS", "MEDIA" },
             { "SOURCE SETTINGS ▼", "SOURCE ▼" },
             { "BATC CHAT", "CHAT" },
+            { "FULL SCREEN", "FULL" },
             { "RECORDINGS", "RECORDS" },
             { "QO-100 SPECTRUM", "QO-100" },
         };

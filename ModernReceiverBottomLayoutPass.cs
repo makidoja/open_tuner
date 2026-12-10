@@ -61,8 +61,9 @@ namespace opentuner
         private static readonly Color Text = Color.FromArgb(242, 247, 252);
         private static readonly Color Muted = Color.FromArgb(142, 165, 190);
         private static readonly Panel[] infoTabs = new Panel[4];
-        private static readonly Panel[,] infoPages = new Panel[4, 4];
-        private static readonly Button[,] tabButtons = new Button[4, 4];
+        private static readonly Panel[,] infoPages = new Panel[4, 5];
+        private static readonly Button[,] tabButtons = new Button[4, 5];
+        private static readonly Label[] pidLabels = new Label[4];
         private static readonly TsBitrateGraph[] tsGraphs = new TsBitrateGraph[4];
         private static readonly ModernSignalMeterPanel[] signalPanels = new ModernSignalMeterPanel[4];
         private static readonly DateTime[] lastTsSample = new DateTime[4];
@@ -485,7 +486,7 @@ namespace opentuner
                     BackColor = Color.FromArgb(21, 42, 62),
                     BorderStyle = BorderStyle.FixedSingle
                 };
-                string[] names = { "Current", "TS Info", "Tuner Data", "Signal" };
+                string[] names = { "Current", "TS Info", "Tuner Data", "Signal", "PIDs" };
                 for (int page = 0; page < names.Length; page++)
                 {
                     int index = page;
@@ -532,6 +533,20 @@ namespace opentuner
                 };
                 signalPanels[tuner] = signal;
                 infoPages[tuner, 3].Controls.Add(signal);
+                // PIDs tab: what the received TS carries (PAT / PMT / SDT / NIT).
+                Label pids = new Label
+                {
+                    Name = "ModernPidInfo" + tuner,
+                    AutoSize = false,
+                    Font = CachedFont("Consolas", 8f),
+                    ForeColor = Text,
+                    BackColor = Color.Transparent,
+                    Text = "Waiting for the PAT…",
+                    TextAlign = ContentAlignment.TopLeft,
+                    UseMnemonic = false
+                };
+                pidLabels[tuner] = pids;
+                infoPages[tuner, 4].Controls.Add(pids);
                 current.Controls.Add(freq);
                 current.Controls.Add(mer);
                 current.Controls.Add(margin);
@@ -589,21 +604,25 @@ namespace opentuner
                     Math.Max(85, tunerBox.Top - 8))
                 : new Rectangle(infoLeft, 4, available,
                     Math.Max(72, controls.ClientSize.Height - 8));
-            int tabWidth = Math.Max(50, (tabs.ClientSize.Width - 2) / 4);
+            int tabWidth = Math.Max(44, (tabs.ClientSize.Width - 2) / 5);
             // Tab strip height follows the rendered text height, so the labels are
             // not clipped when Windows display scaling enlarges the font.
             // Measure text with descenders ("Signal") and allow for the flat
             // button's own padding so the tails of g/p are not clipped.
             int tabHeight = Math.Max(compact4 ? 22 : 24,
                 TextRenderer.MeasureText("Signal Tuner Data", tabButtons[tuner, 0].Font).Height + 9);
-            for (int page = 0; page < 4; page++)
+            for (int page = 0; page < 5; page++)
             {
                 tabButtons[tuner, page].Bounds = new Rectangle(page * tabWidth, 0,
-                    page == 3 ? tabs.ClientSize.Width - page * tabWidth : tabWidth, tabHeight);
+                    page == 4 ? tabs.ClientSize.Width - page * tabWidth : tabWidth, tabHeight);
                 infoPages[tuner, page].Bounds = new Rectangle(0, tabHeight,
                     tabs.ClientSize.Width, Math.Max(30, tabs.ClientSize.Height - tabHeight));
                 infoPages[tuner, page].SendToBack();
             }
+            if (pidLabels[tuner] != null && !pidLabels[tuner].IsDisposed)
+                pidLabels[tuner].Bounds = new Rectangle(6, 4,
+                    Math.Max(100, infoPages[tuner, 4].ClientSize.Width - 10),
+                    Math.Max(30, infoPages[tuner, 4].ClientSize.Height - 6));
             if (signalPanels[tuner] != null && !signalPanels[tuner].IsDisposed)
                 signalPanels[tuner].Bounds = new Rectangle(0, 0,
                     infoPages[tuner, 3].ClientSize.Width, infoPages[tuner, 3].ClientSize.Height);
@@ -729,7 +748,7 @@ namespace opentuner
 
         private static void SelectInfoPage(int tuner, int selected)
         {
-            for (int page = 0; page < 4; page++)
+            for (int page = 0; page < 5; page++)
             {
                 Panel panel = infoPages[tuner, page];
                 Button button = tabButtons[tuner, page];
@@ -741,6 +760,33 @@ namespace opentuner
                 if (page == selected) panel.BringToFront();
                 button.BringToFront();
             }
+        }
+
+        /// <summary>The PIDs tab: PAT / PMT / SDT / NIT of the received transport stream.</summary>
+        private static string PidText(int tuner, bool narrow)
+        {
+            TsPsi p = TsErrorMonitor.Psi[tuner];
+            if (!p.HasPat) return "Waiting for the PAT…";
+            string v = TsPsi.Pid(p.VideoPid) + (p.VideoType.Length > 0 ? "  " + p.VideoType : "");
+            string a = TsPsi.Pid(p.AudioPid) + (p.AudioType.Length > 0 ? "  " + p.AudioType : "");
+            string[] left =
+            {
+                "Video PID:  " + v,
+                "Audio PID:  " + a,
+                "PMT PID:    " + TsPsi.Pid(p.PmtPid),
+                "PCR PID:    " + TsPsi.Pid(p.PcrPid),
+            };
+            string[] right =
+            {
+                "TS ID:      " + TsPsi.Id(p.TransportStreamId),
+                "Orig NW ID: " + TsPsi.Id(p.OriginalNetworkId),
+                "Network ID: " + TsPsi.Id(p.NetworkId),
+                "Service ID: " + TsPsi.Id(p.ProgramNumber) + (p.Programs > 1 ? "  (" + p.Programs + " services)" : ""),
+            };
+            if (narrow) return string.Join("\n", left) + "\n" + string.Join("\n", right);
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < 4; i++) sb.Append(left[i].PadRight(34)).Append(right[i]).Append('\n');
+            return sb.ToString().TrimEnd();
         }
 
         private static string ValueOrDash(string value)
@@ -808,6 +854,8 @@ namespace opentuner
                             "\nService: " + ValueOrDash(data.service_name) +
                             "\nProvider: " + ValueOrDash(data.service_provider) +
                             "\nLDPC: " + (data.tuner_metrics_available ? data.ldpc_errors.ToString() : "—");
+                        if (pidLabels[tuner] != null && !pidLabels[tuner].IsDisposed)
+                            pidLabels[tuner].Text = PidText(tuner, form.ModernReceiverCount >= 4);
                         // The 4 RX layout uses a true 2x2 grid: one metric
                         // group per label. Do not concatenate four-line blocks
                         // into eight-line columns, which caused clipping.

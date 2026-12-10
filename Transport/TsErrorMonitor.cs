@@ -18,12 +18,16 @@ namespace opentuner
         private static readonly int[] _resets = new int[Receivers];
         private static int _generation;
 
+        /// <summary>PAT / PMT / SDT / NIT details per receiver (the PIDs tab).</summary>
+        public static readonly TsPsi[] Psi = { new TsPsi(), new TsPsi(), new TsPsi(), new TsPsi() };
+
         public static long Errors(int rx) { return rx >= 0 && rx < Receivers ? Interlocked.Read(ref _errors[rx]) : 0; }
 
         public static void Reset(int rx)
         {
             if (rx < 0 || rx >= Receivers) return;
             Interlocked.Exchange(ref _errors[rx], 0);
+            Psi[rx].Reset();
             Interlocked.Increment(ref _resets[rx]);
         }
 
@@ -73,6 +77,7 @@ namespace opentuner
                 {
                     if (work[pos] != 0x47) { pos++; continue; }   // find packet sync
                     Count(rx, work, pos, lastCc);
+                    Psi[rx].Feed(work, pos);
                     pos += 188;
                 }
                 if (pos > 0)
