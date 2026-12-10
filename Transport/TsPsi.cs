@@ -122,7 +122,7 @@ namespace opentuner
                 PcrPid = ((s[8] & 0x1F) << 8) | s[9];
                 int infoLen = ((s[10] & 0x0F) << 8) | s[11];
                 int j = 12 + infoLen;
-                int vPid = -1, aPid = -1; string vType = "", aType = "";
+                int vPid = -1, aPid = -1, privPid = -1; string vType = "", aType = "";
                 while (j + 5 <= body)
                 {
                     int type = s[j];
@@ -131,8 +131,12 @@ namespace opentuner
                     string name = StreamName(type, s, j + 5, Math.Min(esLen, body - j - 5), out bool video, out bool audio);
                     if (video && vPid < 0) { vPid = epid; vType = name; }
                     if (audio && aPid < 0) { aPid = epid; aType = name; }
+                    if (!video && !audio && type == 0x06 && privPid < 0) privPid = epid;
                     j += 5 + esLen;
                 }
+                // Some encoders send AV1 as private data (0x06) with no AV01 descriptor: with no
+                // other video, show that PID as the video.
+                if (vPid < 0 && privPid >= 0) { vPid = privPid; vType = "0x06 private (AV1?)"; }
                 VideoPid = vPid; VideoType = vType; AudioPid = aPid; AudioType = aType;
             }
             else if (pid == 0x11 && table == 0x42)
