@@ -452,7 +452,9 @@ namespace opentuner
                 }
 
                 // Release obsolete renderer controls before a fresh connection.
-                for (int i = 0; i < 2 && i < video_panels.Length; i++)
+                // All four windows: only RX A / B were cleared, so RX C / D gathered an old
+                // renderer and info bar at every reconnect and the picture shrank or vanished.
+                for (int i = 0; i < video_panels.Length; i++)
                 {
                     Control panel = video_panels[i];
                     if (panel == null || panel.IsDisposed) continue;
