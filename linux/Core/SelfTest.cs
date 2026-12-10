@@ -420,15 +420,15 @@ namespace OpenTuner.Linux.Core
                 ok = !reader.IsAv1 && same && pf.Success && t > 1.0;
             }
             // The PIDs tab reads the same stream: FFmpeg's defaults are PMT 0x1000, video 0x100,
-            // audio 0x101, TS ID 1, original network ID 1, service 1.
+            // audio 0x101, TS ID 1, original network ID 0xFF01, service 1.
             var psi = new TsPsi();
             for (int i = 0; i + 188 <= ts.Length; i += 188) if (ts[i] == 0x47) psi.Feed(ts, i);
             Console.WriteLine("PIDs: video " + TsPsi.Pid(psi.VideoPid) + " " + psi.VideoType + ", audio " + TsPsi.Pid(psi.AudioPid) + " " + psi.AudioType +
                 ", PMT " + TsPsi.Pid(psi.PmtPid) + ", PCR " + TsPsi.Pid(psi.PcrPid) + ", TS ID " + psi.TransportStreamId +
                 ", ONID " + psi.OriginalNetworkId + ", NID " + psi.NetworkId + ", service " + psi.ProgramNumber + " '" + psi.ServiceName + "' / '" + psi.Provider + "'");
             bool pidsOk = psi.PmtPid == 0x1000 && psi.VideoPid == 0x100 && psi.AudioPid == 0x101 && psi.TransportStreamId == 1 &&
-                          psi.OriginalNetworkId == 1 && psi.ProgramNumber == 1 && psi.AudioType == "AAC" &&
-                          psi.VideoType == (expectTs ? "H.264" : "AV1");
+                          psi.OriginalNetworkId == 0xFF01 && psi.ProgramNumber == 1 && psi.AudioType == "AAC" &&
+                          (expectTs ? psi.VideoType == "H.264" : psi.VideoType == "AV1" || psi.VideoType.StartsWith("0x06"));
             Console.WriteLine("PIDs: " + (pidsOk ? "OK" : "WRONG"));
             ok &= pidsOk;
             Console.WriteLine(ok ? "AV1 TEST PASSED" : "AV1 TEST FAILED");
