@@ -246,6 +246,41 @@ namespace opentuner
                     menu.Items.Add(item);
                 }
 
+                // Symbol rate: any rate can be typed in (kS), not only the listed ones.
+                if (buttonName.StartsWith("ModernSrButton", StringComparison.Ordinal))
+                {
+                    menu.Items.Add(new ToolStripSeparator());
+                    menu.Items.Add(new ToolStripLabel("Other rate (kS), then Enter:") { ForeColor = Color.FromArgb(150, 170, 190) });
+                    ToolStripTextBox typed = new ToolStripTextBox
+                    {
+                        AutoSize = false,
+                        Width = Math.Max(90, button.Width - 16),
+                        BackColor = Surface2,
+                        ForeColor = Text,
+                        BorderStyle = BorderStyle.FixedSingle
+                    };
+                    typed.KeyDown += delegate(object sender, KeyEventArgs e)
+                    {
+                        if (e.KeyCode != Keys.Enter) return;
+                        e.SuppressKeyPress = true;
+                        int rate;
+                        string text = (typed.Text ?? "").Trim().Replace("kS", "").Replace("KS", "").Replace("ks", "").Trim();
+                        if (!int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out rate) ||
+                            rate < 1 || rate > 5000)
+                        {
+                            typed.BackColor = Color.FromArgb(90, 30, 30);
+                            return;
+                        }
+                        if (!combo.Items.Contains(rate)) combo.Items.Add(rate);
+                        combo.SelectedItem = rate;
+                        if (raiseCommit) RaiseSelectionChangeCommitted(combo);
+                        refresh();
+                        menu.Close();
+                    };
+                    menu.Items.Add(typed);
+                    menu.Opened += delegate { typed.Focus(); };
+                }
+
                 menu.Show(button, new Point(0, button.Height));
             };
 
