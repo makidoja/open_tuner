@@ -234,6 +234,14 @@ jobs:
             --target "$GITHUB_SHA" --latest=false $pre \
             --title "OpenTuner M0CKE for Linux $v" --notes-file stable-notes.md
 
+      # One Download table (Windows and Linux) at the top of the latest release pages.
+      - name: Release pages (Download table)
+        if: ${{ inputs.release_tag == '' && github.ref == 'refs/heads/linux-desktop' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-pages.py
+
       - name: Attach to release
         if: ${{ inputs.release_tag != '' }}
         env:
