@@ -522,13 +522,16 @@ namespace OpenTuner.Linux.UI
         public void ShowMediaInfo(string size, string audio) { _tsInfo.UpdateMedia(size, audio); }
 
         /// <summary>Full screen: hide everything but the video.</summary>
+        /// <summary>Show the "Exit full screen" bar in full screen (a setting).</summary>
+        public bool ShowExitBar { get; set; } = true;
+
         public void SetVideoOnly(bool on)
         {
             _videoOnly = on;
             Header.IsVisible = !on;
             _bottom.IsVisible = !on && !_quad;
             _side.IsVisible = !on && _quad;
-            _exitStrip.IsVisible = on;
+            _exitStrip.IsVisible = on && ShowExitBar;
             Padding = on ? new Thickness(0) : new Thickness(10, 8, 10, 10);
             CornerRadius = on ? new CornerRadius(0) : new CornerRadius(4);
         }

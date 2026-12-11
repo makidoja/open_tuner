@@ -431,6 +431,14 @@ namespace OpenTuner.Linux.Core
                           (expectTs ? psi.VideoType == "H.264" : psi.VideoType == "AV1" || psi.VideoType.StartsWith("0x06"));
             Console.WriteLine("PIDs: " + (pidsOk ? "OK" : "WRONG"));
             ok &= pidsOk;
+            bool netOk = play.Contains("https=yes") && play.Contains("srt=yes");
+            Console.WriteLine("Bundled MPV network: " + (netOk ? "https and SRT OK" : "https or SRT MISSING"));
+            ok &= netOk;
+            bool pagesOk = WebStream.IsWebPage("https://www.twitch.tv/g8koe") && WebStream.IsWebPage("https://www.youtube.com/watch?v=abc") &&
+                           !WebStream.IsWebPage("https://example.com/live/index.m3u8") && !WebStream.IsWebPage("srt://g8koe.ddns.net:8890?streamid=read:qo100") &&
+                           !WebStream.IsWebPage("rtmp://rtmp.batc.org.uk/live/gb3fv");
+            Console.WriteLine("Web pages recognised: " + (pagesOk ? "OK" : "WRONG"));
+            ok &= pagesOk;
             Console.WriteLine(ok ? "AV1 TEST PASSED" : "AV1 TEST FAILED");
             return ok ? 0 : 1;
         }

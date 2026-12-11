@@ -16,6 +16,7 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _host, _port, _localIp, _media, _host2, _port2;
         private readonly TextBlock _error;
         private readonly ComboBox _receivers, _player;
+        private readonly CheckBox _fsBar, _softDraw;
         private readonly CheckBox _discover, _rememberMute, _autoConnect, _second, _autoMove, _streamReconnect;
         private readonly ComboBox _streamWindows, _streamExtra;
         private Control[] _extraSections;
@@ -244,6 +245,13 @@ namespace OpenTuner.Linux.UI
             _rememberMute = LTheme.Check("Remember MUTE when OpenTuner is closed");
             _rememberMute.IsChecked = _s.RememberMute;
             app.Add("", _rememberMute);
+            _fsBar = LTheme.Check("Show the \"Exit full screen (Esc / F11)\" bar in full screen");
+            _fsBar.IsChecked = _s.ShowFullScreenBar;
+            app.Add("", _fsBar);
+            _softDraw = LTheme.Check("Software drawing: use if the window flickers or dials and buttons go blank (restart OpenTuner)");
+            _softDraw.IsChecked = _s.SoftwareRendering;
+            if (_softDraw.Content is string sdText) _softDraw.Content = new TextBlock { Text = sdText, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 };
+            app.Add("", _softDraw, 40);
             _autoConnect = LTheme.Check("Connect when OpenTuner starts");
             _autoConnect.IsChecked = _s.AutoConnect;
             app.Add("", _autoConnect);
@@ -533,6 +541,8 @@ namespace OpenTuner.Linux.UI
             _s.LocalIp = ((usesWinterHill ? _whLocalIp.Text : _localIp.Text) ?? "").Trim();
             _s.Player = _player.SelectedIndex == 1 ? "MPV" : "VLC";
             _s.RememberMute = _rememberMute.IsChecked == true;
+            _s.ShowFullScreenBar = _fsBar.IsChecked == true;
+            _s.SoftwareRendering = _softDraw.IsChecked == true;
             _s.AutoConnect = _autoConnect.IsChecked == true;
             _s.MediaPath = (_media.Text ?? "").Trim();
             return true;

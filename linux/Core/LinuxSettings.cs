@@ -180,6 +180,10 @@ namespace OpenTuner.Linux.Core
         public string Player { get; set; } = "VLC";
         /// <summary>Restore each receiver's mute state when OpenTuner starts.</summary>
         public bool RememberMute { get; set; } = true;
+        /// <summary>Full screen: show the "Exit full screen (Esc / F11)" bar above the video.</summary>
+        public bool ShowFullScreenBar { get; set; } = true;
+        /// <summary>Draw the window without OpenGL (restart needed): for drivers that flicker or lose parts of the window.</summary>
+        public bool SoftwareRendering { get; set; } = false;
         public bool ShowSpectrum { get; set; } = true;
         public bool AutoConnect { get; set; } = false;
         /// <summary>Look for a newer Linux build on GitHub at start-up (and every 6 hours).</summary>

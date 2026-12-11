@@ -77,8 +77,17 @@ namespace OpenTuner.Linux
         {
             // WM_CLASS matches StartupWMClass in the menu entry, so the dock / taskbar
             // shows the OpenTuner icon and groups the window with its launcher.
-            return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
-                .With(new X11PlatformOptions { WmClass = "opentuner-m0cke" });
+            var x11 = new X11PlatformOptions { WmClass = "opentuner-m0cke" };
+            // Software drawing: for graphics drivers where the window flickers or parts of it
+            // (dials, buttons, text) vanish. A setting, or OPENTUNER_SOFTWARE_RENDER=1.
+            bool software = Environment.GetEnvironmentVariable("OPENTUNER_SOFTWARE_RENDER") == "1";
+            try { software |= Core.LinuxSettings.Load().SoftwareRendering; } catch { }
+            if (software)
+            {
+                x11.RenderingMode = new[] { X11RenderingMode.Software };
+                Log.Information("Drawing: software (no OpenGL)");
+            }
+            return AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace().With(x11);
         }
 
         private static int Screenshots(string dir)

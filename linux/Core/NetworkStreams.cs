@@ -115,6 +115,19 @@ namespace OpenTuner.Linux.Core
         }
 
         /// <summary>Main window: the player's stream ended or failed.</summary>
+        /// <summary>A web page's stream could not be found (yt-dlp): shown, then retried like a drop.</summary>
+        public void Failed(int rx, string reason)
+        {
+            if (rx < 0 || rx >= 4 || Assigned(rx) == null) return;
+            Ended(rx);
+            if (!string.IsNullOrEmpty(reason))
+            {
+                _state[rx] = (_retry[rx] != null ? "Offline (" : "Failed (") + reason + ")";
+                Publish(rx);
+                AssignmentsChanged?.Invoke();
+            }
+        }
+
         public void Ended(int rx)
         {
             if (rx < 0 || rx >= 4 || Assigned(rx) == null || _retry[rx] != null) return;

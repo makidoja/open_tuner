@@ -902,6 +902,8 @@ namespace OpenTuner.Linux.UI
             _spectrum.SetReceiver(rx, st.FrequencyKHz / 1000.0, st.Locked, st.Service);
         }
 
+        private readonly int[] _webGen = new int[4];
+
         private void OnLock(int rx, bool locked)
         {
             if (rx < 0 || rx >= _settings.ScreenWindows || _players[rx] == null) return;
@@ -912,9 +914,26 @@ namespace OpenTuner.Linux.UI
                 {
                     _players[rx].SetVolume(_settings.Volume[rx]);
                     _players[rx].SetMute(_panels[rx].Muted);
-                    _players[rx].PlayUrl(entry.Url, _settings.StreamCachingMs);
+                    if (WebStream.IsWebPage(entry.Url))
+                    {
+                        // YouTube / Twitch page: yt-dlp finds the stream address first.
+                        int gen = ++_webGen[rx];
+                        string page = entry.Url;
+                        int caching = _settings.StreamCachingMs;
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            string direct = WebStream.Resolve(page, out string error);
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                if (gen != _webGen[rx] || _net.Assigned(rx)?.Url != page || _players[rx] == null) return;
+                                if (direct != null) _players[rx].PlayUrl(direct, caching);
+                                else _net.Failed(rx, error);
+                            });
+                        });
+                    }
+                    else _players[rx].PlayUrl(entry.Url, _settings.StreamCachingMs);
                 }
-                else _players[rx].Stop();
+                else { _webGen[rx]++; _players[rx].Stop(); }
                 return;
             }
             if (locked)
@@ -1051,7 +1070,7 @@ namespace OpenTuner.Linux.UI
                 for (int i = 0; i < 4; i++)
                 {
                     _panels[i].IsVisible = i < _settings.ScreenWindows;
-                    if (i < _settings.ScreenWindows) { _panels[i].SetVideoOnly(true); _panels[i].Margin = new Thickness(1); }
+                    if (i < _settings.ScreenWindows) { _panels[i].ShowExitBar = _settings.ShowFullScreenBar; _panels[i].SetVideoOnly(true); _panels[i].Margin = new Thickness(1); }
                 }
                 _receiversGrid.Margin = new Thickness(0);
                 WindowState = WindowState.FullScreen;
@@ -1062,6 +1081,7 @@ namespace OpenTuner.Linux.UI
                 return;
             }
             for (int i = 0; i < _settings.ScreenWindows; i++) _panels[i].IsVisible = i == rx;
+            _panels[rx].ShowExitBar = _settings.ShowFullScreenBar;
             _panels[rx].SetVideoOnly(true);
             _receiversGrid.Margin = new Thickness(0);
             // Keep the column definitions (the hidden panel still refers to its

@@ -20,6 +20,7 @@ env:
   MPV_TAG: v0.40.0
   PLACEBO_TAG: v7.349.0
   DAV1D_TAG: 1.5.1
+  SRT_TAG: v1.5.4
 
 jobs:
   libmpv:
@@ -37,7 +38,8 @@ jobs:
             libva-dev libdrm-dev \
             libx11-dev libxext-dev libxrandr-dev libxss-dev libxpresent-dev libxinerama-dev libxkbcommon-dev \
             libgl-dev libegl-dev libglvnd-dev \
-            libpulse-dev libasound2-dev
+            libpulse-dev libasound2-dev \
+            libssl-dev cmake
           pip3 install --no-cache-dir 'meson>=1.3' ninja jinja2
 
       - name: dav1d ${{ env.DAV1D_TAG }} (static, AV1 software decoder)
@@ -48,16 +50,30 @@ jobs:
             -Denable_tools=false -Denable_tests=false -Db_staticpic=true
           ninja -C build install
 
+      - name: SRT ${{ env.SRT_TAG }} (static, for srt:// streams)
+        run: |
+          git clone -q --depth 1 --branch "$SRT_TAG" https://github.com/Haivision/srt.git
+          cd srt
+          cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/opt/otmpv -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DENABLE_APPS=OFF -DENABLE_ENCRYPTION=ON -DUSE_ENCLIB=openssl \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+          cmake --build build -j"$(nproc)" && cmake --install build
+
       - name: FFmpeg ${{ env.FFMPEG_TAG }} (shared, LGPL, native VVC decoder, dav1d for AV1)
         run: |
           export PKG_CONFIG_PATH=/opt/otmpv/lib/pkgconfig
+          # Static libsrt needs its private libraries (libstdc++, crypto) at link time.
+          export PKG_CONFIG="pkg-config --static"
           git clone -q --depth 1 --branch "$FFMPEG_TAG" https://github.com/FFmpeg/FFmpeg.git ffmpeg
           cd ffmpeg
           ./configure --prefix=/opt/otmpv --enable-shared --disable-static --disable-programs --disable-doc \
             --disable-debug --disable-indevs --disable-outdevs --disable-autodetect \
-            --enable-zlib --enable-vaapi --enable-pic --enable-libdav1d
+            --enable-zlib --enable-vaapi --enable-pic --enable-libdav1d \
+            --enable-version3 --enable-openssl --enable-libsrt
           grep -q 'CONFIG_VVC_DECODER 1' config_components.h || { echo "FFmpeg has no VVC decoder"; exit 1; }
           grep -q 'CONFIG_LIBDAV1D_DECODER 1' config_components.h || { echo "FFmpeg has no dav1d AV1 decoder"; exit 1; }
+          grep -q 'CONFIG_HTTPS_PROTOCOL 1' config_components.h || { echo "FFmpeg has no https"; exit 1; }
+          grep -q 'CONFIG_LIBSRT_PROTOCOL 1' config_components.h || { echo "FFmpeg has no SRT"; exit 1; }
           make -j"$(nproc)" && make install
 
       - name: libplacebo ${{ env.PLACEBO_TAG }} (static, OpenGL only)
@@ -91,7 +107,7 @@ jobs:
             [ -n "$f" ] && cp -L "$f" $b/
           done
           for f in $b/*.so*; do [ -L "$f" ] || patchelf --set-rpath '$ORIGIN' "$f"; done
-          echo "ffmpeg=$FFMPEG_TAG mpv=$MPV_TAG libplacebo=$PLACEBO_TAG dav1d=$DAV1D_TAG built=$(date -u +%F)" > $b/VERSION
+          echo "ffmpeg=$FFMPEG_TAG mpv=$MPV_TAG libplacebo=$PLACEBO_TAG dav1d=$DAV1D_TAG srt=$SRT_TAG openssl=system built=$(date -u +%F)" > $b/VERSION
           ls -la $b
           echo "--- libmpv needs:"; LD_LIBRARY_PATH= ldd $b/libmpv.so.2
           ! LD_LIBRARY_PATH= ldd $b/libmpv.so.2 | grep -q "not found"
@@ -115,7 +131,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="libmpv ($MPV_TAG) with FFmpeg $FFMPEG_TAG (H.266 / VVC, AV1 via dav1d $DAV1D_TAG) for OpenTuner (M0CKE) for Linux. Used by the Linux build; not a download for users."
+          notes="libmpv ($MPV_TAG) with FFmpeg $FFMPEG_TAG (H.266 / VVC, AV1 via dav1d $DAV1D_TAG, https via OpenSSL, SRT $SRT_TAG) for OpenTuner (M0CKE) for Linux. Used by the Linux build; not a download for users."
           if gh release view linux-libmpv >/dev/null 2>&1; then
             gh release upload linux-libmpv libmpv-linux-x64.tar.gz --clobber
             gh release edit linux-libmpv --notes "$notes" --prerelease --latest=false

@@ -24,6 +24,7 @@ namespace OpenTuner.Linux.UI
         private readonly Action<int> _stopIn;
         private readonly Action _switchToTuner;
         private readonly Button _tuner = LTheme.Button("BACK TO TUNER");
+        private readonly Button _ytdlp = LTheme.Button("GET YT-DLP");
         private readonly TextBox _search = LTheme.TextBox();
         private readonly ComboBox _group = LTheme.Combo();
         private readonly CheckBox _liveOnly = LTheme.Check("Live now only");
@@ -69,7 +70,7 @@ namespace OpenTuner.Linux.UI
             _window.Width = 110;
             var row1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row1.Children.Add(LTheme.Label("Play in", 12, false, LTheme.Muted));
-            row1.Children.Add(_window); row1.Children.Add(_play); row1.Children.Add(_stop); row1.Children.Add(_fav); row1.Children.Add(_tuner);
+            row1.Children.Add(_window); row1.Children.Add(_play); row1.Children.Add(_stop); row1.Children.Add(_fav); row1.Children.Add(_tuner); row1.Children.Add(_ytdlp);
             foreach (var c in row1.Children) c.VerticalAlignment = VerticalAlignment.Center;
             _url.Watermark = "rtmp://, srt://, rtsp://, http(s):// (HLS), udp://@:port or a file";
             _url.Width = 470;
@@ -106,6 +107,18 @@ namespace OpenTuner.Linux.UI
             _play.Click += (o, e) => PlaySelected();
             _stop.Click += (o, e) => { _stopIn(TargetWindow()); ShowWindows(); };
             _tuner.Click += (o, e) => { _switchToTuner?.Invoke(); ShowWindows(); };
+            ToolTip.SetTip(_ytdlp, "YouTube, Twitch and similar pages need yt-dlp to find the stream. Downloads it (about 35 MB) from github.com/yt-dlp.");
+            _ytdlp.IsVisible = !WebStream.Available;
+            _ytdlp.Click += async (o, e) =>
+            {
+                _ytdlp.IsEnabled = false;
+                _ytdlp.Content = "DOWNLOADING…";
+                string err = await WebStream.DownloadAsync();
+                _ytdlp.IsEnabled = true;
+                _ytdlp.Content = "GET YT-DLP";
+                _ytdlp.IsVisible = !WebStream.Available;
+                Note(err == null ? "yt-dlp is ready: YouTube and Twitch pages can be played." : "yt-dlp download failed: " + err);
+            };
             _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _net.ToggleFavourite(st.Url); Fill(); } };
             _playUrl.Click += (o, e) => PlayTypedUrl();
             _url.KeyDown += (o, e) => { if (e.Key == Avalonia.Input.Key.Enter) PlayTypedUrl(); };
@@ -211,10 +224,25 @@ namespace OpenTuner.Linux.UI
             return Math.Min(w, Math.Max(1, _s.ScreenWindows) - 1);
         }
 
+        private void Note(string text)
+        {
+            _windows.Text = text;
+            _windows.Foreground = LTheme.B(LTheme.Amber);
+        }
+
+        /// <summary>A YouTube / Twitch page needs yt-dlp: say so instead of failing quietly.</summary>
+        private bool NeedsYtDlp(string url)
+        {
+            if (!WebStream.IsWebPage(url) || WebStream.Available) return false;
+            _ytdlp.IsVisible = true;
+            Note("This is a web page (YouTube, Twitch …): OpenTuner needs yt-dlp to find its stream. Press GET YT-DLP, then PLAY again.");
+            return true;
+        }
+
         private void PlaySelected()
         {
             var st = Selected();
-            if (st == null) return;
+            if (st == null || NeedsYtDlp(st.Url)) return;
             _playIn(TargetWindow(), new StreamEntry(st.Title, st.Url));
             ShowWindows();
         }
@@ -222,7 +250,7 @@ namespace OpenTuner.Linux.UI
         private void PlayTypedUrl()
         {
             string url = (_url.Text ?? "").Trim();
-            if (url.Length == 0) return;
+            if (url.Length == 0 || NeedsYtDlp(url)) return;
             string name = (_urlName.Text ?? "").Trim();
             _playIn(TargetWindow(), new StreamEntry(name.Length > 0 ? name : UrlTitle(url), url));
             ShowWindows();
