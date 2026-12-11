@@ -1,0 +1,46 @@
+name: Release pages (Download table)
+
+# Puts one Download table (Windows and Linux, newest files) at the top of the latest Windows
+# and Linux release pages, like the DATV TX release page. Runs after each Windows release
+# (when a publish-v*.yml is pushed, once that publish has finished) and on demand.
+# The Linux build runs the same script after each Linux release.
+on:
+  push:
+    branches: [ longmynd-modern-ui ]
+    paths:
+      - '.github/workflows/publish-v*.yml'
+      - '.github/workflows/release-pages.yml'
+      - '.github/scripts/release-pages.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-pages
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for any Windows publish to finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 60
+          for i in $(seq 1 120); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=50" \
+                  -q '[.workflow_runs[] | select((.name | startswith("Publish OpenTuner")) and .status != "completed")] | length')
+            [ "$n" = "0" ] && exit 0
+            echo "waiting for $n publish run(s)"; sleep 30
+          done
+
+      - name: Update the release pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-pages.py
