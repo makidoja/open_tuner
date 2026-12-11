@@ -530,9 +530,8 @@ namespace opentuner.MediaSources.WinterHill
                             VideoChangeCB?.Invoke(c + 1, false);
                             playing[c] = false;
                             _tuner_properties[c].UpdateColor("demodstate", Color.PaleVioletRed);
-                            if (_recorders[c].record)
+                            if (_recorders[c].StopForLostLock())
                             {
-                                _recorders[c].record = false;
                                 _tuner_properties[c].UpdateRecordButtonColor("media_controls_" + c.ToString(), Color.Transparent);
                             }
                             if (_streamer[c].stream)

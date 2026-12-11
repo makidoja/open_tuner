@@ -509,10 +509,9 @@ namespace opentuner.MediaSources.Minitiouner
                 _tuner1_properties.UpdateValue("audio_rate", "");
 
                 // stop recording if recording
-                if (_ts_recorders != null && _ts_recorders.Count > 0 && _ts_recorders[0] != null && _ts_recorders[0].record)
+                if (_ts_recorders != null && _ts_recorders.Count > 0 && _ts_recorders[0] != null && _ts_recorders[0].StopForLostLock())
                 {
 //                    ClearIndicator(ref indicatorStatus1, PropertyIndicators.RecordingIndicator);
-                    _ts_recorders[0].record = false;    // stop recording
                     _tuner1_properties.UpdateRecordButtonColor("media_controls_1", Color.Transparent);
 //                    _tuner1_properties.UpdateValue("media_controls_1", indicatorStatus1.ToString());
                 }
@@ -634,10 +633,9 @@ namespace opentuner.MediaSources.Minitiouner
 
 
                     // stop recording if recording
-                    if (_ts_recorders != null && _ts_recorders.Count > 1 && _ts_recorders[1] != null && _ts_recorders[1].record)
+                    if (_ts_recorders != null && _ts_recorders.Count > 1 && _ts_recorders[1] != null && _ts_recorders[1].StopForLostLock())
                     {
 //                        ClearIndicator(ref indicatorStatus2, PropertyIndicators.RecordingIndicator);
-                        _ts_recorders[1].record = false;    // stop recording
                         _tuner2_properties.UpdateRecordButtonColor("media_controls_2", Color.Transparent);
 //                        _tuner2_properties.UpdateValue("media_controls_2", indicatorStatus2.ToString());
                     }

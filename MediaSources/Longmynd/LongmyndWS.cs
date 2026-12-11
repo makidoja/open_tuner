@@ -359,9 +359,8 @@ namespace opentuner.MediaSources.Longmynd
                 _tuner1_properties.UpdateValue("audio_rate", "");
 
                 // stop recording if we lost lock
-                if (_recorder.record)
+                if (_recorder.StopForLostLock())
                 {
-                    _recorder.record = false;    // stop recording
 //                    ClearIndicator(ref indicatorStatus, PropertyIndicators.RecordingIndicator);
                     _tuner1_properties.UpdateRecordButtonColor("media_controls_1", Color.Transparent);
                     _tuner1_properties.UpdateValue("media_controls", indicatorStatus.ToString());

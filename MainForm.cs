@@ -302,6 +302,7 @@ namespace opentuner
 
             _settingsManager = new SettingsManager<MainSettings>("open_tuner_settings");
             _settings = (_settingsManager.LoadSettings(_settings));
+            TSRecorder.KeepThroughLostLock = _settings.record_through_lost_lock;
 
             // reset autoconnect. Will be updated in the next step
             _settings.auto_connect = false;

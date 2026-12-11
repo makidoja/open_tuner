@@ -12,7 +12,7 @@ namespace opentuner
 {
     public partial class settingsForm : Form
     {
-        private CheckBox checkBoxRememberAudio;
+        private CheckBox checkBoxRememberAudio, checkBoxRecordThrough;
 
         MainSettings _settings;
 
@@ -61,6 +61,15 @@ namespace opentuner
             checkBoxMuted.Parent.Controls.Add(checkBoxRememberAudio);
             checkBoxMuted.Enabled = !checkBoxRememberAudio.Checked;
             checkBoxRememberAudio.CheckedChanged += delegate { checkBoxMuted.Enabled = !checkBoxRememberAudio.Checked; };
+
+            checkBoxRecordThrough = new CheckBox
+            {
+                Text = "Keep recording when a station drops (one file for a whole net)",
+                AutoSize = true,
+                Location = new System.Drawing.Point(20, btnSave.Top + 6),
+                Checked = _settings.record_through_lost_lock
+            };
+            Controls.Add(checkBoxRecordThrough);
 
             Shown += delegate
             {
@@ -156,6 +165,11 @@ namespace opentuner
             _settings.default_source = comboDefaultSource.SelectedIndex;
             _settings.mute_at_startup = checkBoxMuted.Checked;
             if (checkBoxRememberAudio != null) _settings.remember_audio = checkBoxRememberAudio.Checked;
+            if (checkBoxRecordThrough != null)
+            {
+                _settings.record_through_lost_lock = checkBoxRecordThrough.Checked;
+                TSRecorder.KeepThroughLostLock = checkBoxRecordThrough.Checked;
+            }
 
             this.DialogResult = DialogResult.OK;
             Close();

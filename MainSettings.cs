@@ -29,6 +29,10 @@ namespace opentuner
         // Modern window: start each receiver with the mute / volume it had when the
         // app was closed (takes precedence over mute_at_startup).
         public bool remember_audio = true;
+        // Recording carries on through lost lock (one file for a whole net), as in the original OpenTuner.
+        public bool record_through_lost_lock = false;
+        // Auto Record (QO-100 quick tune strip): record each locked station to its own file.
+        public bool[] auto_record = { false, false, false, false };
         // Modern window: QO-100 spectrum shown when the app was last closed.
         public bool show_qo100_spectrum = false;
         public bool[] audio_muted = { false, false, false, false };

@@ -14,22 +14,24 @@ namespace opentuner
         private static Label spectrumTitle;
         private static readonly Label[] receiverSquares = new Label[4];
         private static readonly Label[] receiverNames = new Label[4];
-        private static Label scanHeader, rotateHeader, statusHeader;
+        private static Label scanHeader, rotateHeader, recordHeader, statusHeader;
+        private static readonly CheckBox[] autoRecordChecks = new CheckBox[4];
         private static ToolTip stripTips;
 
         // Compact control strip to the right of the spectrum: one row per
-        // receiver under column headers (RX | AUTO SCAN | ROTATE 30s | STATUS).
+        // receiver under column headers (RX | AUTO SCAN | ROTATE 30s | AUTO REC | STATUS).
         private const int StripWidth = 330;
         private const int HeaderHeight = 16;
         private const int RowHeight = 19;
         private const int ColRx = 0;           // colour square + "RX1"
         private const int ColScan = 46;        // first of three equal columns
-        // AUTO SCAN, ROTATE 30s and STATUS share the rest of the strip equally.
-        private const int ColWidth = (StripWidth - ColScan) / 3;
+        // AUTO SCAN, ROTATE 30s, AUTO REC and STATUS share the rest of the strip equally.
+        private const int ColWidth = (StripWidth - ColScan) / 4;
         private const int ScanColWidth = ColWidth;
         private const int RotateColWidth = ColWidth;
         private const int ColRotate = ColScan + ColWidth;
-        private const int ColStatus = ColRotate + ColWidth;
+        private const int ColRecord = ColRotate + ColWidth;
+        private const int ColStatus = ColRecord + ColWidth;
 
         internal static void SetReceiverIndicatorVisibility(int receiverCount)
         {
@@ -39,6 +41,8 @@ namespace opentuner
                     receiverSquares[i].Visible = i < receiverCount;
                 if (receiverNames[i] != null && !receiverNames[i].IsDisposed)
                     receiverNames[i].Visible = i < receiverCount;
+                if (autoRecordChecks[i] != null && !autoRecordChecks[i].IsDisposed)
+                    autoRecordChecks[i].Visible = i < receiverCount;
             }
         }
 
@@ -169,6 +173,7 @@ namespace opentuner
             stripTips = new ToolTip();
             scanHeader = MakeHeader(card, "AUTO SCAN");
             rotateHeader = MakeHeader(card, "ROTATE 30s");
+            recordHeader = MakeHeader(card, "AUTO REC");
             statusHeader = MakeHeader(card, "STATUS");
             CheckBox[] scanChecks = GetField<CheckBox[]>(form, "autoScanEnabled");
             if (scanChecks != null)
@@ -254,6 +259,22 @@ namespace opentuner
                     }
                     form.ModernAutoScanChanged(index, check.Checked);
 
+                    // Auto Record: each locked station recorded to its own file with its callsign.
+                    CheckBox autoRec = new CheckBox
+                    {
+                        Name = "AutoRecordRX" + (rx + 1),
+                        Text = "",
+                        AutoSize = false,
+                        Size = new Size(16, 16),
+                        BackColor = Color.FromArgb(13, 28, 45),
+                        Checked = form.Backend != null && form.Backend.BackendAutoRecord(rx)
+                    };
+                    stripTips.SetToolTip(autoRec, "RX" + (rx + 1) + ": record every station that locks, one file each, named with its callsign, date and time");
+                    autoRec.CheckedChanged += delegate { form.Backend?.BackendSetAutoRecord(index, autoRec.Checked); };
+                    autoRecordChecks[rx] = autoRec;
+                    card.Controls.Add(autoRec);
+                    autoRec.BringToFront();
+
                     Label[] statusLabels = GetField<Label[]>(form, "autoScanStatusLabels");
                     if (statusLabels != null)
                     {
@@ -286,6 +307,8 @@ namespace opentuner
                 if (scanChecks != null && scanChecks[rx] != null) scanChecks[rx].Visible = visible;
                 if (rotatesForVisibility != null && rotatesForVisibility[rx] != null)
                     rotatesForVisibility[rx].Visible = visible;
+                if (autoRecordChecks[rx] != null && !autoRecordChecks[rx].IsDisposed)
+                    autoRecordChecks[rx].Visible = visible;
                 if (labelsForVisibility != null && labelsForVisibility[rx] != null)
                     labelsForVisibility[rx].Visible = visible;
             }
@@ -350,6 +373,8 @@ namespace opentuner
                 scanHeader.SetBounds(stripLeft + ColScan, headerTop, ScanColWidth, HeaderHeight);
             if (rotateHeader != null && !rotateHeader.IsDisposed)
                 rotateHeader.SetBounds(stripLeft + ColRotate, headerTop, RotateColWidth, HeaderHeight);
+            if (recordHeader != null && !recordHeader.IsDisposed)
+                recordHeader.SetBounds(stripLeft + ColRecord, headerTop, ColWidth, HeaderHeight);
             if (statusHeader != null && !statusHeader.IsDisposed)
                 statusHeader.SetBounds(stripLeft + ColStatus, headerTop, ColWidth, HeaderHeight);
 
@@ -375,6 +400,10 @@ namespace opentuner
                 CheckBox rotate = rotates != null ? rotates[rx] : null;
                 if (rotate != null && !rotate.IsDisposed)
                     rotate.SetBounds(stripLeft + ColRotate + (RotateColWidth - 16) / 2, boxTop, 16, 16);
+
+                CheckBox autoRecord = autoRecordChecks[rx];
+                if (autoRecord != null && !autoRecord.IsDisposed)
+                    autoRecord.SetBounds(stripLeft + ColRecord + (ColWidth - 16) / 2, boxTop, 16, 16);
 
                 if (statuses != null && statuses[rx] != null && !statuses[rx].IsDisposed)
                     statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, ColWidth, RowHeight);

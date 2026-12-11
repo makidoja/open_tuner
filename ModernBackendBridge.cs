@@ -162,6 +162,7 @@ namespace opentuner
         private void BackendForwardSourceData(int videoNr, OTSourceData data, string description)
         {
             if (DropForStreamWindow(videoNr)) return;
+            try { AutoRecordUpdate(videoNr, data); } catch (Exception ex) { Log.Warning(ex, "Auto Record"); }
             // Never retune in response to an incoming status update. An already
             // streaming PicoTuner can report a lock while VLC is attaching;
             // restarting playback at that instant races native HWND ownership.
@@ -225,6 +226,55 @@ namespace opentuner
         }
 
         private opentuner.MediaSources.Network.StreamBrowserForm _streamBrowser;
+
+        // ---- Auto Record: each locked station to its own file, named with its callsign
+        private readonly DateTime[] _autoRecordLockSince = new DateTime[4];
+
+        public bool BackendAutoRecord(int tuner)
+        {
+            return _settings?.auto_record != null && tuner >= 0 && tuner < _settings.auto_record.Length && _settings.auto_record[tuner];
+        }
+
+        public void BackendSetAutoRecord(int tuner, bool on)
+        {
+            if (_settings == null || tuner < 0 || tuner >= 4) return;
+            if (_settings.auto_record == null || _settings.auto_record.Length != 4) _settings.auto_record = new bool[4];
+            if (_settings.auto_record[tuner] == on) return;
+            _settings.auto_record[tuner] = on;
+            try { _settingsManager.SaveSettings(_settings); } catch { }
+            Log.Information("Auto Record RX{Rx}: {State}", tuner + 1, on ? "on" : "off");
+            // Turning it off ends an automatic recording now.
+            if (!on && _ts_recorders != null && tuner < _ts_recorders.Count && _ts_recorders[tuner] != null &&
+                _ts_recorders[tuner].AutoStarted && _ts_recorders[tuner].record)
+                _ts_recorders[tuner].record = false;
+        }
+
+        private void AutoRecordUpdate(int rx, OTSourceData d)
+        {
+            if (d == null || rx < 0 || rx >= 4 || _ts_recorders == null || rx >= _ts_recorders.Count || _ts_recorders[rx] == null) return;
+            if (opentuner.MediaSources.Network.StreamMix.IsStreamWindow(rx)) return;
+            TSRecorder rec = _ts_recorders[rx];
+            if (!d.demod_locked)
+            {
+                _autoRecordLockSince[rx] = DateTime.MinValue;
+                if (rec.AutoStarted && rec.record)
+                {
+                    rec.record = false;
+                    Log.Information("Auto Record RX{Rx}: station gone, recording stopped", rx + 1);
+                }
+                return;
+            }
+            if (!BackendAutoRecord(rx)) return;
+            if (_autoRecordLockSince[rx] == DateTime.MinValue) _autoRecordLockSince[rx] = DateTime.Now;
+            if (rec.record) return;                     // already recording (by hand or automatically)
+            string name = (d.service_name ?? "").Trim();
+            // Wait a few seconds for the callsign (the SDT comes after lock).
+            if (name.Length == 0 && (DateTime.Now - _autoRecordLockSince[rx]).TotalSeconds < 5) return;
+            rec.NameTag = name.Length > 0 ? name : (d.frequency > 0 ? (d.frequency / 1000.0).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + "MHz" : "locked");
+            rec.AutoStarted = true;
+            rec.record = true;
+            Log.Information("Auto Record RX{Rx}: {Name} locked, recording", rx + 1, rec.NameTag);
+        }
 
         /// <summary>The window plays a network stream (Network streams source, or a stream window beside a tuner).</summary>
         public bool BackendIsStreamWindow(int tuner)
