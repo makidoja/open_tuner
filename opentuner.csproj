@@ -336,6 +336,7 @@
     <Compile Include="Transport\Av1TsToMatroska.cs" />
     <Compile Include="Transport\Av1StreamAdapter.cs" />
     <Compile Include="Transport\Av1SequenceHeader.cs" />
+    <Compile Include="Transport\TsAudioTypes.cs" />
     <Compile Include="MediaSources\Network\BatcDirectory.cs" />
     <Compile Include="MediaSources\Network\NetworkStreamSource.cs" />
     <Compile Include="MediaSources\Network\StreamMix.cs" />

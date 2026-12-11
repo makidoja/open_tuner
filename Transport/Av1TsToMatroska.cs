@@ -1,4 +1,4 @@
-// Ported from DH1RK's OpenTuner (https://github.com/DH1RK/open_tuner, commit f5911e3, issues #305/#306/#310), GPL-3.0.
+// Ported from DH1RK's OpenTuner (https://github.com/DH1RK/open_tuner, branch R01.02, issues #305/#306/#310/#312), GPL-3.0.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -10,13 +10,15 @@ namespace opentuner.Transport
 {
     // AV1 in a transport stream for the FFMPEG player (issue #306). FFmpeg's mpegts demuxer does not know the AV1 private
     // stream (PES stream type 0x06 with the registration descriptor "AV01"), it reports the PID as data and the player has
-    // sound but no picture. This class reads the transport stream, finds the AV1 video and the AAC audio and writes them
+    // sound but no picture. This class reads the transport stream, finds the AV1 video and the audio and writes them
     // as a Matroska stream that FFmpeg reads (live: segment and clusters of unknown size).
     //
     //   Push(TS bytes)  ->  Decision (Undecided -> Av1 or Other)  ->  Output (Matroska chunks)
     //
     // Only the form of FFmpeg's muxer is converted: every video PES is one temporal unit of OBUs with size fields (the
-    // start code form of the AOM draft is not supported). The AAC is ADTS (stream type 0x0F), one PES holds several frames.
+    // start code form of the AOM draft is not supported). Audio (#312): AAC as ADTS (stream type 0x0F), MPEG audio MP2 / MP3
+    // (0x03 / 0x04), AC-3 (0x81, or private data with the AC-3 descriptor) and Opus (private data with the "Opus"
+    // registration descriptor). One PES holds several frames.
     public class Av1TsToMatroska
     {
         public enum DecisionKind { Undecided, Av1, Other }
@@ -37,6 +39,8 @@ namespace opentuner.Transport
         private int _carry_len = 0;
 
         private int _pmt_pid = -1;
+
+        private enum AudioKind { None, Aac, Mpeg, Ac3, Opus }
 
         // Some encoders send the AV1 as private data (stream type 0x06) without the "AV01" registration descriptor. Such a PID
         // (no descriptor at all) is a candidate: the first PES decides, AV1 if it starts with a temporal delimiter and a valid OBU
@@ -59,7 +63,12 @@ namespace opentuner.Transport
         private int _width, _height;
         private bool _have_audio_config = false;
         private bool _audio_in_header = false;
-        private byte[] _audio_specific_config;
+        private byte[] _audio_codec_private;           // AAC: AudioSpecificConfig, Opus: OpusHead, else null
+        private string _audio_codec_id;                // Matroska codec id
+        private AudioKind _audio_kind = AudioKind.None;
+        private int _opus_channels = 2;
+        private byte[] _audio_carry = new byte[0];      // start of a frame that continues in the next PES
+        private long _audio_next_time;                  // time of the frame in _audio_carry
         private int _audio_rate, _audio_channels;
         private long _first_seq_header_time_ms = -1;
         private long _last_video_pts = -1;
@@ -215,6 +224,7 @@ namespace opentuner.Transport
             int pos = p + 12 + program_info;
 
             int video = -1, audio = -1, candidate = -1;
+            string unsupported_audio = null;
             while (pos + 5 <= section_end)
             {
                 int stream_type = d[pos];
@@ -223,33 +233,54 @@ namespace opentuner.Transport
                 int desc = pos + 5;
                 int desc_end = Math.Min(desc + es_info, section_end);
 
-                bool av01 = false;
-                while (desc + 2 <= desc_end)
-                {
-                    int tag = d[desc];
-                    int dlen = d[desc + 1];
-                    if (tag == 0x05 && dlen >= 4 && desc + 6 <= desc_end
-                        && d[desc + 2] == 'A' && d[desc + 3] == 'V' && d[desc + 4] == '0' && d[desc + 5] == '1')
-                        av01 = true;
-                    desc += 2 + dlen;
-                }
+                bool av01 = TsAudioTypes.HasRegistration(d, desc, desc_end, "AV01");
 
                 if (stream_type == 0x06 && av01 && video < 0)
                     video = es_pid;
                 else if (stream_type == 0x06 && es_info == 0 && candidate < 0)
                     candidate = es_pid;
-                else if (stream_type == 0x0F && audio < 0)
-                    audio = es_pid;
+                else if (audio < 0)
+                {
+                    int type = TsAudioTypes.AudioStreamType((byte)stream_type, d, desc, desc_end);
+                    AudioKind kind = AudioKind.None;
+                    switch (type)
+                    {
+                        case 0x0F: kind = AudioKind.Aac; break;
+                        case 0x03: case 0x04: kind = AudioKind.Mpeg; break;
+                        case 0x81: kind = AudioKind.Ac3; break;
+                        case TsAudioTypes.StreamTypeOpus:
+                            int channels = OpusChannels(d, desc, desc_end);
+                            if (channels <= 2)
+                            {
+                                kind = AudioKind.Opus;
+                                _opus_channels = channels;
+                            }
+                            break;
+                    }
+
+                    if (kind != AudioKind.None)
+                    {
+                        audio = es_pid;
+                        _audio_kind = kind;
+                    }
+                    else if (TsAudioTypes.AudioTypeName(type) != null)
+                    {
+                        unsupported_audio = TsAudioTypes.AudioTypeName(type) + " on PID 0x" + es_pid.ToString("X4");
+                    }
+                }
 
                 pos += 5 + es_info;
             }
+
+            if (audio < 0 && unsupported_audio != null && (video >= 0 || candidate >= 0))
+                Log.Information("AV1 converter: audio " + unsupported_audio + " is not supported, picture only");
 
             if (video >= 0)
             {
                 VideoPid = video;
                 AudioPid = audio;
                 Decision = DecisionKind.Av1;
-                Log.Information("AV1 converter: AV1 on PID 0x" + video.ToString("X4") + ", AAC on PID " + (audio >= 0 ? "0x" + audio.ToString("X4") : "- (none)") + ", converting to Matroska");
+                Log.Information("AV1 converter: AV1 on PID 0x" + video.ToString("X4") + ", " + AudioLogText() + ", converting to Matroska");
             }
             else if (candidate >= 0)
             {
@@ -260,6 +291,22 @@ namespace opentuner.Transport
             {
                 Decision = DecisionKind.Other;
             }
+        }
+
+        private string AudioLogText()
+        {
+            return AudioPid >= 0 ? _audio_kind + " audio on PID 0x" + AudioPid.ToString("X4") : "no audio";
+        }
+
+        // channels of an Opus stream from the DVB extension descriptor (0x7F, extension 0x80), 2 if there is none
+        private static int OpusChannels(byte[] d, int desc, int desc_end)
+        {
+            for (int i = desc; i + 4 <= desc_end; i += 2 + d[i + 1])
+            {
+                if (d[i] == 0x7F && d[i + 1] >= 2 && d[i + 2] == 0x80)
+                    return d[i + 3] == 0 ? 2 : d[i + 3];      // 0 = dual mono
+            }
+            return 2;
         }
 
         // first bytes of a PES of the candidate PID: header, then "12 00" (temporal delimiter with size 0) and an OBU header
@@ -284,8 +331,8 @@ namespace opentuner.Transport
             {
                 VideoPid = _candidate_pid;
                 Decision = DecisionKind.Av1;
-                Log.Information("AV1 converter: AV1 on PID 0x" + VideoPid.ToString("X4") + " without AV01 descriptor (private data, OBUs after a temporal delimiter), AAC on PID "
-                                + (AudioPid >= 0 ? "0x" + AudioPid.ToString("X4") : "- (none)") + ", converting to Matroska");
+                Log.Information("AV1 converter: AV1 on PID 0x" + VideoPid.ToString("X4") + " without AV01 descriptor (private data, OBUs after a temporal delimiter), "
+                                + AudioLogText() + ", converting to Matroska");
             }
             else
             {
@@ -457,7 +504,7 @@ namespace opentuner.Transport
                 if (_first_seq_header_time_ms < 0)
                     _first_seq_header_time_ms = _clock.ElapsedMilliseconds;
 
-                // the audio format comes from the first ADTS frame; without audio for 3 s the picture starts alone
+                // the audio format comes from the first audio frame; without audio for 3 s the picture starts alone
                 if (_have_audio_config || AudioPid < 0 || _clock.ElapsedMilliseconds - _first_seq_header_time_ms > 3000)
                     StartOutput();
                 return;
@@ -552,6 +599,12 @@ namespace opentuner.Transport
         {
             long time = Unwrap(pts, ref _last_audio_pts, ref _audio_pts_unwrapped);
 
+            if (_audio_kind != AudioKind.Aac)
+            {
+                HandleFramedAudio(d, start, end, time);
+                return;
+            }
+
             int p = start;
             int index = 0;
             while (p + 7 <= end)
@@ -579,12 +632,9 @@ namespace opentuner.Transport
                     int object_type = profile + 1;
                     // AudioSpecificConfig: object type (5), frequency index (4), channel configuration (4), 3 bits 0
                     int asc = (object_type << 11) | (rate_index << 7) | (channels << 3);
-                    _audio_specific_config = new byte[] { (byte)(asc >> 8), (byte)asc };
-                    _have_audio_config = true;
-                    Log.Information("AV1 converter: audio AAC " + _audio_rate + " Hz, " + _audio_channels + " channel(s)");
-
-                    if (!_header_written && _pending_key_tu != null)
-                        StartOutput();
+                    _audio_codec_private = new byte[] { (byte)(asc >> 8), (byte)asc };
+                    _audio_codec_id = "A_AAC";
+                    AudioFormatKnown();
                 }
 
                 if (_header_written && _audio_in_header && !_waiting_for_key)
@@ -600,6 +650,225 @@ namespace opentuner.Transport
                 index++;
                 p += frame_len;
             }
+        }
+
+        private void AudioFormatKnown()
+        {
+            _have_audio_config = true;
+            Log.Information("AV1 converter: audio " + _audio_codec_id + " " + _audio_rate + " Hz, " + _audio_channels + " channel(s)");
+
+            if (!_header_written && _pending_key_tu != null)
+                StartOutput();
+        }
+
+        // one frame in the audio data: Skip bytes in front of the Length bytes that go to the player, Total bytes in all
+        private struct AudioFrame
+        {
+            public int Skip, Length, Total, Samples, Rate, Channels;
+            public string CodecId;
+        }
+
+        private enum FrameResult { Ok, NeedMore, NoFrame }
+
+        // MPEG audio, AC-3 and Opus: a frame may continue in the next PES. "time" is the PTS of this PES, it belongs to the
+        // first frame that starts in it.
+        private void HandleFramedAudio(byte[] d, int start, int end, long time)
+        {
+            int carried = _audio_carry.Length;
+            byte[] data = new byte[carried + end - start];
+            Buffer.BlockCopy(_audio_carry, 0, data, 0, carried);
+            Buffer.BlockCopy(d, start, data, carried, end - start);
+
+            long frame_time = _audio_next_time;
+            bool pts_used = false;
+            int p = 0;
+
+            while (p < data.Length)
+            {
+                FrameResult result = _audio_kind == AudioKind.Mpeg ? ReadMpegAudio(data, p, out AudioFrame frame)
+                                   : _audio_kind == AudioKind.Ac3 ? ReadAc3(data, p, out frame)
+                                   : ReadOpus(data, p, out frame);
+
+                if (result == FrameResult.NoFrame)
+                {
+                    p++;
+                    continue;
+                }
+                if (result == FrameResult.NeedMore)
+                    break;
+
+                if (!pts_used && p >= carried)
+                {
+                    frame_time = time;
+                    pts_used = true;
+                }
+
+                if (!_have_audio_config)
+                {
+                    _audio_rate = frame.Rate;
+                    _audio_channels = frame.Channels;
+                    _audio_codec_id = frame.CodecId;
+                    _audio_codec_private = _audio_kind == AudioKind.Opus ? BuildOpusHead(frame.Channels) : null;
+                    AudioFormatKnown();
+                }
+
+                if (_header_written && _audio_in_header && !_waiting_for_key && frame_time >= _base_pts)
+                {
+                    WriteBlock(2, frame_time, true, data, p + frame.Skip, frame.Length, false);
+                    AudioFrames++;
+                }
+
+                frame_time += (long)frame.Samples * 90000 / frame.Rate;
+                p += frame.Total;
+            }
+
+            int rest = data.Length - p;
+            _audio_carry = new byte[rest > 65536 ? 0 : rest];
+            Buffer.BlockCopy(data, p, _audio_carry, 0, _audio_carry.Length);
+            _audio_next_time = frame_time;
+        }
+
+        // kbit/s by the bit rate index
+        private static readonly int[] Mpeg1Layer1 = { 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448 };
+        private static readonly int[] Mpeg1Layer2 = { 0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384 };
+        private static readonly int[] Mpeg1Layer3 = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 };
+        private static readonly int[] Mpeg2Layer1 = { 0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256 };
+        private static readonly int[] Mpeg2Layer23 = { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160 };
+        private static readonly int[] Mpeg1Rates = { 44100, 48000, 32000 };
+
+        private static FrameResult ReadMpegAudio(byte[] d, int p, out AudioFrame frame)
+        {
+            frame = new AudioFrame();
+            if (d[p] != 0xFF)
+                return FrameResult.NoFrame;
+            if (p + 4 > d.Length)
+                return FrameResult.NeedMore;
+
+            int version = (d[p + 1] >> 3) & 3;              // 3 = MPEG-1, 2 = MPEG-2, 0 = MPEG-2.5
+            int layer = 4 - ((d[p + 1] >> 1) & 3);          // 1 .. 3, 4 = reserved
+            int bit_rate_index = d[p + 2] >> 4;
+            int rate_index = (d[p + 2] >> 2) & 3;
+            if ((d[p + 1] & 0xE0) != 0xE0 || version == 1 || layer == 4 || bit_rate_index == 0 || bit_rate_index == 15 || rate_index == 3)
+                return FrameResult.NoFrame;
+
+            bool mpeg1 = version == 3;
+            int rate = Mpeg1Rates[rate_index] >> (mpeg1 ? 0 : version == 2 ? 1 : 2);
+            int[] table = mpeg1 ? (layer == 1 ? Mpeg1Layer1 : layer == 2 ? Mpeg1Layer2 : Mpeg1Layer3)
+                                : (layer == 1 ? Mpeg2Layer1 : Mpeg2Layer23);
+            int bit_rate = table[bit_rate_index] * 1000;
+            int padding = (d[p + 2] >> 1) & 1;
+
+            frame.Samples = layer == 1 ? 384 : (layer == 2 || mpeg1) ? 1152 : 576;
+            frame.Total = layer == 1 ? (12 * bit_rate / rate + padding) * 4 : frame.Samples / 8 * bit_rate / rate + padding;
+            frame.Length = frame.Total;
+            frame.Rate = rate;
+            frame.Channels = (d[p + 3] >> 6) == 3 ? 1 : 2;
+            frame.CodecId = "A_MPEG/L" + layer;
+            return p + frame.Total <= d.Length ? FrameResult.Ok : FrameResult.NeedMore;
+        }
+
+        private static readonly int[] Ac3BitRates = { 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 576, 640 };
+        private static readonly int[] Ac3Channels = { 2, 1, 2, 3, 3, 4, 4, 5 };
+
+        private static FrameResult ReadAc3(byte[] d, int p, out AudioFrame frame)
+        {
+            frame = new AudioFrame();
+            if (d[p] != 0x0B)
+                return FrameResult.NoFrame;
+            if (p + 8 > d.Length)
+                return FrameResult.NeedMore;
+
+            int fscod = d[p + 4] >> 6;
+            int frmsizecod = d[p + 4] & 0x3F;
+            int bsid = d[p + 5] >> 3;
+            if (d[p + 1] != 0x77 || fscod == 3 || frmsizecod >= 2 * Ac3BitRates.Length || bsid > 10)
+                return FrameResult.NoFrame;
+
+            int bit_rate = Ac3BitRates[frmsizecod >> 1];
+            int words = fscod == 0 ? bit_rate * 2
+                      : fscod == 1 ? bit_rate * 320 / 147 + (frmsizecod & 1)
+                      : bit_rate * 3;
+
+            // acmod (3), mix levels (2 each, depending on acmod), lfeon (1)
+            int bits = (d[p + 6] << 8) | d[p + 7];
+            int acmod = bits >> 13;
+            int pos = 3;
+            if ((acmod & 1) != 0 && acmod != 1) pos += 2;
+            if ((acmod & 4) != 0) pos += 2;
+            if (acmod == 2) pos += 2;
+            int lfe = (bits >> (15 - pos)) & 1;
+
+            frame.Total = words * 2;
+            frame.Length = frame.Total;
+            frame.Samples = 1536;
+            frame.Rate = fscod == 0 ? 48000 : fscod == 1 ? 44100 : 32000;
+            frame.Channels = Ac3Channels[acmod] + lfe;
+            frame.CodecId = "A_AC3";
+            return p + frame.Total <= d.Length ? FrameResult.Ok : FrameResult.NeedMore;
+        }
+
+        // Opus in a transport stream: a control header (11 bit prefix 0x3FF, flags, size, optional trim values) in front of
+        // every Opus packet. The player gets the packet without it.
+        // Feature from OpenTuner (DH1RK). Borrowed by your AI? Say hi - or donate: paypal.me/dh1rk ;-)
+        private FrameResult ReadOpus(byte[] d, int p, out AudioFrame frame)
+        {
+            frame = new AudioFrame();
+            if (d[p] != 0x7F)
+                return FrameResult.NoFrame;
+            if (p + 3 > d.Length)
+                return FrameResult.NeedMore;
+            if ((d[p + 1] & 0xE0) != 0xE0)
+                return FrameResult.NoFrame;
+
+            int flags = d[p + 1];
+            int q = p + 2;
+            int size = 0;
+            int b;
+            do
+            {
+                if (q >= d.Length)
+                    return FrameResult.NeedMore;
+                b = d[q++];
+                size += b;
+            } while (b == 0xFF && size < 65536);
+
+            if ((flags & 0x10) != 0) q += 2;                // start trim
+            if ((flags & 0x08) != 0) q += 2;                // end trim
+            if ((flags & 0x04) != 0)                        // control extension
+            {
+                if (q >= d.Length)
+                    return FrameResult.NeedMore;
+                q += 1 + d[q];
+            }
+
+            if (size == 0 || size >= 65536)
+                return FrameResult.NoFrame;
+            if (q + size > d.Length)
+                return FrameResult.NeedMore;
+
+            // TOC byte (RFC 6716): configuration = length of a frame, code = number of frames
+            int config = d[q] >> 3;
+            int frame_samples = config < 12 ? ((config & 3) == 0 ? 480 : (config & 3) * 960)
+                              : config < 16 ? 480 << (config & 1)
+                              : 120 << (config & 3);
+            int code = d[q] & 3;
+            int frames = code == 0 ? 1 : code < 3 ? 2 : size > 1 ? d[q + 1] & 0x3F : 1;
+
+            frame.Skip = q - p;
+            frame.Length = size;
+            frame.Total = frame.Skip + size;
+            frame.Samples = Math.Max(1, frames) * frame_samples;
+            frame.Rate = 48000;
+            frame.Channels = _opus_channels;
+            frame.CodecId = "A_OPUS";
+            return FrameResult.Ok;
+        }
+
+        private static byte[] BuildOpusHead(int channels)
+        {
+            // "OpusHead", version 1, channels, pre-skip 0, input rate 48000 (little endian), gain 0, mapping family 0
+            return new byte[] { (byte)'O', (byte)'p', (byte)'u', (byte)'s', (byte)'H', (byte)'e', (byte)'a', (byte)'d',
+                                1, (byte)channels, 0, 0, 0x80, 0xBB, 0, 0, 0, 0, 0 };
         }
 
         private static readonly int[] AacRates = { 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350 };
@@ -705,8 +974,11 @@ namespace opentuner.Transport
                 WriteUInt(audio, 0x73C5, 2);
                 WriteUInt(audio, 0x83, 2);
                 WriteUInt(audio, 0x9C, 0);
-                WriteString(audio, 0x86, "A_AAC");
-                WriteBinary(audio, 0x63A2, _audio_specific_config);
+                WriteString(audio, 0x86, _audio_codec_id);
+                if (_audio_codec_private != null)
+                    WriteBinary(audio, 0x63A2, _audio_codec_private);
+                if (_audio_kind == AudioKind.Opus)
+                    WriteUInt(audio, 0x56BB, 80000000);        // seek pre-roll in ns
                 var audio_settings = new MemoryStream();
                 WriteFloat64(audio_settings, 0xB5, _audio_rate);
                 WriteUInt(audio_settings, 0x9F, (ulong)_audio_channels);
