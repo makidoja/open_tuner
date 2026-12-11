@@ -62,14 +62,13 @@ jobs:
       - name: FFmpeg ${{ env.FFMPEG_TAG }} (shared, LGPL, native VVC decoder, dav1d for AV1)
         run: |
           export PKG_CONFIG_PATH=/opt/otmpv/lib/pkgconfig
-          # Static libsrt needs its private libraries (libstdc++, crypto) at link time.
-          export PKG_CONFIG="pkg-config --static"
           git clone -q --depth 1 --branch "$FFMPEG_TAG" https://github.com/FFmpeg/FFmpeg.git ffmpeg
           cd ffmpeg
           ./configure --prefix=/opt/otmpv --enable-shared --disable-static --disable-programs --disable-doc \
             --disable-debug --disable-indevs --disable-outdevs --disable-autodetect \
             --enable-zlib --enable-vaapi --enable-pic --enable-libdav1d \
-            --enable-version3 --enable-openssl --enable-libsrt
+            --enable-version3 --enable-openssl --enable-libsrt \
+            --pkg-config-flags=--static --extra-libs="-lstdc++ -lpthread"
           grep -q 'CONFIG_VVC_DECODER 1' config_components.h || { echo "FFmpeg has no VVC decoder"; exit 1; }
           grep -q 'CONFIG_LIBDAV1D_DECODER 1' config_components.h || { echo "FFmpeg has no dav1d AV1 decoder"; exit 1; }
           grep -q 'CONFIG_HTTPS_PROTOCOL 1' config_components.h || { echo "FFmpeg has no https"; exit 1; }

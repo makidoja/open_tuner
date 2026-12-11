@@ -79,7 +79,7 @@ namespace OpenTuner.Linux.Player
                 Log.Information("MPV: AV1 software decoder (dav1d) {State}", Mpv.Av1Decoder ? "available" : "not available: AV1 needs hardware decoding");
                 string protocols = Mpv.Get(_mpv, "protocol-list") ?? "";
                 Mpv.Protocols = protocols;
-                Log.Information("MPV: https {Https}, SRT {Srt}", protocols.Contains("https") ? "yes" : "NO", protocols.Contains("srt") ? "yes" : "NO");
+                Log.Information("MPV: https {Https}, SRT {Srt}", Mpv.HasProtocol(protocols, "https") ? "yes" : "NO", Mpv.HasProtocol(protocols, "srt") ? "yes" : "NO");
                 if (Mpv.VvcDecoder == true)
                     Log.Information("MPV: {Source} libmpv, FFmpeg {Ver}, H.266 (VVC) decoder available", Mpv.Source, Mpv.FfmpegVersion);
                 else
@@ -314,8 +314,8 @@ namespace OpenTuner.Linux.Player
                        " frames=" + Get(ctx, "estimated-frame-number") + " audio=" + Get(ctx, "audio-codec-name") +
                        " pixfmt=" + Get(ctx, "video-params/pixelformat") + " time=" + Get(ctx, "time-pos") +
                        " decoder=" + Get(ctx, "current-tracks/video/decoder-desc") + " hwdec=" + Get(ctx, "hwdec-current") +
-                       " https=" + ((Get(ctx, "protocol-list") ?? "").Contains("https") ? "yes" : "no") +
-                       " srt=" + ((Get(ctx, "protocol-list") ?? "").Contains("srt") ? "yes" : "no");
+                       " https=" + (HasProtocol(Get(ctx, "protocol-list"), "https") ? "yes" : "no") +
+                       " srt=" + (HasProtocol(Get(ctx, "protocol-list"), "srt") ? "yes" : "no");
             }
             finally { mpv_terminate_destroy(ctx); }
         }
@@ -375,6 +375,11 @@ namespace OpenTuner.Linux.Player
         public static bool? VvcDecoder;
         public static bool Av1Decoder;
         public static string Protocols = "";
+        public static bool HasProtocol(string list, string name)
+        {
+            foreach (var p in (list ?? "").Split(',')) if (p.Trim() == name) return true;
+            return false;
+        }
         public static string FfmpegVersion = "";
 
         public static string Get(IntPtr ctx, string name)
