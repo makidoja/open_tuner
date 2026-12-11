@@ -20,7 +20,7 @@ namespace opentuner
 
         // Compact control strip to the right of the spectrum: one row per
         // receiver under column headers (RX | AUTO SCAN | ROTATE 30s | AUTO REC | STATUS).
-        private const int StripWidth = 330;
+        private const int StripWidth = 380;
         private const int HeaderHeight = 16;
         private const int RowHeight = 19;
         private const int ColRx = 0;           // colour square + "RX1"
