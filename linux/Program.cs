@@ -39,9 +39,13 @@ namespace OpenTuner.Linux
             // opentuner --screenshot <dir>   : render the windows headless to PNG files (CI)
             if (args.Length > 0 && args[0] == "--selftest")
                 return SelfTest.Run(args.Length > 1 ? args[1] : "selftest.log");
-            // opentuner --av1-test <in.ts> <out.mkv> : AV1-in-TS conversion and bundled-mpv playback check (CI)
+            // opentuner --av1-test <in.ts> <out.mkv> [--expect-ts] [--audio aac|opus|...] : AV1-in-TS conversion and bundled-mpv playback check (CI)
             if (args.Length > 2 && args[0] == "--av1-test")
-                return Core.SelfTest.Av1File(args[1], args[2], args.Length > 3 && args[3] == "--expect-ts");
+            {
+                int ai = Array.IndexOf(args, "--audio");
+                return Core.SelfTest.Av1File(args[1], args[2], Array.IndexOf(args, "--expect-ts") > 2,
+                                             ai > 2 && ai + 1 < args.Length ? args[ai + 1] : "aac");
+            }
             // opentuner --chat-probe <room>   : connect to a BATC chat room and wait for its history
             if (args.Length > 1 && args[0] == "--chat-probe")
                 return UI.ChatWindow.Probe(args[1]);

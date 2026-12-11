@@ -371,7 +371,7 @@ namespace OpenTuner.Linux.Core
         /// CI: feed a TS file through the receiver path (TsPipe -> Av1PipeReader), write what the
         /// player would get, then play that with libmpv. AV1 must come out as Matroska and decode.
         /// </summary>
-        public static int Av1File(string tsPath, string outPath, bool expectTs = false)
+        public static int Av1File(string tsPath, string outPath, bool expectTs = false, string expectAudio = "aac")
         {
             byte[] ts = System.IO.File.ReadAllBytes(tsPath);
             var pipe = new TsPipe(64 * 1024 * 1024);
@@ -427,10 +427,16 @@ namespace OpenTuner.Linux.Core
                 ", PMT " + TsPsi.Pid(psi.PmtPid) + ", PCR " + TsPsi.Pid(psi.PcrPid) + ", TS ID " + psi.TransportStreamId +
                 ", ONID " + psi.OriginalNetworkId + ", NID " + psi.NetworkId + ", service " + psi.ProgramNumber + " '" + psi.ServiceName + "' / '" + psi.Provider + "'");
             bool pidsOk = psi.PmtPid == 0x1000 && psi.VideoPid == 0x100 && psi.AudioPid == 0x101 && psi.TransportStreamId == 1 &&
-                          psi.OriginalNetworkId == 0xFF01 && psi.ProgramNumber == 1 && psi.AudioType == "AAC" &&
+                          psi.OriginalNetworkId == 0xFF01 && psi.ProgramNumber == 1 &&
+                          string.Equals(psi.AudioType, expectAudio, StringComparison.OrdinalIgnoreCase) &&
                           (expectTs ? psi.VideoType == "H.264" : psi.VideoType == "AV1" || psi.VideoType.StartsWith("0x06"));
             Console.WriteLine("PIDs: " + (pidsOk ? "OK" : "WRONG"));
             ok &= pidsOk;
+            // The sound reaches the player too (Opus with AV1 needs the #312 converter from DH1RK).
+            var am = System.Text.RegularExpressions.Regex.Match(play, @"audio=(\S*)");
+            bool audioOk = am.Success && am.Groups[1].Value.IndexOf(expectAudio, StringComparison.OrdinalIgnoreCase) >= 0;
+            Console.WriteLine("Audio: " + (am.Success ? am.Groups[1].Value : "none") + " (" + (audioOk ? "OK" : "expected " + expectAudio) + ")");
+            ok &= audioOk;
             bool netOk = play.Contains("https=yes") && play.Contains("srt=yes");
             Console.WriteLine("Bundled MPV network: " + (netOk ? "https and SRT OK" : "https or SRT MISSING"));
             ok &= netOk;

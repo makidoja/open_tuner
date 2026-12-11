@@ -86,6 +86,15 @@ jobs:
           ls -la av1.ts
           ffprobe -hide_banner -loglevel error -show_entries stream=codec_name,codec_type -of compact av1.ts || true
           timeout 120 ./out-linux/opentuner --av1-test av1.ts av1-out.mkv
+          # AV1 with Opus sound (DH1RK #312): picture and sound both reach the player.
+          if ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libopus; then
+            ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=1000:sample_rate=48000 \
+              -t 8 -c:v $enc $extra -g 25 -pix_fmt yuv420p -c:a libopus -b:a 64k -f mpegts av1-opus.ts
+            ffprobe -hide_banner -loglevel error -show_entries stream=codec_name,codec_type -of compact av1-opus.ts || true
+            timeout 120 ./out-linux/opentuner --av1-test av1-opus.ts av1-opus-out.mkv --audio opus
+          else
+            echo "::warning::libopus encoder not available, AV1+Opus test skipped"
+          fi
           # Not AV1 (H.264): passes through unchanged and still plays.
           ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=1000 \
             -t 8 -c:v libx264 -preset veryfast -g 25 -pix_fmt yuv420p -c:a aac -b:a 64k -f mpegts h264.ts
