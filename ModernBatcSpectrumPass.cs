@@ -25,8 +25,9 @@ namespace opentuner
         private const int RowHeight = 19;
         private const int ColRx = 0;           // colour square + "RX1"
         private const int ColScan = 46;        // first of three equal columns
-        // AUTO SCAN, ROTATE 30s, AUTO REC and STATUS share the rest of the strip equally.
-        private const int ColWidth = (StripWidth - ColScan) / 4;
+        // AUTO SCAN, ROTATE 30s and AUTO REC are narrow tick-box columns; STATUS takes the rest.
+        private const int ColWidth = 60;
+        private const int StatusWidth = StripWidth - ColScan - 3 * ColWidth;
         private const int ScanColWidth = ColWidth;
         private const int RotateColWidth = ColWidth;
         private const int ColRotate = ColScan + ColWidth;
@@ -282,7 +283,7 @@ namespace opentuner
                         {
                             Text = "OFF",
                             Name = "AutoScanStatusRX" + (rx + 1),
-                            Size = new Size(ColWidth, RowHeight),
+                            Size = new Size(StatusWidth, RowHeight),
                             AutoEllipsis = true,
                             TextAlign = ContentAlignment.MiddleCenter,
                             ForeColor = Color.FromArgb(155, 196, 225),
@@ -376,7 +377,7 @@ namespace opentuner
             if (recordHeader != null && !recordHeader.IsDisposed)
                 recordHeader.SetBounds(stripLeft + ColRecord, headerTop, ColWidth, HeaderHeight);
             if (statusHeader != null && !statusHeader.IsDisposed)
-                statusHeader.SetBounds(stripLeft + ColStatus, headerTop, ColWidth, HeaderHeight);
+                statusHeader.SetBounds(stripLeft + ColStatus, headerTop, StatusWidth, HeaderHeight);
 
             CheckBox[] checkboxes = GetField<CheckBox[]>(form, "autoScanEnabled");
             CheckBox[] rotates = GetField<CheckBox[]>(form, "rotate30Seconds");
@@ -406,7 +407,7 @@ namespace opentuner
                     autoRecord.SetBounds(stripLeft + ColRecord + (ColWidth - 16) / 2, boxTop, 16, 16);
 
                 if (statuses != null && statuses[rx] != null && !statuses[rx].IsDisposed)
-                    statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, ColWidth, RowHeight);
+                    statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, StatusWidth, RowHeight);
             }
         }
     }
