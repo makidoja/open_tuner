@@ -1,10 +1,15 @@
-## OpenTuner (M0CKE) for Linux 1.0.10
+## OpenTuner (M0CKE) for Linux 1.0.11
+
+### Fixed
+
+- **https and SRT streams.** The bundled MPV now plays `https://` addresses (HLS etc.) and SRT streams such as `srt://host:8890?streamid=read:name`.
+- **Window flickering, blank dials or buttons.** On some graphics drivers the window lost its buttons, text and dials. Tick **SETTINGS → Software drawing** and restart OpenTuner (or start it with `OPENTUNER_SOFTWARE_RENDER=1`).
 
 ### New
 
-- **PIDs tab.** Each receiver has a **PIDs** tab, read from the received transport stream: video PID and type (H.264, H.265, H.266, AV1, …), audio PID and type, PMT PID, PCR PID, TS ID, original network ID, network ID and service ID. Handy for checking a transmitter's settings, for example DATV TX Expert Mode.
-- **FULL SCREEN.** A new toolbar button shows every window's video full screen (1, 2 or a 2 × 2 quad). **Esc** or **F11** to go back.
+- **YouTube and Twitch in STREAMS.** Page links such as `https://www.twitch.tv/g8koe` are web pages, not streams. OpenTuner uses the free tool **yt-dlp** to find the stream behind the page: press **GET YT-DLP** in STREAMS once (about 35 MB, from github.com/yt-dlp). The channel must be live.
+- **Hide the full-screen bar.** **SETTINGS → Show the "Exit full screen" bar** can be turned off for a clean picture; Esc and F11 still exit.
 
-**Install:** download `OpenTuner-M0CKE-1.0.10-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.10-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
+**Install:** download `OpenTuner-M0CKE-1.0.11-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.11-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
 
-Thanks to Rob VK3TRX for the suggestions. Feedback and bug reports: jim@m0cke.co.uk. If OpenTuner is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
+Feedback and bug reports: jim@m0cke.co.uk. If OpenTuner is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
