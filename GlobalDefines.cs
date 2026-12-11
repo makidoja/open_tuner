@@ -9,10 +9,10 @@ namespace opentuner
     {
         public const int CircularBufferStartingCapacity = 250000;
         // Shown to users as "OpenTuner (M0CKE) V" + DisplayVersion.
-        public const string DisplayVersion = "1.7.10";
+        public const string DisplayVersion = "1.7.11";
         public const string Version = "M0CKE " + DisplayVersion;
         // Public releases always use major.minor.patch; internal build IDs are independent.
-        public const string PublicReleaseVersion = "1.7.10";
+        public const string PublicReleaseVersion = "1.7.11";
     }
 
     /// <summary>
