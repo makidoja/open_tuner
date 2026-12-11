@@ -152,6 +152,8 @@ namespace opentuner.MediaSources.Network
         }
 
         /// <summary>Play a stream in a receiver window (0 = RX A).</summary>
+        private readonly int[] _webGen = new int[4];
+
         public string Play(int rx, StreamEntry entry, bool remember = true)
         {
             if (rx < 0 || rx >= _players.Count || entry == null || string.IsNullOrWhiteSpace(entry.Url)) return "No such window";
@@ -169,10 +171,48 @@ namespace opentuner.MediaSources.Network
             _media[rx] = null;
             _state[rx] = "Connecting";
             _startedAt[rx] = Clock.ElapsedMilliseconds;
+            int gen = ++_webGen[rx];
+            string url = entry.Url.Trim();
+            if (WebStream.IsWebPage(url))
+            {
+                // YouTube / Twitch page: yt-dlp finds the stream address first (a few seconds).
+                _state[rx] = "Finding the stream (yt-dlp)";
+                Publish(rx);
+                AssignmentsChanged?.Invoke();
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    string error;
+                    string direct = WebStream.Resolve(url, out error);
+                    if (gen != _webGen[rx] || _settings.Assigned[rx] == null || _settings.Assigned[rx].Url != url) return;
+                    if (direct == null)
+                    {
+                        _state[rx] = "Failed: " + error;
+                        Publish(rx);
+                        ScheduleRetry(rx);
+                        AssignmentsChanged?.Invoke();
+                        return;
+                    }
+                    try
+                    {
+                        player.PlayUrl(direct);
+                        player.SetVolume(_settings.Muted[rx] ? 0 : _settings.Volume[rx]);
+                        _state[rx] = "Playing";
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warning(ex, "Network streams: RX {Rx} could not play {Url}", rx + 1, url);
+                        _state[rx] = "Failed: " + ex.Message;
+                        ScheduleRetry(rx);
+                    }
+                    Publish(rx);
+                    AssignmentsChanged?.Invoke();
+                });
+                return null;
+            }
             Publish(rx);
             try
             {
-                player.PlayUrl(entry.Url.Trim());
+                player.PlayUrl(url);
                 player.SetVolume(_settings.Muted[rx] ? 0 : _settings.Volume[rx]);
                 _state[rx] = "Playing";
             }

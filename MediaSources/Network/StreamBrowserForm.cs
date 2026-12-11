@@ -272,8 +272,25 @@ namespace opentuner.MediaSources.Network
             Start(new StreamEntry(name.Length > 0 ? name : UrlTitle(url), url));
         }
 
-        private void Start(StreamEntry entry)
+        private async void Start(StreamEntry entry)
         {
+            // YouTube / Twitch pages need yt-dlp to find the stream: offer to fetch it once.
+            if (WebStream.IsWebPage(entry.Url) && !WebStream.Available)
+            {
+                var answer = MessageBox.Show(this,
+                    "This is a web page (YouTube, Twitch …). OpenTuner needs the free tool yt-dlp to find its stream.\n\n" +
+                    "Download yt-dlp now (about 18 MB, from github.com/yt-dlp)?",
+                    "Web page stream", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (answer != DialogResult.Yes) return;
+                Cursor = Cursors.WaitCursor;
+                string err = await WebStream.DownloadAsync();
+                Cursor = Cursors.Default;
+                if (err != null)
+                {
+                    MessageBox.Show(this, "yt-dlp could not be downloaded: " + err, "Web page stream", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
             int rx = Math.Max(0, _window.SelectedIndex);
             if (rx >= WindowCount) { Report("RX " + (char)('A' + rx) + " is not on screen. Choose a window up to RX " + (char)('A' + WindowCount - 1) + "."); return; }
             if (StreamMix.Active) Report(StreamMix.PlayIn(rx, entry));

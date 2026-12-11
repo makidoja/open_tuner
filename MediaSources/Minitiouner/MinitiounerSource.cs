@@ -440,11 +440,19 @@ namespace opentuner.MediaSources.Minitiouner
         {
             if (tuner < 0 || tuner >= GetVideoSourceCount()) return;
             if (offsetKHz < 0 || offsetKHz > 15000000) return;
-            // Live only: the start-up offset is Offset1/Offset2 from Default
-            // Tuner Properties in the settings dialog (loaded in Initialize).
             if (tuner == 0) current_offset_0 = (uint)offsetKHz;
             else current_offset_1 = (uint)offsetKHz;
-            Log.Information("Modern UI: MiniTiouner tuner {Tuner} LO offset -> {Offset} kHz", tuner + 1, offsetKHz);
+            // Saved as the start-up offset too (Offset1 / Offset2, also in the settings
+            // dialog): the LO typed in the receiver panel used to be lost at restart.
+            bool changed = tuner == 0 ? _settings.Offset1 != (uint)offsetKHz : _settings.Offset2 != (uint)offsetKHz;
+            if (tuner == 0) _settings.Offset1 = (uint)offsetKHz;
+            else _settings.Offset2 = (uint)offsetKHz;
+            if (changed)
+            {
+                try { _settingsManager.SaveSettings(_settings); }
+                catch (Exception ex) { Log.Warning(ex, "MiniTiouner: saving the LO offset"); }
+            }
+            Log.Information("Modern UI: MiniTiouner tuner {Tuner} LO offset -> {Offset} kHz (saved)", tuner + 1, offsetKHz);
 
             // Keep the legacy tuner panel in step when it exists (it is created
             // only once the source's properties UI has been built).

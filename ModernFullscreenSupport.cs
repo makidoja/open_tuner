@@ -331,8 +331,14 @@ namespace opentuner
             // ESC only: double-click is used by the player to toggle its info bar.
             // (The host handler was also added again on every open and never removed.)
 
+            // The hint goes after a few seconds so it does not cover the video.
+            var singleHintTimer = new Timer { Interval = 4000 };
+            singleHintTimer.Tick += delegate { singleHintTimer.Stop(); if (!hint.IsDisposed) hint.Visible = false; };
+            fullscreen.Shown += delegate { singleHintTimer.Start(); };
+
             fullscreen.FormClosed += delegate
             {
+                singleHintTimer.Dispose();
                 try
                 {
                     fullscreen.Controls.Remove(host);
