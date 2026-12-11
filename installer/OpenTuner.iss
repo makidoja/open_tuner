@@ -1,7 +1,7 @@
 #define MyAppName "OpenTuner"
 #define MyAppDisplayName "OpenTuner (M0CKE)"
-#define MyAppVersion "1.7.11"
-#define MyAppDisplayVersion "1.7.11"
+#define MyAppVersion "1.7.12"
+#define MyAppDisplayVersion "1.7.12"
 #define MyAppPublisher "ZR6TG / M0CKE"
 #define MyAppExeName "opentuner.exe"
 
@@ -23,7 +23,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\installer-output
-OutputBaseFilename=OpenTuner-M0CKE-1.7.11-Setup
+OutputBaseFilename=OpenTuner-M0CKE-1.7.12-Setup
 SetupIconFile=..\OpenTunerModern.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppDisplayName} V{#MyAppDisplayVersion}
@@ -34,11 +34,11 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=no
-VersionInfoVersion=1.7.11.0
+VersionInfoVersion=1.7.12.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppDisplayName} V{#MyAppDisplayVersion}
 VersionInfoProductName={#MyAppDisplayName}
-VersionInfoProductVersion=1.7.11.0
+VersionInfoProductVersion=1.7.12.0
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
