@@ -936,6 +936,7 @@ namespace opentuner
                             "\nProvider: " + ValueOrDash(data.service_provider) +
                             "\nLDPC: " + (data.tuner_metrics_available ? data.ldpc_errors.ToString() : "—");
                         bool stream = data.stream_stats != null;
+                        if (signalPanels[tuner] != null && !signalPanels[tuner].IsDisposed) signalPanels[tuner].StreamMode = stream;
                         if (stream) StreamInfoLabels(tuner, data, mbps);
                         if (streamWindow[tuner] != stream) { streamWindow[tuner] = stream; WideUrlLabel(tuner); }
                         if (pidLabels[tuner] != null && !pidLabels[tuner].IsDisposed)

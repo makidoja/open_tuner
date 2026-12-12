@@ -1301,6 +1301,17 @@ namespace opentuner
             lockLabels[tuner].Cursor = clickable ? Cursors.Hand : Cursors.Default;
             streamTips.SetToolTip(lockLabels[tuner], clickable ? (backend.BackendStreamWindowIsReceiver(tuner)
                 ? "Click to stop the stream and go back to the live receiver" : "Click to stop the stream") : null);
+            var ss = data.stream_stats;
+            TuneBoxForStream(tuner, ss != null);
+            if (ss != null)
+            {
+                // A stream: its name, and its input rate and buffer where MER and margin are.
+                double mbps = ss.InputBytesPerSec * 8 / 1e6;
+                liveFreq[tuner].Text = string.IsNullOrWhiteSpace(data.service_name) ? "Stream" : data.service_name.Trim();
+                merLabels[tuner].Text = "Input  " + (mbps > 0 ? mbps.ToString(mbps < 10 ? "0.00" : "0.0", CultureInfo.InvariantCulture) : "—") + " Mbps";
+                marginLabels[tuner].Text = "Buffer  " + ss.BufferSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s";
+                return;
+            }
             merLabels[tuner].Text = data.demod_locked
                 ? "MER  " + data.mer.ToString("0.0", CultureInfo.InvariantCulture) + " dB"
                 : "MER  — dB";
@@ -1308,6 +1319,24 @@ namespace opentuner
                 ? "Margin  " + data.db_margin.ToString("0.0", CultureInfo.InvariantCulture) + " dB"
                 : "Margin  — dB";
             if (data.frequency > 0) liveFreq[tuner].Text = (data.frequency / 1000M).ToString("0.000") + " MHz";
+        }
+
+        private readonly bool[] tuneBoxForStream = new bool[4];
+        private readonly ToolTip tuneBoxTip = new ToolTip();
+
+        /// <summary>A window playing a stream has no tuner: its tune box (FREQ, LO, SR, RF input,
+        /// TUNE) is greyed out, and comes back when the stream stops.</summary>
+        private void TuneBoxForStream(int tuner, bool stream)
+        {
+            if (tuner < 0 || tuner >= 4 || tuneBoxForStream[tuner] == stream) return;
+            tuneBoxForStream[tuner] = stream;
+            Control[] found = Controls.Find("ModernTunerControlBox" + tuner, true);
+            Control box = found.Length > 0 ? found[0] : (freqInputs[tuner] != null ? freqInputs[tuner].Parent : null);
+            if (box == null) return;
+            box.Enabled = !stream;
+            foreach (Control c in box.Controls) c.Enabled = !stream;
+            tuneBoxTip.SetToolTip(box, stream ? "This window is playing a stream: stop it (green STREAM badge, or STREAMS) to tune the receiver" : null);
+            box.Invalidate(true);
         }
 
         private void AutoScanTick()

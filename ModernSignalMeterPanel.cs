@@ -350,7 +350,7 @@ namespace opentuner
         private void PlaceConstellation()
         {
             Rectangle plot = Rectangle.Empty;
-            bool show = hasData && (!ipMode || ipConstellation) && ConstellationArea(out plot);
+            bool show = !streamMode && hasData && (!ipMode || ipConstellation) && ConstellationArea(out plot);
             if (show && constellation.Bounds != plot) constellation.Bounds = plot;
             if (constellation.Visible != show) constellation.Visible = show;
         }
@@ -361,11 +361,37 @@ namespace opentuner
             PlaceConstellation();
         }
 
+        private bool streamMode;
+
+        /// <summary>The window is playing a network stream: no RF signal, so no meters or constellation.</summary>
+        internal bool StreamMode
+        {
+            get { return streamMode; }
+            set
+            {
+                if (streamMode == value) return;
+                streamMode = value;
+                if (constellation != null) PlaceConstellation();
+                Invalidate();
+            }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            if (streamMode)
+            {
+                TextRenderer.DrawText(g,
+                    "This window is playing a network stream, so there is no RF signal to measure.\n\n" +
+                    "The stream's figures are on the TS Info tab. The meters and constellation come back " +
+                    "when the window goes back to the receiver.",
+                    LabelFont, new Rectangle(8, 4, Math.Max(10, Width - 16), Math.Max(10, Height - 8)),
+                    MutedColour, TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.Top);
+                return;
+            }
 
             if (!hasData)
             {

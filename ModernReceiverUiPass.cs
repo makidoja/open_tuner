@@ -165,6 +165,20 @@ namespace opentuner
                     if (recordButtons[tuner] != null)
                         ApplyRecordState(recordButtons[tuner], backend.BackendIsRecording(tuner));
 
+                    var ss = data.stream_stats;
+                    if (ss != null)
+                    {
+                        // A stream: Input on a log scale (100 kbps .. 20 Mbps) and Buffer (5 s full;
+                        // green when healthy, amber when low, red when empty).
+                        double mbps = ss.InputBytesPerSec * 8 / 1e6;
+                        UpdateBar(merBarBack[tuner], merBarFill[tuner], mbps <= 0.1 ? 0 : Math.Log10(mbps / 0.1), Math.Log10(200));
+                        UpdateBar(marginBarBack[tuner], marginBarFill[tuner], ss.BufferSeconds, 5.0);
+                        if (marginBarFill[tuner] != null)
+                            marginBarFill[tuner].BackColor = ss.BufferSeconds >= 1.0 ? Color.FromArgb(34, 197, 94)
+                                : ss.BufferSeconds > 0.2 ? Color.FromArgb(245, 180, 60) : Color.FromArgb(220, 70, 60);
+                        return;
+                    }
+                    if (marginBarFill[tuner] != null) marginBarFill[tuner].BackColor = Color.FromArgb(34, 197, 94);
                     // MER and decode margin are valid only with demod lock.
                     UpdateBar(merBarBack[tuner], merBarFill[tuner], data.demod_locked && !double.IsNaN(data.mer) ? data.mer : 0, 12.0);
                     UpdateBar(marginBarBack[tuner], marginBarFill[tuner], data.demod_locked ? data.db_margin : 0, 10.0);
