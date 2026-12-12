@@ -33,6 +33,8 @@ namespace OpenTuner.Linux.UI
         public event Action<int, long> OffsetChanged;            // rx, LO kHz
 
         private readonly TextBlock _dot, _title, _service, _bigFreq, _merText, _marginText, _data1, _data2;
+        /// <summary>A stream's URL under the two columns, wrapped (and selectable) so it is never cut off.</summary>
+        private readonly SelectableTextBlock _dataUrl;
         private readonly Button _snapshot, _full;
         // The speaker is the mute control (no MUTE button): white with sound waves,
         // red with a line through it when muted. Click to toggle.
@@ -161,8 +163,11 @@ namespace OpenTuner.Linux.UI
             // ---- Tuner Data tab
             _data1 = new TextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Text), LineHeight = 16, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0) };
             _data2 = new TextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Text), LineHeight = 16, TextTrimming = TextTrimming.CharacterEllipsis };
-            var data = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), Margin = new Thickness(10, 6) };
+            _dataUrl = new SelectableTextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Text), LineHeight = 16, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
+            var data = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,Auto"), Margin = new Thickness(10, 6) };
             Place(data, _data1, 0, 0); Place(data, _data2, 0, 1);
+            Grid.SetColumnSpan(_dataUrl, 2);
+            Place(data, _dataUrl, 1, 0);
 
             var tabs = _tabs = new TabControl
             {
@@ -475,6 +480,7 @@ namespace OpenTuner.Linux.UI
             if (connected) { _signal.Update(st); _tsInfo.UpdateStatus(st); }
             else _signal.Clear();
 
+            _dataUrl.IsVisible = false;
             _data1.Text =
                 "Demod: " + (locked ? "LOCKED (" + st.StateText + ")" : st.StateText) + "\n" +
                 "Freq: " + (st.FrequencyKHz > 0 ? (st.FrequencyKHz / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + " MHz" : "—") + "\n" +
@@ -511,8 +517,10 @@ namespace OpenTuner.Linux.UI
             _data1.Text =
                 "Stream: " + Or(st.StreamState) + "\n" +
                 "Name: " + Or(st.Service) + "\n" +
-                "Source: " + Or(st.Provider) + "\n" +
-                "URL: " + Or(st.StreamUrl);
+                "Source: " + Or(st.Provider);
+            // The URL gets the full width and wraps: in the narrow quad panels it was cut off.
+            _dataUrl.Text = "URL: " + Or(st.StreamUrl);
+            _dataUrl.IsVisible = true;
             _data2.Text =
                 "Video: " + Or(st.VideoType) + "\n" +
                 "Picture: " + Or(st.StreamSize) + "\n" +
@@ -556,6 +564,9 @@ namespace OpenTuner.Linux.UI
 
         /// <summary>Picture size / audio format from the player (TS Info).</summary>
         public void ShowMediaInfo(string size, string audio) { _tsInfo.UpdateMedia(size, audio); }
+
+        /// <summary>A URL stream's figures for TS Info (null: a tuner's TS).</summary>
+        public void ShowStreamStats(OpenTuner.Linux.Player.StreamStats s) { _tsInfo.UpdateStream(s); }
 
         /// <summary>Full screen: hide everything but the video.</summary>
         /// <summary>Show the "Exit full screen" bar in full screen (a setting).</summary>

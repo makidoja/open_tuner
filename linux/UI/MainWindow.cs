@@ -326,6 +326,10 @@ namespace OpenTuner.Linux.UI
                 {
                     var statsSource = _settings.IsStreamWindow(rx) ? _net : Current;
                     if (rx >= statsSource.Stats.Length) continue;
+                    // A URL stream bypasses the TS counters: the player says what comes in.
+                    StreamStats ss = _settings.IsStreamWindow(rx) ? (_players[rx] as IStreamStatsSource)?.StreamStats() : null;
+                    if (ss != null) statsSource.Stats[rx].AddBytes((long)ss.InputBytesPerSec);
+                    _panels[rx].ShowStreamStats(_settings.IsStreamWindow(rx) ? (ss ?? new StreamStats()) : null);
                     statsSource.Stats[rx].Tick();
                     _panels[rx].ShowTsStats(statsSource.Stats[rx]);
                     string size = "", audio = "";
@@ -715,6 +719,7 @@ namespace OpenTuner.Linux.UI
                 _players[rx] = null;
                 if (rx >= _settings.ScreenWindows) continue;
                 _players[rx] = _demo ? new NullPlayer("") : Players.Create(_settings.Player, rx);
+                HookVideoInput(_players[rx], rx);
                 _players[rx].SetVolume(_settings.Volume[rx]);
                 _players[rx].SetMute(_panels[rx].Muted);
                 _panels[rx].SetPlayerView(_players[rx].View);
@@ -1046,6 +1051,70 @@ namespace OpenTuner.Linux.UI
             if (wasRunning) ToggleConnection();
         }
 
+        // ------------------------------------------------------------------ media-player shortcuts
+        // Over a video (mpv's window takes the mouse and keys there): wheel / Up / Down volume,
+        // M mute, F all receivers full screen, double-click full window and back. In the main
+        // window the same keys act on the receiver last used.
+
+        private int _lastShortcutRx;
+
+        private void HookVideoInput(IVideoPlayer player, int rx)
+        {
+            if (player is MpvPlayer mp) mp.InputAction += action => OnVideoInput(rx, action);
+        }
+
+        private void OnVideoInput(int rx, string action)
+        {
+            if (rx < 0 || rx >= _settings.ScreenWindows) return;
+            _lastShortcutRx = rx;
+            switch (action)
+            {
+                case "vol+": StepVolume(rx, 10); break;
+                case "vol-": StepVolume(rx, -10); break;
+                case "mute": _panels[rx].SetMuted(!_panels[rx].Muted, true); break;
+                case "quad": CloseAllPopOuts(); ToggleFullScreen(AllWindows); break;
+                case "dbl":
+                    if (_popOuts[rx] != null) _popOuts[rx].Close();
+                    else if (_fullScreenRx >= 0) ExitFullScreen();
+                    else ToggleFullScreen(rx);
+                    break;
+                case "esc":
+                    if (_popOuts[rx] != null) _popOuts[rx].LeaveOrClose();
+                    else if (_fullScreenRx >= 0) ExitFullScreen();
+                    break;
+                case "f11":
+                    // Leaving full screen only: the X11 key watch also sees F11 there, and
+                    // entering here could undo its exit.
+                    if (_popOuts[rx] != null) _popOuts[rx].ToggleFull();
+                    else if (_fullScreenRx >= 0) ExitFullScreen();
+                    break;
+                case "w":
+                    if (_popOuts[rx] != null) _popOuts[rx].ToggleFull();
+                    else { if (_fullScreenRx >= 0) ExitFullScreen(); PopOut(rx); }
+                    break;
+            }
+        }
+
+        private void StepVolume(int rx, int step)
+        {
+            int v = Math.Max(0, Math.Min(100, _settings.Volume[rx] + step));
+            _panels[rx].SetVolume(v);                 // the slider raises VolumeChanged -> player
+            if (v > 0 && _panels[rx].Muted) _panels[rx].SetMuted(false, true);
+        }
+
+        /// <summary>M / F / Up / Down with the main window focused (not while typing).</summary>
+        private bool MediaKey(Key key)
+        {
+            if (key != Key.M && key != Key.F && key != Key.Up && key != Key.Down) return false;
+            var focus = FocusManager?.GetFocusedElement();
+            if (focus is TextBox || focus is ComboBox || focus is NumericUpDown || focus is Slider || focus is ListBox ||
+                focus is AutoCompleteBox) return false;
+            int rx = _fullScreenRx >= 0 && _fullScreenRx != AllWindows ? _fullScreenRx : _lastShortcutRx;
+            if (rx >= _settings.ScreenWindows) rx = 0;
+            OnVideoInput(rx, key == Key.M ? "mute" : key == Key.F ? "quad" : key == Key.Up ? "vol+" : "vol-");
+            return true;
+        }
+
         // ------------------------------------------------------------------ pop-out windows
 
         private readonly PopOutWindow[] _popOuts = new PopOutWindow[4];
@@ -1068,9 +1137,16 @@ namespace OpenTuner.Linux.UI
             docked.Stop();
             _dockedPlayers[rx] = docked;
             _players[rx] = popped;
+            HookVideoInput(popped, rx);
             popped.SetVolume(_settings.Volume[rx]);
             popped.SetMute(_panels[rx].Muted);
             var win = new PopOutWindow(rx, popped.View, _settings.PopOutBounds[rx]);
+            win.MediaKey = k =>
+            {
+                if (k != Key.M && k != Key.F && k != Key.Up && k != Key.Down) return false;
+                OnVideoInput(rx, k == Key.M ? "mute" : k == Key.F ? "quad" : k == Key.Up ? "vol+" : "vol-");
+                return true;
+            };
             _popOuts[rx] = win;
             int r = rx;
             win.Closing += (s, e) =>
@@ -1193,6 +1269,7 @@ namespace OpenTuner.Linux.UI
 
         private void OnWindowKey(object sender, KeyEventArgs e)
         {
+            if (e.KeyModifiers == KeyModifiers.None && MediaKey(e.Key)) { e.Handled = true; return; }
             if (e.Key == Key.Escape || e.Key == Key.F11)
                 Log.Information("Key {Key} (full screen RX {Rx})", e.Key, _fullScreenRx + 1);
             if (_fullScreenRx >= 0 && _fullScreenRx != AllWindows && e.Key == Key.W)

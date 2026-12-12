@@ -104,6 +104,22 @@ namespace OpenTuner.Linux.UI
                 UpdateButtons();
             };
             _list.DoubleTapped += (o, e) => PlaySelected();
+            // Recent: remove entries by hand (right-click, or the Delete key).
+            var miRemove = new MenuItem { Header = "Remove from Recent" };
+            miRemove.Click += (o, e) => RemoveSelectedRecent();
+            var miClear = new MenuItem { Header = "Clear all of Recent" };
+            miClear.Click += (o, e) => { _net.RemoveRecent(null); Fill(); };
+            var recentMenu = new ContextMenu();
+            recentMenu.Items.Add(miRemove);
+            recentMenu.Items.Add(miClear);
+            recentMenu.Opening += (o, e) =>
+            {
+                if ((string)_group.SelectedItem != "Recent") { e.Cancel = true; return; }
+                miRemove.IsEnabled = Selected() != null;
+                miClear.IsEnabled = _s.StreamRecent.Count > 0;
+            };
+            _list.ContextMenu = recentMenu;
+            _list.KeyDown += (o, e) => { if (e.Key == Avalonia.Input.Key.Delete) { RemoveSelectedRecent(); e.Handled = true; } };
             _play.Click += (o, e) => PlaySelected();
             _stop.Click += (o, e) => { _stopIn(TargetWindow()); ShowWindows(); };
             _tuner.Click += (o, e) => { _switchToTuner?.Invoke(); ShowWindows(); };
@@ -202,7 +218,9 @@ namespace OpenTuner.Linux.UI
 
             int total = all.Count, live = all.Count(a => a.Live);
             DateTime when = BatcDirectory.FetchedUtc;
-            _status.Text = total == 0 ? "No list yet" : total + " streams, " + live + " live" + (when > DateTime.MinValue ? " · " + when.ToLocalTime().ToString("HH:mm") : " (cached)");
+            _status.Text = group == "Recent"
+                ? (_s.StreamRecent.Count == 0 ? "Nothing played yet" : "Right-click (or Delete) removes a stream from Recent")
+                : total == 0 ? "No list yet" : total + " streams, " + live + " live" + (when > DateTime.MinValue ? " · " + when.ToLocalTime().ToString("HH:mm") : " (cached)");
             UpdateButtons();
         }
 
@@ -247,6 +265,15 @@ namespace OpenTuner.Linux.UI
             _ytdlp.IsVisible = true;
             Note("This is a web page (YouTube, Twitch …): DATV-OT needs yt-dlp to find its stream. Press GET YT-DLP, then PLAY again.");
             return true;
+        }
+
+        private void RemoveSelectedRecent()
+        {
+            if ((string)_group.SelectedItem != "Recent") return;
+            var st = Selected();
+            if (st == null) return;
+            _net.RemoveRecent(StreamUrl(st));
+            Fill();
         }
 
         private void PlaySelected()

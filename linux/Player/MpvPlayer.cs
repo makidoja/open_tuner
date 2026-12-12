@@ -15,7 +15,7 @@ namespace OpenTuner.Linux.Player
     /// ("otts://"), the same way the Windows MPV player does. Plays
     /// H.264, H.265 and (with FFmpeg 7.1+) H.266.
     /// </summary>
-    public sealed class MpvPlayer : IVideoPlayer
+    public sealed class MpvPlayer : IVideoPlayer, IStreamStatsSource
     {
         private readonly int _rx;
         private readonly MpvHost _host;
@@ -60,9 +60,14 @@ namespace OpenTuner.Linux.Player
             Opt("keep-open", "always");
             Opt("idle", "yes");
             Opt("osc", "no");
+            // mpv's window sits over the receiver and gets the mouse and keys there: none of mpv's
+            // own bindings, only ours, which send a message to DATV-OT (wheel and Up/Down volume,
+            // M mute, F all receivers, double-click full window, Esc / F11 / W).
             Opt("input-default-bindings", "no");
-            Opt("input-vo-keyboard", "no");
-            Opt("input-cursor", "no");          // leave mouse and keys to OpenTuner
+            Opt("input-conf", InputConf());
+            Opt("input-vo-keyboard", "yes");
+            Opt("input-cursor", "yes");
+            Opt("cursor-autohide", "no");
             Opt("cache", "no");
             Opt("demuxer-lavf-probe-info", "nostreams");
             Opt("audio-buffer", "0.2");
@@ -88,6 +93,8 @@ namespace OpenTuner.Linux.Player
             }
             SetVolume(_volume);
             SetMute(_mute);
+            _events = new System.Threading.Thread(EventLoop) { IsBackground = true, Name = "mpv events RX" + (_rx + 1) };
+            _events.Start();
             Log.Information("RX{Rx} MPV: ready (window 0x{Wid:X})", _rx + 1, wid);
             if (_pipe != null && Playing) Command("loadfile", "otts://rx" + (_rx + 1));
             else if (_url != null && Playing) { UrlOptions(true, _cachingMs); Command("loadfile", _url); }
@@ -178,6 +185,32 @@ namespace OpenTuner.Linux.Player
             if (_mpv != IntPtr.Zero) Mpv.mpv_set_property_string(_mpv, "mute", mute ? "yes" : "no");
         }
 
+        public StreamStats StreamStats()
+        {
+            if (_mpv == IntPtr.Zero || !Playing) return null;
+            var s = new StreamStats();
+            double v;
+            if (D("cache-speed", out v)) s.InputBytesPerSec = v;
+            if (D("video-bitrate", out v)) s.VideoKbps = v / 1000.0;
+            if (D("audio-bitrate", out v)) s.AudioKbps = v / 1000.0;
+            if (D("estimated-vf-fps", out v) || D("container-fps", out v)) s.Fps = v;
+            if (D("demuxer-cache-duration", out v)) s.BufferSeconds = v;
+            long a = 0, b = 0;
+            long.TryParse(Mpv.Get(_mpv, "frame-drop-count"), out a);
+            long.TryParse(Mpv.Get(_mpv, "decoder-frame-drop-count"), out b);
+            s.DroppedFrames = a + b;
+            s.Container = Mpv.Get(_mpv, "file-format") ?? "";
+            s.VideoCodec = Mpv.Get(_mpv, "video-format") ?? "";
+            s.AudioCodec = Mpv.Get(_mpv, "audio-codec-name") ?? "";
+            return s;
+        }
+
+        private bool D(string name, out double v)
+        {
+            return double.TryParse(Mpv.Get(_mpv, name), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out v) && !double.IsNaN(v);
+        }
+
         public void MediaInfo(out string size, out string audio)
         {
             size = ""; audio = "";
@@ -204,8 +237,68 @@ namespace OpenTuner.Linux.Player
             Stop();
             if (_mpv != IntPtr.Zero)
             {
-                var h = _mpv; _mpv = IntPtr.Zero;
+                var h = _mpv;
+                _closing = true;
+                try { Mpv.mpv_wakeup(h); } catch { }
+                try { _events?.Join(2000); } catch { }
+                _mpv = IntPtr.Zero;
                 try { Mpv.mpv_terminate_destroy(h); } catch { }
+            }
+        }
+
+        // ---- mouse and keys over the video (mpv input bindings -> "script-message datvot <action>")
+
+        /// <summary>vol+ / vol- / mute / quad / dbl / esc / f11 / w, on the UI thread.</summary>
+        public event Action<string> InputAction;
+
+        private System.Threading.Thread _events;
+        private volatile bool _closing;
+        private static string _inputConf;
+
+        private static string InputConf()
+        {
+            if (_inputConf != null) return _inputConf;
+            string path = Path.Combine(Path.GetTempPath(), "datv-ot-mpv-input-" + Environment.UserName + ".conf");
+            File.WriteAllText(path, string.Join("\n", new[]
+            {
+                "WHEEL_UP script-message datvot vol+",
+                "WHEEL_DOWN script-message datvot vol-",
+                "UP script-message datvot vol+",
+                "DOWN script-message datvot vol-",
+                "m script-message datvot mute",
+                "M script-message datvot mute",
+                "f script-message datvot quad",
+                "F script-message datvot quad",
+                "MBTN_LEFT_DBL script-message datvot dbl",
+                "ESC script-message datvot esc",
+                "F11 script-message datvot f11",
+                "w script-message datvot w",
+                "W script-message datvot w",
+            }) + "\n");
+            return _inputConf = path;
+        }
+
+        private void EventLoop()
+        {
+            IntPtr ctx = _mpv;
+            while (!_closing)
+            {
+                IntPtr ev;
+                try { ev = Mpv.mpv_wait_event(ctx, 0.5); } catch { return; }
+                if (ev == IntPtr.Zero) continue;
+                int id = Marshal.ReadInt32(ev);
+                if (id == 1) return;                                    // MPV_EVENT_SHUTDOWN
+                if (id != 16) continue;                                 // MPV_EVENT_CLIENT_MESSAGE
+                IntPtr data = Marshal.ReadIntPtr(ev, 16);
+                if (data == IntPtr.Zero) continue;
+                int n = Marshal.ReadInt32(data);
+                IntPtr args = Marshal.ReadIntPtr(data, 8);
+                if (n < 2 || args == IntPtr.Zero) continue;
+                string tag = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(args, 0));
+                string action = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(args, IntPtr.Size));
+                if (tag != "datvot" || string.IsNullOrEmpty(action)) continue;
+                var handler = InputAction;
+                if (handler != null) Avalonia.Threading.Dispatcher.UIThread.Post(() => handler(action));
             }
         }
 
@@ -370,6 +463,8 @@ namespace OpenTuner.Linux.Player
         [DllImport(Lib)] public static extern ulong mpv_client_api_version();
         [DllImport(Lib)] public static extern IntPtr mpv_get_property_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
         [DllImport(Lib)] public static extern void mpv_free(IntPtr data);
+        [DllImport(Lib)] public static extern IntPtr mpv_wait_event(IntPtr ctx, double timeout);
+        [DllImport(Lib)] public static extern void mpv_wakeup(IntPtr ctx);
 
         /// <summary>Whether the system libmpv can decode H.266 (null until first checked).</summary>
         public static bool? VvcDecoder;

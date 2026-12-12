@@ -40,6 +40,29 @@ namespace OpenTuner.Linux.UI
 
         public void UpdateStatus(ReceiverStatus st) { _st = st; InvalidateVisual(); }
 
+        private OpenTuner.Linux.Player.StreamStats _stream;
+
+        /// <summary>A URL stream (stream window): the player's figures, or null for a tuner.</summary>
+        public void UpdateStream(OpenTuner.Linux.Player.StreamStats s) { _stream = s; InvalidateVisual(); }
+
+        private string[][] StreamGroups()
+        {
+            var s = _stream;
+            string F(double v, string fmt) { return v.ToString(fmt, CultureInfo.InvariantCulture); }
+            string input = _kbps > 0 ? F(_kbps / 1000.0, "0.00") + " Mbps" : "—";
+            string video = Or(s.VideoCodec).ToUpperInvariant() + (string.IsNullOrEmpty(_size) ? "" : "  " + _size);
+            string vrate = (s.Fps > 0 ? F(s.Fps, "0.#") + " fps" : "— fps") + (s.VideoKbps > 0 ? ", " + F(s.VideoKbps / 1000.0, "0.00") + " Mbps" : "");
+            string arate = (string.IsNullOrEmpty(_audioRate) ? "" : _audioRate) + (s.AudioKbps > 0 ? (string.IsNullOrEmpty(_audioRate) ? "" : ", ") + F(s.AudioKbps, "0") + " kbps" : "");
+            return new[]
+            {
+                new[] { "Input: " + input, "Buffer: " + F(s.BufferSeconds, "0.0") + " s" },
+                new[] { "Stream: " + Or(_st.StreamState) + (string.IsNullOrEmpty(s.Container) ? "" : " (" + s.Container + ")"),
+                        "Dropped frames: " + s.DroppedFrames },
+                new[] { "Video: " + video, "Rate: " + vrate },
+                new[] { "Audio: " + Or(s.AudioCodec).ToUpperInvariant(), "Rate: " + Or(arate) }
+            };
+        }
+
         /// <summary>Picture size and audio format from the player.</summary>
         public void UpdateMedia(string size, string audioRate)
         {
@@ -88,7 +111,7 @@ namespace OpenTuner.Linux.UI
         public override void Render(DrawingContext g)
         {
             g.FillRectangle(LTheme.B(Panel), new Rect(Bounds.Size));
-            var groups = Groups();
+            var groups = _stream != null ? StreamGroups() : Groups();
             bool oneRow = Bounds.Width >= 620;
             int columns = oneRow ? 4 : 2, rows = oneRow ? 1 : 2;
             double fs = oneRow ? 11.5 : 10.5;
@@ -111,7 +134,7 @@ namespace OpenTuner.Linux.UI
             var graph = new Rect(6, top, Math.Max(10, Bounds.Width - 12), Bounds.Height - top - 6);
             if (graph.Height < 36) return;
             g.FillRectangle(LTheme.B(GraphBack), graph);
-            var title = T("TS BITRATE · LAST 120 S", 9.5, true, LTheme.Text);
+            var title = T(_stream != null ? "STREAM INPUT · LAST 120 S" : "TS BITRATE · LAST 120 S", 9.5, true, LTheme.Text);
             double plotTop = graph.Top + title.Height + 4;
             var plot = new Rect(graph.Left + 8, plotTop, graph.Width - 16, graph.Bottom - plotTop - 6);
             if (plot.Height < 12) return;

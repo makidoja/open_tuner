@@ -166,6 +166,14 @@ namespace OpenTuner.Linux.Core
 
         public bool IsFavourite(string url) { return _s != null && _s.StreamFavourites.Exists(f => string.Equals(f, url, StringComparison.OrdinalIgnoreCase)); }
 
+        /// <summary>Take a stream off the Recent list (null: clear the list).</summary>
+        public void RemoveRecent(string url)
+        {
+            if (url == null) _s.StreamRecent.Clear();
+            else _s.StreamRecent.RemoveAll(r => string.Equals(r.Url, url, StringComparison.OrdinalIgnoreCase));
+            Save();
+        }
+
         public void ToggleFavourite(string url)
         {
             if (_s == null) return;

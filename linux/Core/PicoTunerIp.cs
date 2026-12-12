@@ -924,6 +924,12 @@ namespace OpenTuner.Linux.Core
             }
         }
 
+        /// <summary>A URL stream's input (bytes, no packets to count): its bitrate for TS Info.</summary>
+        public void AddBytes(long bytes)
+        {
+            lock (_lock) _bytes += Math.Max(0, bytes);
+        }
+
         /// <summary>Whole, aligned packets (from <see cref="TsInspector"/>).</summary>
         public void AddPackets(byte[] data, int offset, int packets)
         {

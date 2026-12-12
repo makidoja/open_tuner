@@ -27,6 +27,21 @@ namespace OpenTuner.Linux.Player
         void MediaInfo(out string size, out string audio);
     }
 
+    /// <summary>What a player reports about a URL stream, for the TS Info tab.</summary>
+    public sealed class StreamStats
+    {
+        public double InputBytesPerSec;     // network input rate (the stream's own bitrate)
+        public double VideoKbps, AudioKbps, Fps, BufferSeconds;
+        public long DroppedFrames;
+        public string Container = "", VideoCodec = "", AudioCodec = "";
+    }
+
+    /// <summary>Players that can report <see cref="StreamStats"/> (MPV).</summary>
+    public interface IStreamStatsSource
+    {
+        StreamStats StreamStats();
+    }
+
     public static class Players
     {
         /// <summary>

@@ -57,8 +57,24 @@ namespace OpenTuner.Linux.UI
                 ((int)Width).ToString(CultureInfo.InvariantCulture), ((int)Height).ToString(CultureInfo.InvariantCulture));
         }
 
+        /// <summary>M / F / Up / Down in this window (the main window decides what they do).</summary>
+        public Func<Key, bool> MediaKey;
+
+        public void ToggleFull()
+        {
+            WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
+        }
+
+        /// <summary>Esc: leave full screen, else close (the video goes back to the main window).</summary>
+        public void LeaveOrClose()
+        {
+            if (WindowState == WindowState.FullScreen) WindowState = WindowState.Normal;
+            else Close();
+        }
+
         private void OnKey(object sender, KeyEventArgs e)
         {
+            if (e.KeyModifiers == KeyModifiers.None && MediaKey != null && MediaKey(e.Key)) { e.Handled = true; return; }
             if (e.Key == Key.F11 || e.Key == Key.W)
             {
                 WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
