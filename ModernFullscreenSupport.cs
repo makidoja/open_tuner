@@ -15,6 +15,12 @@ namespace opentuner
         {
             public event Action ExitRequested;
             public event Action<int> MoveRequested;
+            /// <summary>F11 or W: switch between full screen and a resizable window.</summary>
+            public event Action ModeToggleRequested;
+            /// <summary>True while shown as a normal resizable window (pop-out).</summary>
+            public bool Windowed;
+            /// <summary>Per-receiver key for the saved window position ("rx0".."rx3", "quad").</summary>
+            public string PlaceKey;
 
             private const int WM_RBUTTONUP = 0x0205;
             private const int WM_RBUTTONDOWN = 0x0204;
@@ -57,10 +63,16 @@ namespace opentuner
                     case Keys.Escape:
                         if (ExitRequested != null) ExitRequested();
                         return true;
+                    case Keys.F11:
+                    case Keys.W:
+                        if (ModeToggleRequested != null) ModeToggleRequested();
+                        return true;
                     case Keys.Left:
+                        if (Windowed) break;
                         if (MoveRequested != null) MoveRequested(-1);
                         return true;
                     case Keys.Right:
+                        if (Windowed) break;
                         if (MoveRequested != null) MoveRequested(1);
                         return true;
                 }
@@ -102,6 +114,96 @@ namespace opentuner
             if (index < 0) index = 0;
             int next = (index + direction + screens.Length) % screens.Length;
             PlaceOnScreen(window, screens[next]);
+        }
+
+        // ---- pop-out windows: a normal, resizable window instead of full screen.
+        // Size and position are kept per receiver (and for the quad view) across sessions.
+        private static readonly string PlacesFile = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenTuner-M0CKE", "popout-windows.txt");
+        private static Dictionary<string, Rectangle> places;
+
+        private static Dictionary<string, Rectangle> Places()
+        {
+            if (places != null) return places;
+            places = new Dictionary<string, Rectangle>();
+            try
+            {
+                if (System.IO.File.Exists(PlacesFile))
+                    foreach (string line in System.IO.File.ReadAllLines(PlacesFile))
+                    {
+                        string[] f = line.Split(' ');
+                        int x, y, w, h;
+                        if (f.Length == 5 && int.TryParse(f[1], out x) && int.TryParse(f[2], out y) &&
+                            int.TryParse(f[3], out w) && int.TryParse(f[4], out h) && w >= 160 && h >= 90)
+                            places[f[0]] = new Rectangle(x, y, w, h);
+                    }
+            }
+            catch { }
+            return places;
+        }
+
+        private static void SavePlace(string key, Rectangle r)
+        {
+            if (string.IsNullOrEmpty(key) || r.Width < 160 || r.Height < 90) return;
+            Places()[key] = r;
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PlacesFile));
+                var lines = new List<string>();
+                foreach (var kv in places)
+                    lines.Add(kv.Key + " " + kv.Value.X + " " + kv.Value.Y + " " + kv.Value.Width + " " + kv.Value.Height);
+                System.IO.File.WriteAllLines(PlacesFile, lines);
+            }
+            catch { }
+        }
+
+        /// <summary>Saved bounds if they are still on a screen, else 16:9 at half the screen width, centred.</summary>
+        private static Rectangle WindowBounds(string key, Screen screen)
+        {
+            Rectangle r;
+            if (Places().TryGetValue(key, out r))
+                foreach (Screen sc in Screen.AllScreens)
+                    if (sc.WorkingArea.IntersectsWith(new Rectangle(r.X + 40, r.Y + 10, Math.Max(1, r.Width - 80), 30)))
+                        return r;
+            Rectangle wa = screen.WorkingArea;
+            int w = Math.Max(480, wa.Width / 2);
+            int h = w * 9 / 16 + 39;
+            return new Rectangle(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 2, w, h);
+        }
+
+        private static void SetWindowed(FullscreenForm window, bool windowed, string title)
+        {
+            if (windowed)
+            {
+                Screen screen = Screen.FromControl(window);
+                window.Windowed = true;
+                window.WindowState = FormWindowState.Normal;
+                window.FormBorderStyle = FormBorderStyle.Sizable;
+                window.MinimumSize = new Size(320, 200);
+                window.Bounds = WindowBounds(window.PlaceKey, screen);
+                window.Text = title + "  (F11 full screen, ESC or right-click puts it back)";
+            }
+            else
+            {
+                if (window.Windowed && window.WindowState == FormWindowState.Normal) SavePlace(window.PlaceKey, window.Bounds);
+                window.Windowed = false;
+                Screen screen = Screen.FromControl(window);
+                window.FormBorderStyle = FormBorderStyle.None;
+                window.MinimumSize = Size.Empty;
+                PlaceOnScreen(window, screen);
+                window.Text = title + " Full Screen";
+            }
+        }
+
+        private static void HookWindowPlace(FullscreenForm window)
+        {
+            EventHandler keep = delegate
+            {
+                if (window.Windowed && window.WindowState == FormWindowState.Normal && window.Visible)
+                    SavePlace(window.PlaceKey, window.Bounds);
+            };
+            window.ResizeEnd += keep;
+            window.FormClosing += delegate { keep(window, EventArgs.Empty); };
         }
 
         public static void Attach(ModernConceptForm form)
@@ -149,7 +251,12 @@ namespace opentuner
 
                     int capturedTuner = tuner;
                     button.Tag = "modern-fullscreen-hooked";
-                    button.Click += delegate { ToggleFullscreen(form, capturedTuner); };
+                    button.Click += delegate { ToggleFullscreen(form, capturedTuner, (Control.ModifierKeys & Keys.Shift) != 0); };
+                    var menu = new ContextMenuStrip();
+                    menu.Items.Add("Full screen", null, delegate { OpenOrSwitch(form, capturedTuner, false); });
+                    menu.Items.Add("Pop-out window (resizable)", null, delegate { OpenOrSwitch(form, capturedTuner, true); });
+                    button.ContextMenuStrip = menu;
+                    new ToolTip().SetToolTip(button, "Full screen.  Shift+click or right-click: pop-out window you can resize.  F11 switches between them.");
                 }
             }
             catch
@@ -193,6 +300,7 @@ namespace opentuner
             FullscreenForm fullscreen = new FullscreenForm
             {
                 Text = "OpenTuner - Full Screen",
+                PlaceKey = "quad",
                 BackColor = Color.Black,
                 FormBorderStyle = FormBorderStyle.None,
                 WindowState = FormWindowState.Maximized,
@@ -209,8 +317,8 @@ namespace opentuner
             Label hint = new Label
             {
                 Text = Screen.AllScreens.Length > 1
-                    ? "ESC or right-click to exit full screen  •  ← → move to another screen"
-                    : "ESC or right-click to exit full screen",
+                    ? "ESC or right-click to exit full screen  •  F11 resizable window  •  ← → move to another screen"
+                    : "ESC or right-click to exit full screen  •  F11 resizable window",
                 AutoSize = true,
                 BackColor = Color.FromArgb(20, 20, 20),
                 ForeColor = Color.White,
@@ -241,6 +349,12 @@ namespace opentuner
 
             fullscreen.ExitRequested += delegate { fullscreen.Close(); };
             fullscreen.MoveRequested += delegate(int direction) { MoveToAdjacentScreen(fullscreen, direction); };
+            fullscreen.ModeToggleRequested += delegate
+            {
+                SetWindowed(fullscreen, !fullscreen.Windowed, "OpenTuner - All receivers");
+                if (fullscreen.Windowed) hint.Visible = false;
+            };
+            HookWindowPlace(fullscreen);
             fullscreen.FormClosed += delegate
             {
                 hintTimer.Dispose();
@@ -271,7 +385,22 @@ namespace opentuner
             hintTimer.Start();
         }
 
-        private static void ToggleFullscreen(ModernConceptForm form, int tuner)
+        /// <summary>Open the receiver in full screen or a pop-out window, or switch an open one to that mode.</summary>
+        private static void OpenOrSwitch(ModernConceptForm form, int tuner, bool windowed)
+        {
+            Form existing;
+            if (activeWindows.TryGetValue(tuner, out existing) && existing != null && !existing.IsDisposed)
+            {
+                var fs = existing as FullscreenForm;
+                if (fs != null && fs.Windowed != windowed)
+                    SetWindowed(fs, windowed, "OpenTuner - RX " + (char)('A' + tuner));
+                existing.Activate();
+                return;
+            }
+            ToggleFullscreen(form, tuner, windowed);
+        }
+
+        private static void ToggleFullscreen(ModernConceptForm form, int tuner, bool windowed = false)
         {
             Form existing;
             if (activeWindows.TryGetValue(tuner, out existing) && existing != null && !existing.IsDisposed)
@@ -294,7 +423,8 @@ namespace opentuner
 
             FullscreenForm fullscreen = new FullscreenForm
             {
-                Text = "OpenTuner - Tuner " + (tuner + 1) + " Full Screen",
+                Text = "OpenTuner - RX " + (char)('A' + tuner) + " Full Screen",
+                PlaceKey = "rx" + tuner,
                 BackColor = Color.Black,
                 ForeColor = Color.White,
                 FormBorderStyle = FormBorderStyle.None,
@@ -307,8 +437,8 @@ namespace opentuner
             Label hint = new Label
             {
                 Text = Screen.AllScreens.Length > 1
-                    ? "ESC or right-click to exit full screen  •  ← → move to another screen"
-                    : "ESC or right-click to exit full screen",
+                    ? "ESC or right-click to exit full screen  •  F11 resizable window  •  ← → move to another screen"
+                    : "ESC or right-click to exit full screen  •  F11 resizable window",
                 AutoSize = true,
                 BackColor = Color.FromArgb(150, 0, 0, 0),
                 ForeColor = Color.White,
@@ -328,6 +458,13 @@ namespace opentuner
             // reach KeyDown because WinForms uses them for control navigation first.
             fullscreen.ExitRequested += delegate { fullscreen.Close(); };
             fullscreen.MoveRequested += delegate(int direction) { MoveToAdjacentScreen(fullscreen, direction); };
+            string singleTitle = "OpenTuner - RX " + (char)('A' + tuner);
+            fullscreen.ModeToggleRequested += delegate
+            {
+                SetWindowed(fullscreen, !fullscreen.Windowed, singleTitle);
+                if (fullscreen.Windowed) hint.Visible = false;
+            };
+            HookWindowPlace(fullscreen);
             // ESC only: double-click is used by the player to toggle its info bar.
             // (The host handler was also added again on every open and never removed.)
 
@@ -336,9 +473,30 @@ namespace opentuner
             singleHintTimer.Tick += delegate { singleHintTimer.Stop(); if (!hint.IsDisposed) hint.Visible = false; };
             fullscreen.Shown += delegate { singleHintTimer.Start(); };
 
+            // The receiver's place in the main window says where its video went.
+            Label placeholder = new Label
+            {
+                Text = "RX " + (char)('A' + tuner) + " is in its own window\nclick here to bring it back",
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = Color.FromArgb(12, 16, 22),
+                ForeColor = Color.FromArgb(150, 170, 190),
+                Font = new Font("Segoe UI", 10f),
+                Dock = originalDock,
+                Anchor = originalAnchor,
+                Bounds = originalBounds,
+                Cursor = Cursors.Hand
+            };
+            placeholder.Click += delegate { if (!fullscreen.IsDisposed) fullscreen.Close(); };
+
             fullscreen.FormClosed += delegate
             {
                 singleHintTimer.Dispose();
+                try
+                {
+                    originalParent.Controls.Remove(placeholder);
+                    placeholder.Dispose();
+                }
+                catch { }
                 try
                 {
                     fullscreen.Controls.Remove(host);
@@ -357,6 +515,9 @@ namespace opentuner
             };
 
             originalParent.Controls.Remove(host);
+            originalParent.Controls.Add(placeholder);
+            originalParent.Controls.SetChildIndex(placeholder, Math.Min(originalIndex, originalParent.Controls.Count - 1));
+            placeholder.BringToFront();
             fullscreen.Controls.Add(host);
             host.Dock = DockStyle.Fill;
             host.BringToFront();
@@ -367,6 +528,11 @@ namespace opentuner
             Screen target = InitialScreen(form);
             fullscreen.Bounds = target.Bounds;
             lastScreenName = target.DeviceName;
+            if (windowed)
+            {
+                SetWindowed(fullscreen, true, singleTitle);
+                hint.Visible = false;
+            }
             fullscreen.Show(form);
             fullscreen.Activate();
         }
