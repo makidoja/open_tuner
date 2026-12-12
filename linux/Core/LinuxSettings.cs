@@ -171,6 +171,8 @@ namespace OpenTuner.Linux.Core
         public int[] RfPort { get; set; } = { 0, 0, 0, 0 };          // 0 = A (top), 1 = B
         public int[] Volume { get; set; } = { 70, 70, 70, 70 };
         public bool[] Muted { get; set; } = { false, false, false, false };
+        /// <summary>Pop-out video windows: "x,y,width,height" per receiver ("" = not yet placed).</summary>
+        public string[] PopOutBounds { get; set; } = { "", "", "", "" };
 
         // ---- LNB supply per input (0 = off, 13 = vertical, 18 = horizontal); C/D = second PicoTuner
         public int[] LnbVoltage { get; set; } = { 0, 0, 0, 0 };
@@ -266,6 +268,7 @@ namespace OpenTuner.Linux.Core
             RfPort = Fit(RfPort, 4, 0);
             Volume = Fit(Volume, 4, 70);
             Muted = Fit(Muted, 4, false);
+            PopOutBounds = Fit(PopOutBounds, 4, "");
             LnbVoltage = Fit(LnbVoltage, 4, 0);
             if (SecondHost == null) SecondHost = "";
             if (ChatNick == null) ChatNick = "";

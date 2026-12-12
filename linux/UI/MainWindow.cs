@@ -263,6 +263,7 @@ namespace OpenTuner.Linux.UI
                 p.SnapshotRequested += r => Snapshot(r);
                 p.StopStreamRequested += r => { StopStreamIn(r); _streams?.Refresh(); };
                 p.FullScreenRequested += r => ToggleFullScreen(r);
+                p.PopOutRequested += r => PopOut(r);
                 p.ExitFullScreenRequested += r => ExitFullScreen();
                 p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
                 p.OffsetChanged += (r, lo) => _settings.OffsetKHz[r] = lo;
@@ -706,6 +707,7 @@ namespace OpenTuner.Linux.UI
 
         private void CreatePlayers()
         {
+            CloseAllPopOuts();
             for (int rx = 0; rx < 4; rx++)
             {
                 _players[rx]?.Dispose();
@@ -1043,6 +1045,76 @@ namespace OpenTuner.Linux.UI
             if (wasRunning) ToggleConnection();
         }
 
+        // ------------------------------------------------------------------ pop-out windows
+
+        private readonly PopOutWindow[] _popOuts = new PopOutWindow[4];
+        private readonly IVideoPlayer[] _dockedPlayers = new IVideoPlayer[4];
+
+        /// <summary>
+        /// The receiver's video in its own resizable window: a new player there takes over the
+        /// stream (the panel's player stops), and gives it back when the window closes.
+        /// </summary>
+        private void PopOut(int rx)
+        {
+            if (rx < 0 || rx >= _settings.ScreenWindows || _players[rx] == null || _demo) return;
+            if (_popOuts[rx] != null) { _popOuts[rx].Activate(); return; }
+            if (_fullScreenRx >= 0) ExitFullScreen();
+            IVideoPlayer docked = _players[rx];
+            IVideoPlayer popped;
+            try { popped = Players.Create(_settings.Player, rx); }
+            catch (Exception ex) { Log.Warning(ex, "RX{Rx}: pop-out player failed", rx + 1); return; }
+            bool live = Current.Running && LiveNow(rx);
+            docked.Stop();
+            _dockedPlayers[rx] = docked;
+            _players[rx] = popped;
+            popped.SetVolume(_settings.Volume[rx]);
+            popped.SetMute(_panels[rx].Muted);
+            var win = new PopOutWindow(rx, popped.View, _settings.PopOutBounds[rx]);
+            _popOuts[rx] = win;
+            int r = rx;
+            win.Closing += (s, e) =>
+            {
+                string b = win.Bounds();
+                if (b != null) { _settings.PopOutBounds[r] = b; _settings.Save(); }
+            };
+            win.Closed += (s, e) => DockBack(r);
+            _panels[rx].ShowPoppedOut(() => { if (_popOuts[r] != null) _popOuts[r].Close(); });
+            win.Show(this);
+            Log.Information("RX{Rx} video in a pop-out window", rx + 1);
+            if (live) OnLock(rx, true);
+        }
+
+        private void DockBack(int rx)
+        {
+            if (_popOuts[rx] == null) return;
+            _popOuts[rx] = null;
+            IVideoPlayer popped = _players[rx];
+            IVideoPlayer docked = _dockedPlayers[rx];
+            _dockedPlayers[rx] = null;
+            try { popped?.Stop(); popped?.Dispose(); } catch { }
+            _players[rx] = docked;
+            if (docked == null) return;
+            docked.SetVolume(_settings.Volume[rx]);
+            docked.SetMute(_panels[rx].Muted);
+            _panels[rx].SetPlayerView(docked.View);
+            Log.Information("RX{Rx} video back in the main window", rx + 1);
+            if (Current.Running && LiveNow(rx)) OnLock(rx, true);
+        }
+
+        private void CloseAllPopOuts()
+        {
+            for (int rx = 0; rx < 4; rx++)
+                if (_popOuts[rx] != null) { var w = _popOuts[rx]; w.Close(); DockBack(rx); }
+        }
+
+        /// <summary>Is there something to play on this receiver right now (lock, or an assigned stream)?</summary>
+        private bool LiveNow(int rx)
+        {
+            if (_settings.IsStreamWindow(rx)) return _net.Assigned(rx) != null;
+            var st = Current.GetStatus(rx);
+            return st != null && st.Locked;
+        }
+
         // ------------------------------------------------------------------ snapshot / full screen
 
         private string SnapshotFolder =>
@@ -1122,7 +1194,14 @@ namespace OpenTuner.Linux.UI
         {
             if (e.Key == Key.Escape || e.Key == Key.F11)
                 Log.Information("Key {Key} (full screen RX {Rx})", e.Key, _fullScreenRx + 1);
-            if (_fullScreenRx >= 0 && (e.Key == Key.Escape || e.Key == Key.F11))
+            if (_fullScreenRx >= 0 && _fullScreenRx != AllWindows && e.Key == Key.W)
+            {
+                int rxw = _fullScreenRx;
+                ExitFullScreen();
+                PopOut(rxw);
+                e.Handled = true;
+            }
+            else if (_fullScreenRx >= 0 && (e.Key == Key.Escape || e.Key == Key.F11))
             {
                 ExitFullScreen();
                 e.Handled = true;

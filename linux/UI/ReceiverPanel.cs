@@ -25,6 +25,8 @@ namespace OpenTuner.Linux.UI
         public event Action<int> StopStreamRequested;
         private bool _showingStream;
         public event Action<int> FullScreenRequested;
+        /// <summary>Open this receiver's video in its own resizable window.</summary>
+        public event Action<int> PopOutRequested;
         public event Action<int, bool> MuteChanged;
         public event Action<int, int> VolumeChanged;
         public event Action<int, int> RfPortChanged;
@@ -111,8 +113,23 @@ namespace OpenTuner.Linux.UI
             _full = LTheme.Button("");
             _full.Content = FullScreenIcon();
             _full.MinWidth = 36;
-            ToolTip.SetTip(_full, "Full screen (Esc to exit)");
-            _full.Click += (s, e) => FullScreenRequested?.Invoke(Rx);
+            ToolTip.SetTip(_full, "Full screen (Esc to exit).  Shift+click or right-click: pop-out window you can resize");
+            _full.Click += (s, e) =>
+            {
+                bool shift = _lastModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift);
+                if (shift) PopOutRequested?.Invoke(Rx); else FullScreenRequested?.Invoke(Rx);
+            };
+            _full.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent,
+                (object s, Avalonia.Input.PointerPressedEventArgs e) => _lastModifiers = e.KeyModifiers,
+                Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            var fullMenu = new ContextMenu();
+            var miFull = new MenuItem { Header = "Full screen" };
+            miFull.Click += (s, e) => FullScreenRequested?.Invoke(Rx);
+            var miPop = new MenuItem { Header = "Pop-out window (resizable)" };
+            miPop.Click += (s, e) => PopOutRequested?.Invoke(Rx);
+            fullMenu.Items.Add(miFull);
+            fullMenu.Items.Add(miPop);
+            _full.ContextMenu = fullMenu;
             _lockText = new TextBlock { Text = "NO LOCK", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             _lockBadge = new Border { Child = _lockText, Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(3), Padding = new Thickness(10, 4), MinWidth = 86, Margin = new Thickness(8, 0, 10, 0) };
             _service = new TextBlock { Text = "", FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -352,9 +369,28 @@ namespace OpenTuner.Linux.UI
             return new ProgressBar { Minimum = 0, Maximum = 100, Height = 14, MinWidth = 0, MinHeight = 0, Foreground = LTheme.B(c), Background = LTheme.B(LTheme.Surface2), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
         }
 
+        private Avalonia.Input.KeyModifiers _lastModifiers;
+
         public void SetPlayerView(Control view)
         {
             _videoHost.Child = view;
+        }
+
+        /// <summary>While the video is in a pop-out window: a note in its place (click brings it back).</summary>
+        public void ShowPoppedOut(Action bringBack)
+        {
+            var note = new TextBlock
+            {
+                Text = "RX " + (char)('A' + Rx) + " is in its own window\nclick here to bring it back",
+                TextAlignment = TextAlignment.Center,
+                Foreground = LTheme.B(LTheme.Muted),
+                FontSize = 14,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var box = new Border { Background = LTheme.B(Color.FromRgb(12, 16, 22)), Child = note, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
+            box.PointerPressed += (s, e) => bringBack();
+            _videoHost.Child = box;
         }
 
         /// <summary>Fill the tune box from settings.</summary>
