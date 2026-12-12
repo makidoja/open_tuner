@@ -21,6 +21,8 @@ namespace opentuner
             public bool Windowed;
             /// <summary>Per-receiver key for the saved window position ("rx0".."rx3", "quad").</summary>
             public string PlaceKey;
+            /// <summary>Media-player keys (M, F, Up, Down): handled by the main window's rules.</summary>
+            public Func<Keys, bool> Shortcut;
 
             private const int WM_RBUTTONUP = 0x0205;
             private const int WM_RBUTTONDOWN = 0x0204;
@@ -67,6 +69,12 @@ namespace opentuner
                     case Keys.W:
                         if (ModeToggleRequested != null) ModeToggleRequested();
                         return true;
+                    case Keys.M:
+                    case Keys.F:
+                    case Keys.Up:
+                    case Keys.Down:
+                        if (Shortcut != null && Shortcut(keyData)) return true;
+                        break;
                     case Keys.Left:
                         if (Windowed) break;
                         if (MoveRequested != null) MoveRequested(-1);
@@ -285,6 +293,50 @@ namespace opentuner
         /// FULL SCREEN in the toolbar: every receiver's video in one full-screen window
         /// (1, 2 or a 2 x 2 quad). ESC or right-click goes back; ← → moves it to another screen.
         /// </summary>
+        // ---- media-player shortcuts (M mute, F all receivers full screen, Up/Down volume,
+        // double-click on a video: full window and back). They act on the receiver in its own
+        // window, else the one under the mouse, else the one last used.
+
+        /// <summary>The receiver whose video is under the mouse pointer, or -1.</summary>
+        internal static int TunerUnderMouse(ModernConceptForm form)
+        {
+            Panel[] hosts = form == null ? null : form.VideoHosts;
+            if (hosts == null) return -1;
+            Point p = Cursor.Position;
+            for (int i = 0; i < hosts.Length; i++)
+            {
+                Panel h = hosts[i];
+                if (h == null || h.IsDisposed || !h.Visible || !h.IsHandleCreated) continue;
+                if (h.RectangleToScreen(h.ClientRectangle).Contains(p)) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>Handle M / F / Up / Down; fixedTuner >= 0 for a single receiver's own window.</summary>
+        internal static bool HandleShortcut(ModernConceptForm form, Keys key, int fixedTuner)
+        {
+            if (form == null || form.IsDisposed) return false;
+            if (key == Keys.F) { ToggleQuad(form); return true; }
+            int tuner = fixedTuner >= 0 ? fixedTuner : TunerUnderMouse(form);
+            if (tuner < 0) tuner = form.LastShortcutTuner;
+            if (tuner < 0 || tuner >= Math.Max(1, form.ModernReceiverCount)) tuner = 0;
+            switch (key)
+            {
+                case Keys.M: form.ShortcutToggleMute(tuner); return true;
+                case Keys.Up: form.ShortcutVolume(tuner, 10); return true;
+                case Keys.Down: form.ShortcutVolume(tuner, -10); return true;
+            }
+            return false;
+        }
+
+        /// <summary>Double-click on a receiver's video: full window, or back to normal.</summary>
+        internal static void VideoDoubleClick(ModernConceptForm form, int tuner)
+        {
+            if (form == null) return;
+            if (quadWindow != null && !quadWindow.IsDisposed) { quadWindow.Close(); return; }
+            ToggleFullscreen(form, tuner);
+        }
+
         public static void ToggleQuad(ModernConceptForm form)
         {
             if (form == null) return;
@@ -301,6 +353,7 @@ namespace opentuner
             {
                 Text = "DATV-OT - Full Screen",
                 PlaceKey = "quad",
+                Shortcut = k => HandleShortcut(form, k, -1),
                 BackColor = Color.Black,
                 FormBorderStyle = FormBorderStyle.None,
                 WindowState = FormWindowState.Maximized,
@@ -425,6 +478,7 @@ namespace opentuner
             {
                 Text = "DATV-OT - RX " + (char)('A' + tuner) + " Full Screen",
                 PlaceKey = "rx" + tuner,
+                Shortcut = k => HandleShortcut(form, k, tuner),
                 BackColor = Color.Black,
                 ForeColor = Color.White,
                 FormBorderStyle = FormBorderStyle.None,

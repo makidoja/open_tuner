@@ -65,6 +65,32 @@ namespace opentuner.MediaPlayers.MPV
 
         }
 
+        public override StreamStats GetStreamStats()
+        {
+            if (_mpvHandle == IntPtr.Zero || CurrentUrl == null) return null;
+            var s = new StreamStats();
+            double v;
+            if (D("cache-speed", out v)) s.InputBytesPerSec = v;
+            if (D("video-bitrate", out v)) s.VideoKbps = v / 1000.0;
+            if (D("audio-bitrate", out v)) s.AudioKbps = v / 1000.0;
+            if (D("estimated-vf-fps", out v) || D("container-fps", out v)) s.Fps = v;
+            if (D("demuxer-cache-duration", out v)) s.BufferSeconds = v;
+            long a, b;
+            long.TryParse(GetPropertyString("frame-drop-count") ?? "", out a);
+            long.TryParse(GetPropertyString("decoder-frame-drop-count") ?? "", out b);
+            s.DroppedFrames = a + b;
+            s.Container = GetPropertyString("file-format") ?? "";
+            s.VideoCodec = GetPropertyString("video-format") ?? "";
+            s.AudioCodec = GetPropertyString("audio-codec-name") ?? "";
+            return s;
+        }
+
+        private bool D(string name, out double v)
+        {
+            return double.TryParse(GetPropertyString(name) ?? "", System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out v) && !double.IsNaN(v);
+        }
+
         public int GetPropertyInt(string propertyName)
         {
             mpv_get_property(_mpvHandle, GetUtf8Bytes(propertyName), mpv_format.MPV_FORMAT_INT64, out IntPtr buffer);

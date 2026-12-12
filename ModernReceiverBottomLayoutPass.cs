@@ -722,6 +722,7 @@ namespace opentuner
                                 Math.Max(38, pagePanel.ClientSize.Height - 6));
                     }
                 }
+            WideUrlLabel(tuner);
             if (tsGraphs[tuner] != null && !tsGraphs[tuner].IsDisposed)
             {
                 Panel tsPage = infoPages[tuner, 1];
@@ -789,6 +790,84 @@ namespace opentuner
             return sb.ToString().TrimEnd();
         }
 
+        /// <summary>TS Info for a URL stream (stream window): the player's figures instead of the
+        /// tuner's TS counters.</summary>
+        private static void StreamInfoLabels(int tuner, OTSourceData data, string mbps)
+        {
+            var st = data.stream_stats;
+            Func<double, string, string> f = (v, fmt) => v.ToString(fmt, CultureInfo.InvariantCulture);
+            dataLabels[tuner, 0].Text = "Input: " + mbps +
+                "\nBuffer: " + f(st.BufferSeconds, "0.0") + " s";
+            dataLabels[tuner, 1].Text = "Stream: " + ValueOrDash(data.demode_state) +
+                (string.IsNullOrEmpty(st.Container) ? "" : " (" + st.Container + ")") +
+                "\nDropped frames: " + st.DroppedFrames;
+            string codec = ValueOrDash(string.IsNullOrEmpty(st.VideoCodec) ? data.video_codec : st.VideoCodec.ToUpperInvariant());
+            dataLabels[tuner, 2].Text = "Video: " + codec +
+                (string.IsNullOrEmpty(data.video_resolution) ? "" : "  " + data.video_resolution) +
+                "\nRate: " + (st.Fps > 0 ? f(st.Fps, "0.#") + " fps" : "— fps") +
+                (st.VideoKbps > 0 ? ", " + f(st.VideoKbps / 1000.0, "0.00") + " Mbps" : "");
+            string acodec = ValueOrDash(string.IsNullOrEmpty(st.AudioCodec) ? data.audio_codec : st.AudioCodec.ToUpperInvariant());
+            string arate = ValueOrDash(data.audio_rate) == "—" ? "" : data.audio_rate + " Hz";
+            dataLabels[tuner, 3].Text = "Audio: " + acodec +
+                "\nRate: " + (arate.Length > 0 ? arate : "—") + (st.AudioKbps > 0 ? ", " + f(st.AudioKbps, "0") + " kbps" : "");
+
+            // Tuner Data: no tuner here, so the stream, and its URL across the full width
+            // (in the narrow quad panels it was cut off).
+            dataLabels[tuner, 4].Text = "Stream: " + ValueOrDash(data.demode_state) +
+                "\nName: " + ValueOrDash(data.service_name) +
+                "\nVideo: " + codec + (string.IsNullOrEmpty(data.video_resolution) ? "" : "  " + data.video_resolution) +
+                "\nAudio: " + acodec;
+            dataLabels[tuner, 5].Text = "Input: " + mbps +
+                "\nBuffer: " + f(st.BufferSeconds, "0.0") + " s" +
+                "\nFrames: " + (st.Fps > 0 ? f(st.Fps, "0.#") + " fps" : "—") +
+                "\nDropped: " + st.DroppedFrames;
+            streamUrl[tuner] = "URL: " + ValueOrDash(data.service_provider);
+            dataLabels[tuner, 6].Text = WrapUrl(streamUrl[tuner], dataLabels[tuner, 6]);
+            dataLabels[tuner, 7].Text = "";
+        }
+
+        private static readonly bool[] streamWindow = new bool[4];
+        private static readonly string[] streamUrl = new string[4];
+
+        /// <summary>Break a URL (no spaces, so a Label will not wrap it) into lines that fit the label.</summary>
+        private static string WrapUrl(string text, Label label)
+        {
+            if (string.IsNullOrEmpty(text) || label == null || label.Width < 40) return text ?? "";
+            int width = label.Width - 6;
+            var lines = new List<string>();
+            string rest = text;
+            while (rest.Length > 0 && lines.Count < 4)
+            {
+                int n = rest.Length;
+                while (n > 1 && TextRenderer.MeasureText(rest.Substring(0, n), label.Font).Width > width) n--;
+                lines.Add(rest.Substring(0, n));
+                rest = rest.Substring(n);
+            }
+            if (rest.Length > 0) lines[lines.Count - 1] = lines[lines.Count - 1].TrimEnd() + "…";
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>A stream window's URL label spans the width of the last two Tuner Data cells and
+        /// wraps; a tuner gets its two cells back.</summary>
+        private static void WideUrlLabel(int tuner)
+        {
+            Label url = dataLabels[tuner, 6], next = dataLabels[tuner, 7];
+            if (url == null || next == null || url.IsDisposed) return;
+            if (streamWindow[tuner])
+            {
+                int right = Math.Max(url.Right, next.Right);
+                url.Width = Math.Max(url.Width, right - url.Left);
+                if (next.Top >= url.Bottom) url.Height = Math.Max(url.Height, next.Bottom - url.Top);
+                url.AutoEllipsis = false;
+                next.Visible = false;
+                if (streamUrl[tuner] != null) url.Text = WrapUrl(streamUrl[tuner], url);
+            }
+            else
+            {
+                next.Visible = true;
+            }
+        }
+
         private static string ValueOrDash(string value)
         {
             return string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
@@ -831,6 +910,8 @@ namespace opentuner
                             "\nSize: " + ValueOrDash(data.video_resolution);
                         dataLabels[tuner, 3].Text = "Audio: " + ValueOrDash(data.audio_codec) +
                             "\nRate: " + ValueOrDash(data.audio_rate);
+                        if (tsGraphs[tuner] != null && !tsGraphs[tuner].IsDisposed)
+                            tsGraphs[tuner].Title = data.stream_stats != null ? "STREAM INPUT · LAST 120 S" : "TS BITRATE · LAST 120 S";
                         string f = data.frequency > 0 ?
                             (data.frequency / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + " MHz" : "—";
                         dataLabels[tuner, 4].Text =
@@ -854,6 +935,9 @@ namespace opentuner
                             "\nService: " + ValueOrDash(data.service_name) +
                             "\nProvider: " + ValueOrDash(data.service_provider) +
                             "\nLDPC: " + (data.tuner_metrics_available ? data.ldpc_errors.ToString() : "—");
+                        bool stream = data.stream_stats != null;
+                        if (stream) StreamInfoLabels(tuner, data, mbps);
+                        if (streamWindow[tuner] != stream) { streamWindow[tuner] = stream; WideUrlLabel(tuner); }
                         if (pidLabels[tuner] != null && !pidLabels[tuner].IsDisposed)
                             pidLabels[tuner].Text = PidText(tuner, form.ModernReceiverCount >= 4);
                         // The 4 RX layout uses a true 2x2 grid: one metric
@@ -862,7 +946,7 @@ namespace opentuner
                         if (form.ModernReceiverCount >= 4)
                         {
                             for (int i = 4; i < 8; i++)
-                                dataLabels[tuner, i].AutoEllipsis = true;
+                                dataLabels[tuner, i].AutoEllipsis = !(stream && i == 6);
                         }
                     });
                 }
@@ -1063,6 +1147,8 @@ namespace opentuner
     {
         private readonly Queue<float> history = new Queue<float>();
         private const int MaxSamples = 120;
+        /// <summary>"TS BITRATE" for a tuner, "STREAM INPUT" for a URL stream.</summary>
+        public string Title = "TS BITRATE · LAST 120 S";
 
         public TsBitrateGraph()
         {
@@ -1089,7 +1175,7 @@ namespace opentuner
             using (Pen trace = new Pen(Color.FromArgb(235, 216, 45), 1.3f))
             using (Brush text = new SolidBrush(Color.FromArgb(190, 216, 230)))
             {
-                g.DrawString("TS BITRATE · LAST 120 S", Font, text, 7, 1);
+                g.DrawString(Title, Font, text, 7, 1);
                 for (int i = 1; i < 4; i++)
                     g.DrawLine(grid, area.Left, area.Top + area.Height * i / 4,
                         area.Right, area.Top + area.Height * i / 4);

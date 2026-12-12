@@ -105,9 +105,21 @@ namespace opentuner.MediaSources.Network
 
         public override int GetVideoSourceCount() { return _settings.Windows; }
 
+        private System.Threading.Timer _statsTimer;
+
         public override void ConfigureVideoPlayers(List<OTMediaPlayer> MediaPlayers)
         {
             _players = MediaPlayers ?? new List<OTMediaPlayer>();
+            // Once a second: the playing streams' figures for TS Info.
+            if (_statsTimer == null)
+                _statsTimer = new System.Threading.Timer(_ =>
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (_overlay != null && !_overlay(i)) continue;
+                        if (_state[i] == "Playing") Publish(i);
+                    }
+                }, null, 1000, 1000);
             for (int i = 0; i < _players.Count; i++)
             {
                 int rx = i;
@@ -289,6 +301,14 @@ namespace opentuner.MediaSources.Network
             if (_settings.Recent.Count > 15) _settings.Recent.RemoveRange(15, _settings.Recent.Count - 15);
         }
 
+        /// <summary>Take a stream off the Recent list (null: clear the list).</summary>
+        public void RemoveRecent(string url)
+        {
+            if (url == null) _settings.Recent.Clear();
+            else _settings.Recent.RemoveAll(r => string.Equals(r.Url, url, StringComparison.OrdinalIgnoreCase));
+            SaveSettings();
+        }
+
         public bool IsFavourite(string url) { return _settings.Favourites.Exists(f => string.Equals(f, url, StringComparison.OrdinalIgnoreCase)); }
 
         public void ToggleFavourite(string url)
@@ -324,6 +344,15 @@ namespace opentuner.MediaSources.Network
                 data.audio_codec = m?.AudioCodec ?? "";
                 data.audio_rate = m != null && m.AudioRate > 0 ? m.AudioRate.ToString() : "";
                 data.volume = _settings.Muted[rx] ? 0 : _settings.Volume[rx];
+                // TS Info: a URL stream bypasses the TS counters; the player says what comes in.
+                StreamStats ss = null;
+                try { ss = playing && rx < _players.Count ? _players[rx].GetStreamStats() : null; } catch { }
+                data.stream_stats = ss ?? new StreamStats();
+                if (ss != null)
+                {
+                    data.ts_metrics_available = true;
+                    data.ts_bitrate_mbps = ss.InputBytesPerSec * 8 / 1e6;
+                }
                 OnSourceData?.Invoke(rx, data, "Stream");
             }
             catch (Exception ex) { Log.Warning(ex, "Network streams: status update failed"); }

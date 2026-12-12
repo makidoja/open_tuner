@@ -881,6 +881,7 @@ namespace opentuner
                     var vlc_video_player = new LibVLCSharp.WinForms.VideoView();
                     vlc_video_player.Dock = DockStyle.Fill;
                     vlc_video_player.MouseClick += video_player_MouseClick;
+                    vlc_video_player.MouseDoubleClick += video_player_MouseDoubleClick;
                     vlc_video_player.MouseWheel += video_player_MouseWheel;
                     vlc_video_player.Tag = nr;
 
@@ -905,6 +906,7 @@ namespace opentuner
                     var ffmpeg_video_player = new FlyleafLib.Controls.WinForms.FlyleafHost();
                     ffmpeg_video_player.Dock = DockStyle.Fill;
                     ffmpeg_video_player.MouseClick += video_player_MouseClick;
+                    ffmpeg_video_player.MouseDoubleClick += video_player_MouseDoubleClick;
                     ffmpeg_video_player.MouseWheel += video_player_MouseWheel;
                     ffmpeg_video_player.Tag = nr;
 
@@ -929,6 +931,7 @@ namespace opentuner
                     var mpv_video_player = new PictureBox();
                     mpv_video_player.Dock = DockStyle.Fill;
                     mpv_video_player.MouseClick += video_player_MouseClick;
+                    mpv_video_player.MouseDoubleClick += video_player_MouseDoubleClick;
                     mpv_video_player.MouseWheel += video_player_MouseWheel;
                     mpv_video_player.Tag = nr;
 
@@ -973,6 +976,16 @@ namespace opentuner
         /// <summary>The modern window handles the mouse wheel's volume steps (tuner, +-step), so the
         /// receiver's volume slider, mute button and remembered volume follow the wheel.</summary>
         public event Action<int, int> ModernWheelVolume;
+
+        /// <summary>Double-click on a receiver's video (the modern window: full window and back).</summary>
+        public event Action<int> ModernVideoDoubleClick;
+
+        private void video_player_MouseDoubleClick(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            int video_nr = (int)((Control)sender).Tag;
+            ModernVideoDoubleClick?.Invoke(video_nr);
+        }
 
         /// <summary>Show a volume on the receiver's video overlay.</summary>
         public void BackendShowVolumeOverlay(int tuner, int volume)

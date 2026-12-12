@@ -2,6 +2,8 @@
 {
     public class OTSourceData
     {
+        /// <summary>A URL stream (stream window): the player's figures for TS Info; null for a tuner.</summary>
+        public opentuner.MediaPlayers.StreamStats stream_stats = null;
         public int video_number = 0;
         public bool demod_locked = false;
         public string demode_state = "";

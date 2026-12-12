@@ -120,6 +120,12 @@ namespace opentuner
 
             backend = new MainForm(args);
             backend.ShowInTaskbar = false;
+            backend.ModernVideoDoubleClick += t =>
+            {
+                LastShortcutTuner = t;
+                if (InvokeRequired) BeginInvoke((Action)(() => ModernFullscreenSupport.VideoDoubleClick(this, t)));
+                else ModernFullscreenSupport.VideoDoubleClick(this, t);
+            };
             backend.ModernWheelVolume += (t, step) =>
             {
                 if (InvokeRequired) BeginInvoke((Action)(() => WheelVolume(t, step))); else WheelVolume(t, step);
@@ -889,10 +895,39 @@ namespace opentuner
             return muteButtons[tuner] != null && muteButtons[tuner].Text == "UNMUTE";
         }
 
+        /// <summary>The receiver the keyboard shortcuts used last (when the mouse is not over a video).</summary>
+        internal int LastShortcutTuner = 0;
+
+        internal void ShortcutVolume(int tuner, int step) { WheelVolume(tuner, step); }
+
+        internal void ShortcutToggleMute(int tuner)
+        {
+            if (tuner < 0 || tuner >= muteButtons.Length || muteButtons[tuner] == null) return;
+            LastShortcutTuner = tuner;
+            ToggleMute(tuner);
+            backend.BackendShowVolumeOverlay(tuner, volumeBars[tuner].Value);
+        }
+
+        /// <summary>Media-player keys in the main window: M mute, F all receivers full screen,
+        /// Up/Down volume. Typing in a text box, list or number box keeps its keys.</summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.M || keyData == Keys.F || keyData == Keys.Up || keyData == Keys.Down)
+            {
+                Control focus = ActiveControl;
+                while (focus is ContainerControl cc && cc.ActiveControl != null) focus = cc.ActiveControl;
+                bool typing = focus is TextBoxBase || focus is NumericUpDown || focus is ListView || focus is ListBox ||
+                              focus is TrackBar || (focus is ComboBox cb && (keyData == Keys.Up || keyData == Keys.Down || cb.DropDownStyle != ComboBoxStyle.DropDownList));
+                if (!typing && ModernFullscreenSupport.HandleShortcut(this, keyData, -1)) return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         /// <summary>Mouse wheel over a receiver's video: a volume step that moves the slider too.</summary>
         private void WheelVolume(int tuner, int step)
         {
             if (tuner < 0 || tuner >= volumeBars.Length || volumeBars[tuner] == null) return;
+            LastShortcutTuner = tuner;
             int v = Math.Max(0, Math.Min(100, volumeBars[tuner].Value + step));
             if (v > 0) savedVolume[tuner] = v;
             backend.BackendSetVolume(tuner, v);

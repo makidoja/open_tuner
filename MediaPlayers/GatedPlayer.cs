@@ -80,6 +80,7 @@ namespace opentuner.MediaPlayers
         public override int GetVolume() { return _inner.GetVolume(); }
         public override string GetName() { return _inner.GetName(); }
         public override bool SupportsUrl => _inner.SupportsUrl;
+        public override StreamStats GetStreamStats() { return _inner.GetStreamStats(); }
         public override void PlayUrl(string url) { _inner.PlayUrl(url); }
     }
 }

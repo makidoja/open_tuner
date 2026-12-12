@@ -7,8 +7,20 @@ using System.Threading.Tasks;
 
 namespace opentuner.MediaPlayers
 {
+    /// <summary>What a player reports about a URL stream, for the TS Info tab.</summary>
+    public sealed class StreamStats
+    {
+        public double InputBytesPerSec;     // network input rate (the stream's own bitrate)
+        public double VideoKbps, AudioKbps, Fps, BufferSeconds;
+        public long DroppedFrames;
+        public string Container = "", VideoCodec = "", AudioCodec = "";
+    }
+
     public abstract class OTMediaPlayer
     {
+        /// <summary>URL stream figures for TS Info, or null if this player cannot tell.</summary>
+        public virtual StreamStats GetStreamStats() { return null; }
+
         public abstract int getID();
         public abstract event EventHandler<MediaStatus> onVideoOut;
         public abstract void Initialize(CircularBuffer TSDataQueue);

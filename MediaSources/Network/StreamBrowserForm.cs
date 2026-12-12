@@ -112,6 +112,31 @@ namespace opentuner.MediaSources.Network
             _liveOnly.CheckedChanged += (o, e) => { s.LiveOnly = _liveOnly.Checked; Fill(); };
             _refresh.Click += async (o, e) => await RefreshList(true);
             _list.DoubleClick += (o, e) => PlaySelected();
+            // Recent: remove entries by hand (right-click, or the Delete key).
+            var recentMenu = new ContextMenuStrip();
+            var miRemove = new ToolStripMenuItem("Remove from Recent", null, (o, e) => RemoveSelectedRecent());
+            var miClear = new ToolStripMenuItem("Clear all of Recent", null, (o, e) =>
+            {
+                if (MessageBox.Show(this, "Remove every stream from Recent?", "Streams", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                { _source.RemoveRecent(null); Fill(); }
+            });
+            recentMenu.Items.AddRange(new ToolStripItem[] { miRemove, miClear });
+            recentMenu.Opening += (o, e) =>
+            {
+                bool recent = (string)_group.SelectedItem == "Recent";
+                if (!recent) { e.Cancel = true; return; }
+                miRemove.Enabled = Selected() != null;
+                miClear.Enabled = s.Recent.Count > 0;
+            };
+            _list.ContextMenuStrip = recentMenu;
+            _list.MouseDown += (o, e) =>
+            {
+                // Right-click selects the row under the pointer first.
+                if (e.Button != MouseButtons.Right) return;
+                var hit = _list.HitTest(e.Location);
+                if (hit.Item != null) hit.Item.Selected = true;
+            };
+            _list.KeyDown += (o, e) => { if (e.KeyCode == Keys.Delete) { RemoveSelectedRecent(); e.Handled = true; } };
             _list.SelectedIndexChanged += (o, e) =>
             {
                 // The chosen stream's address goes into the URL box, ready to play or edit.
@@ -222,6 +247,12 @@ namespace opentuner.MediaSources.Network
 
             int total = all.Count, live = all.Count(a => a.Live);
             DateTime when = BatcDirectory.FetchedUtc;
+            if (group == "Recent")
+            {
+                _status.Text = s.Recent.Count == 0 ? "Nothing played yet" : "Right-click (or Delete) removes a stream from Recent";
+                UpdateButtons();
+                return;
+            }
             _status.Text = total == 0 ? "No list yet" :
                 total + " streams, " + live + " live" + (when > DateTime.MinValue ? " · " + when.ToLocalTime().ToString("HH:mm") : " (cached)");
             UpdateButtons();
@@ -262,6 +293,15 @@ namespace opentuner.MediaSources.Network
             _fav.Enabled = sel;
             var st = Selected();
             _fav.Text = st != null && _source.IsFavourite(StreamUrl(st)) ? "☆ UNFAVOURITE" : "★ FAVOURITE";
+        }
+
+        private void RemoveSelectedRecent()
+        {
+            if ((string)_group.SelectedItem != "Recent") return;
+            var st = Selected();
+            if (st == null) return;
+            _source.RemoveRecent(StreamUrl(st));
+            Fill();
         }
 
         private void PlaySelected()
