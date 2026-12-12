@@ -230,7 +230,7 @@ namespace opentuner
         private Panel BuildNav()
         {
             Panel p = new Panel { BackColor = Color.FromArgb(8, 22, 37), Padding = new Padding(10, 14, 10, 10) };
-            Label brand = new Label { Text = "◉  OpenTuner", Dock = DockStyle.Top, Height = 46, ForeColor = Text, Font = new Font("Segoe UI Semibold", 14f), TextAlign = ContentAlignment.MiddleLeft };
+            Label brand = new Label { Text = "◉  DATV-OT", Dock = DockStyle.Top, Height = 46, ForeColor = Text, Font = new Font("Segoe UI Semibold", 14f), TextAlign = ContentAlignment.MiddleLeft };
             p.Controls.Add(brand);
 
             string[] items = { "▣  Receive", "☆  Presets", "▥  Spectrum", "⌕  Scan", "●  Recordings", "▣  Snapshots", "◉  Band Profiles", "○  Chat (BATC)", "🔧  External Tools", "⚙  Settings" };
@@ -377,7 +377,7 @@ namespace opentuner
             {
                 Serilog.Log.Warning(ex, "Unable to open OpenTuner user manual");
                 MessageBox.Show("Unable to open the user manual. Visit github.com/makidoja/open_tuner.",
-                    "OpenTuner Help", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "DATV-OT Help", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
@@ -600,7 +600,7 @@ namespace opentuner
         private Panel BuildFooter()
         {
             Panel p = new Panel { BackColor = Color.FromArgb(9, 24, 39) };
-            Label l = new Label { Dock = DockStyle.Fill, Text = "●  OpenTuner   •   BATC Wideband Quick Tune   •   Receiver engine: OpenTuner", ForeColor = Muted, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10,0,0,0) };
+            Label l = new Label { Dock = DockStyle.Fill, Text = "●  DATV-OT   •   BATC Wideband Quick Tune   •   DATV-OT by M0CKE, based on OpenTuner by ZR6TG", ForeColor = Muted, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10,0,0,0) };
             p.Controls.Add(l); return p;
         }
 
@@ -671,7 +671,7 @@ namespace opentuner
                     }
                     if (resetPico) WaitForPicoReturn();
                     if (!resetOk)
-                        MessageBox.Show("Disconnected locally, but the PicoTuner RESET could not be confirmed. Check the device address and connection.", "OpenTuner", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        MessageBox.Show("Disconnected locally, but the PicoTuner RESET could not be confirmed. Check the device address and connection.", "DATV-OT", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 else Connect();
             }
@@ -725,7 +725,7 @@ namespace opentuner
             {
                 DialogResult answer = MessageBox.Show(
                     "The new settings are used when the receiver connects.\n\nDisconnect now, so you can CONNECT with them?",
-                    "OpenTuner", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    "DATV-OT", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (answer == DialogResult.Yes) ToggleConnection();
             }
             RefreshConnectionState();

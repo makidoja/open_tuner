@@ -51,7 +51,7 @@ namespace opentuner
             lblmHz.MouseWheel += LblmHz_MouseWheel;
             lblgHz.MouseWheel += LblgHz_MouseWheel;
 
-            this.Text = "OpenTuner • Tuner " + (Id + 1).ToString();
+            this.Text = "DATV-OT • Tuner " + (Id + 1).ToString();
         }
 
         private void ApplyModernTunerStyle()

@@ -130,10 +130,10 @@ namespace opentuner
                     {
                         MessageBox.Show(
                             "The FFmpeg runtime was not found.\r\n\r\n" +
-                            "OpenTuner will continue to run, but the FFmpeg/Flyleaf media-player option is unavailable. " +
+                            "DATV-OT will continue to run, but the FFmpeg/Flyleaf media-player option is unavailable. " +
                             "Use VLC for testing this build.\r\n\r\n" +
                             "Details: " + FFmpegStartupError,
-                            "OpenTuner - FFmpeg runtime missing",
+                            "DATV-OT - FFmpeg runtime missing",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Warning);
                     };
@@ -147,8 +147,8 @@ namespace opentuner
             {
                 Log.Fatal(ex, "Program.Main: Uncaught Exception");
                 MessageBox.Show(
-                    "OpenTuner could not start.\r\n\r\n" + ex,
-                    "OpenTuner startup error",
+                    "DATV-OT could not start.\r\n\r\n" + ex,
+                    "DATV-OT startup error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }

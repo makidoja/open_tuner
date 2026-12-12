@@ -35,7 +35,7 @@ jobs:
           sleep 60
           for i in $(seq 1 120); do
             n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=50" \
-                  -q '[.workflow_runs[] | select((.name | startswith("Publish OpenTuner")) and .status != "completed")] | length')
+                  -q '[.workflow_runs[] | select((.name | startswith("Publish ")) and .status != "completed")] | length')
             [ "$n" = "0" ] && exit 0
             echo "waiting for $n publish run(s)"; sleep 30
           done

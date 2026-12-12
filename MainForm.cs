@@ -415,7 +415,7 @@ namespace opentuner
             int video_players_required = videoSource.Initialize(ChangeVideo, PropertiesPage);
 
             if (picoNote != null && video_players_required >= 0)
-                ShowNoteLater(picoNote, "OpenTuner - PicoTuner");
+                ShowNoteLater(picoNote, "DATV-OT - PicoTuner");
 
             if (video_players_required < 0)
             {
@@ -851,8 +851,8 @@ namespace opentuner
                 {
                     playerFallbackWarned = true;
                     ShowNoteLater("The " + name + " player could not be started (" + ex.Message + ").\n\n" +
-                        "VLC is being used instead. Please reinstall OpenTuner or choose another player in MEDIA SETTINGS.",
-                        "OpenTuner - media player", MessageBoxIcon.Warning);
+                        "VLC is being used instead. Please reinstall DATV-OT or choose another player in MEDIA SETTINGS.",
+                        "DATV-OT - media player", MessageBoxIcon.Warning);
                 }
                 return ConfigureVideoPlayer(nr, 0, seperate_window);
             }

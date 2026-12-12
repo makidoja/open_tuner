@@ -278,7 +278,7 @@ namespace opentuner.MediaSources.Network
             if (WebStream.IsWebPage(entry.Url) && !WebStream.Available)
             {
                 var answer = MessageBox.Show(this,
-                    "This is a web page (YouTube, Twitch …). OpenTuner needs the free tool yt-dlp to find its stream.\n\n" +
+                    "This is a web page (YouTube, Twitch …). DATV-OT needs the free tool yt-dlp to find its stream.\n\n" +
                     "Download yt-dlp now (about 18 MB, from github.com/yt-dlp)?",
                     "Web page stream", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (answer != DialogResult.Yes) return;

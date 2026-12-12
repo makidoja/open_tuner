@@ -56,11 +56,11 @@ namespace opentuner
                         {
                             if (owner.IsDisposed) return;
                             DialogResult answer = MessageBox.Show(owner,
-                                "A newer OpenTuner release is available.\n\n" +
+                                "A newer DATV-OT release is available.\n\n" +
                                 "Installed: " + installed + "\n" +
                                 "Available: " + latest + "\n\n" +
                                 "Open the GitHub release page to download it?",
-                                "OpenTuner — Update available",
+                                "DATV-OT — Update available",
                                 MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                             if (answer == DialogResult.Yes)
                             {

@@ -8,11 +8,11 @@ namespace opentuner
     public static class GlobalDefines
     {
         public const int CircularBufferStartingCapacity = 250000;
-        // Shown to users as "OpenTuner (M0CKE) V" + DisplayVersion.
-        public const string DisplayVersion = "1.7.16";
+        // Shown to users as "DATV-OT V" + DisplayVersion.
+        public const string DisplayVersion = "1.8.0";
         public const string Version = "M0CKE " + DisplayVersion;
         // Public releases always use major.minor.patch; internal build IDs are independent.
-        public const string PublicReleaseVersion = "1.7.16";
+        public const string PublicReleaseVersion = "1.8.0";
     }
 
     /// <summary>
@@ -309,7 +309,7 @@ namespace opentuner
 
             Label title = new Label();
             title.AutoSize = true;
-            title.Text = "OpenTuner";
+            title.Text = "DATV-OT";
             title.Font = ModernTheme.FontTitle;
             title.ForeColor = ModernTheme.TextPrimary;
             title.Location = new Point(18, 17);

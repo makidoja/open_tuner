@@ -27,7 +27,7 @@ namespace opentuner
         private void ApplyModernPresetStyle()
         {
             ModernTheme.ApplyToForm(this);
-            Text = "OpenTuner Frequency Presets";
+            Text = "DATV-OT Frequency Presets";
             BackColor = ModernTheme.Background;
             ForeColor = ModernTheme.TextPrimary;
             Font = ModernTheme.FontBody;

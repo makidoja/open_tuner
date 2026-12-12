@@ -15,7 +15,7 @@ namespace opentuner
         {
             if (videoSource == null)
             {
-                MessageBox.Show("Connect a receiver source before opening BATC Chat.", "OpenTuner - BATC Chat", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Connect a receiver source before opening BATC Chat.", "DATV-OT - BATC Chat", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -28,7 +28,7 @@ namespace opentuner
             }
             catch (Exception ex)
             {
-                MessageBox.Show("BATC Chat could not be opened.\r\n\r\n" + ex.Message, "OpenTuner - BATC Chat", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("BATC Chat could not be opened.\r\n\r\n" + ex.Message, "DATV-OT - BATC Chat", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -37,7 +37,7 @@ namespace opentuner
             var presets = BackendPresets();
             if (presets == null || presets.Count == 0)
             {
-                if (MessageBox.Show("There are no saved presets yet.\r\n\r\nOpen the preset manager now?", "OpenTuner - Presets", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                if (MessageBox.Show("There are no saved presets yet.\r\n\r\nOpen the preset manager now?", "DATV-OT - Presets", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     BackendManagePresets();
                 return;
             }
@@ -221,7 +221,7 @@ namespace opentuner
             {
                 if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
                 {
-                    MessageBox.Show("The " + description + " folder is not configured or does not exist. Set the media paths in SETTINGS.", "OpenTuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("The " + description + " folder is not configured or does not exist. Set the media paths in SETTINGS.", "DATV-OT", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
 
@@ -229,7 +229,7 @@ namespace opentuner
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Could not open the " + description + " folder.\r\n\r\n" + ex.Message, "OpenTuner", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Could not open the " + description + " folder.\r\n\r\n" + ex.Message, "DATV-OT", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }

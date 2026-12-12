@@ -1,8 +1,8 @@
 #define MyAppName "OpenTuner"
-#define MyAppDisplayName "OpenTuner (M0CKE)"
-#define MyAppVersion "1.7.16"
-#define MyAppDisplayVersion "1.7.16"
-#define MyAppPublisher "ZR6TG / M0CKE"
+#define MyAppDisplayName "DATV-OT"
+#define MyAppVersion "1.8.0"
+#define MyAppDisplayVersion "1.8.0"
+#define MyAppPublisher "M0CKE (based on OpenTuner by ZR6TG)"
 #define MyAppExeName "opentuner.exe"
 
 [Setup]
@@ -15,7 +15,7 @@ AppPublisherURL=https://github.com/makidoja/open_tuner
 AppSupportURL=https://github.com/makidoja/open_tuner/issues
 AppUpdatesURL=https://github.com/makidoja/open_tuner
 DefaultDirName={localappdata}\Programs\OpenTuner
-DefaultGroupName=Open Tuner (M0CKE)
+DefaultGroupName=DATV-OT
 ; Earlier versions used "Open Tuner (ZR6TG)"; do not reuse that folder on upgrade.
 UsePreviousGroup=no
 DisableProgramGroupPage=yes
@@ -23,7 +23,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\installer-output
-OutputBaseFilename=OpenTuner-M0CKE-1.7.16-Setup
+OutputBaseFilename=DATV-OT-1.8.0-Setup
 SetupIconFile=..\OpenTunerModern.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppDisplayName} V{#MyAppDisplayVersion}
@@ -34,11 +34,11 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=no
-VersionInfoVersion=1.7.16.0
+VersionInfoVersion=1.8.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppDisplayName} V{#MyAppDisplayVersion}
 VersionInfoProductName={#MyAppDisplayName}
-VersionInfoProductVersion=1.7.16.0
+VersionInfoProductVersion=1.8.0.0
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -57,11 +57,14 @@ Source: "..\docs\OpenTuner-User-Manual.html"; DestDir: "{app}\Help"; Flags: igno
 ; Shortcuts from earlier versions, which were named "Open Tuner (ZR6TG)".
 Type: files; Name: "{autodesktop}\Open Tuner (ZR6TG).lnk"
 Type: filesandordirs; Name: "{autoprograms}\Open Tuner (ZR6TG)"
+; ... and "Open Tuner (M0CKE)" before the DATV-OT name (1.8.0).
+Type: files; Name: "{autodesktop}\Open Tuner (M0CKE).lnk"
+Type: filesandordirs; Name: "{autoprograms}\Open Tuner (M0CKE)"
 
 [Icons]
-Name: "{group}\Open Tuner (M0CKE)"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\OpenTunerModern.ico"
-Name: "{group}\Uninstall OpenTuner"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Open Tuner (M0CKE)"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\OpenTunerModern.ico"; Tasks: desktopicon
+Name: "{group}\DATV-OT"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\OpenTunerModern.ico"
+Name: "{group}\Uninstall DATV-OT"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\DATV-OT"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\OpenTunerModern.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch OpenTuner"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch DATV-OT"; Flags: nowait postinstall skipifsilent

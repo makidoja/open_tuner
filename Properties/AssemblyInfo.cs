@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 // General Information about an assembly is controlled through the following
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("OpenTuner (M0CKE)")]
+[assembly: AssemblyTitle("DATV-OT")]
 
 // Stop WPF (loaded by the FFmpeg player library) from switching the process to
 // DPI-aware: the layout is in fixed pixels and relies on Windows scaling the
@@ -13,8 +13,8 @@ using System.Runtime.InteropServices;
 [assembly: System.Windows.Media.DisableDpiAwareness]
 [assembly: AssemblyDescription("Modern DATV receiver frontend for Minitiouner, PicoTuner and compatible variants")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("ZR6TG / M0CKE")]
-[assembly: AssemblyProduct("OpenTuner (M0CKE) V1.7.16")]
+[assembly: AssemblyCompany("M0CKE (based on OpenTuner by ZR6TG)")]
+[assembly: AssemblyProduct("DATV-OT V1.8.0")]
 [assembly: AssemblyCopyright("Copyright ©  2023 - Tom Van den Bon")]
 [assembly: AssemblyTrademark("Open Tuner")]
 [assembly: AssemblyCulture("")]
@@ -36,6 +36,6 @@ using System.Runtime.InteropServices;
 //
 // You can specify all the values or you can default the Build and Revision Numbers
 // by using the '*' as shown below:
-// [assembly: AssemblyVersion("1.7.16.0")]
-[assembly: AssemblyVersion("1.7.16.0")]
-[assembly: AssemblyFileVersion("1.7.16.0")]
+// [assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]

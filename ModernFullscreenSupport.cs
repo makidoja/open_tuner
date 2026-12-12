@@ -299,7 +299,7 @@ namespace opentuner
 
             FullscreenForm fullscreen = new FullscreenForm
             {
-                Text = "OpenTuner - Full Screen",
+                Text = "DATV-OT - Full Screen",
                 PlaceKey = "quad",
                 BackColor = Color.Black,
                 FormBorderStyle = FormBorderStyle.None,
@@ -351,7 +351,7 @@ namespace opentuner
             fullscreen.MoveRequested += delegate(int direction) { MoveToAdjacentScreen(fullscreen, direction); };
             fullscreen.ModeToggleRequested += delegate
             {
-                SetWindowed(fullscreen, !fullscreen.Windowed, "OpenTuner - All receivers");
+                SetWindowed(fullscreen, !fullscreen.Windowed, "DATV-OT - All receivers");
                 if (fullscreen.Windowed) hint.Visible = false;
             };
             HookWindowPlace(fullscreen);
@@ -393,7 +393,7 @@ namespace opentuner
             {
                 var fs = existing as FullscreenForm;
                 if (fs != null && fs.Windowed != windowed)
-                    SetWindowed(fs, windowed, "OpenTuner - RX " + (char)('A' + tuner));
+                    SetWindowed(fs, windowed, "DATV-OT - RX " + (char)('A' + tuner));
                 existing.Activate();
                 return;
             }
@@ -423,7 +423,7 @@ namespace opentuner
 
             FullscreenForm fullscreen = new FullscreenForm
             {
-                Text = "OpenTuner - RX " + (char)('A' + tuner) + " Full Screen",
+                Text = "DATV-OT - RX " + (char)('A' + tuner) + " Full Screen",
                 PlaceKey = "rx" + tuner,
                 BackColor = Color.Black,
                 ForeColor = Color.White,
@@ -458,7 +458,7 @@ namespace opentuner
             // reach KeyDown because WinForms uses them for control navigation first.
             fullscreen.ExitRequested += delegate { fullscreen.Close(); };
             fullscreen.MoveRequested += delegate(int direction) { MoveToAdjacentScreen(fullscreen, direction); };
-            string singleTitle = "OpenTuner - RX " + (char)('A' + tuner);
+            string singleTitle = "DATV-OT - RX " + (char)('A' + tuner);
             fullscreen.ModeToggleRequested += delegate
             {
                 SetWindowed(fullscreen, !fullscreen.Windowed, singleTitle);

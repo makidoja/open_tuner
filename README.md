@@ -1,12 +1,12 @@
-# OpenTuner M0CKE
+# DATV-OT
 
-**A modern Windows DATV receiver interface for DVB-S and DVB-S2 amateur television.**
+**A DATV receiver for Windows and Linux, for DVB-S and DVB-S2 amateur television.**
 
-OpenTuner M0CKE is an actively developed interface based on the original **[Open Tuner](https://www.zr6tg.co.za/open-tuner/)** project by ZR6TG. It brings DATV reception, receiver controls, live transport-stream information, and QO-100 tools together in a dark Windows desktop UI.
+DATV-OT by M0CKE is an actively developed DATV receiver based on the original **[Open Tuner](https://www.zr6tg.co.za/open-tuner/)** project by ZR6TG. It brings DATV reception, receiver controls, live transport-stream information, and QO-100 tools together in a dark Windows desktop UI.
 
-> **Latest release — v1.7.6** ([release notes](RELEASE_NOTES_1.7.6.md)): The features described here are being developed and hardware-tested on the [`connect-state-test` branch](https://github.com/makidoja/open_tuner/tree/connect-state-test). Builds are experimental. The existing `modern-ui` branch is being kept separate during this work.
+> **Latest release — v1.8.0** ([release notes](RELEASE_NOTES_1.8.0.md)), for Windows and Linux: download it from the [latest release](https://github.com/makidoja/open_tuner/releases/latest). DATV-OT was called OpenTuner M0CKE up to version 1.7.16.
 
-> **Support OpenTuner (M0CKE):** if it is useful to you, you can support development on Ko-fi: **https://ko-fi.com/m0cke** (also the ♥ DONATE button in the app). Thank you!
+> **Support DATV-OT:** if it is useful to you, you can support development on Ko-fi: **https://ko-fi.com/m0cke** (also the ♥ DONATE button in the app). Thank you!
 
 ## Highlights
 
@@ -167,7 +167,7 @@ For the latest v1.3.1 installer build, select the newest **successful** workflow
 
 ## QO-100 support
 
-OpenTuner M0CKE includes BATC wideband spectrum integration and quick-tune features such as receiver markers, candidate selection, autoscan and optional rotation. These are intended to help find and switch between amateur DVB signals. Some tools currently focus on RX1/RX2, even while the four-receiver display is being developed.
+DATV-OT includes BATC wideband spectrum integration and quick-tune features such as receiver markers, candidate selection, autoscan and optional rotation. These are intended to help find and switch between amateur DVB signals. Some tools currently focus on RX1/RX2, even while the four-receiver display is being developed.
 
 ## Development and testing notes
 
@@ -186,7 +186,7 @@ Please include the **receiver model, firmware/software version, connection mode,
 
 ## Links and credits
 
-- [OpenTuner M0CKE repository](https://github.com/makidoja/open_tuner)
+- [DATV-OT repository](https://github.com/makidoja/open_tuner)
 - [Development branch](https://github.com/makidoja/open_tuner/tree/connect-state-test)
 - [Actions / Windows builds](https://github.com/makidoja/open_tuner/actions)
 - [Original Open Tuner project — ZR6TG](https://www.zr6tg.co.za/open-tuner/)

@@ -8,7 +8,7 @@ namespace opentuner
 {
     internal static class ModernBranding
     {
-        public const string ProductTitle = "OpenTuner (M0CKE) V" + GlobalDefines.DisplayVersion;
+        public const string ProductTitle = "DATV-OT V" + GlobalDefines.DisplayVersion;
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool DestroyIcon(IntPtr handle);

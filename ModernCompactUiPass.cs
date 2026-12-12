@@ -67,7 +67,7 @@ namespace opentuner
             foreach (Control c in root.Controls)
             {
                 Panel p = c as Panel;
-                if (p != null && p.Dock == DockStyle.Left && p.Width >= 130 && p.Width <= 180 && ContainsText(p, "OpenTuner"))
+                if (p != null && p.Dock == DockStyle.Left && p.Width >= 130 && p.Width <= 180 && ContainsText(p, "DATV-OT"))
                 {
                     p.Visible = false;
                     p.Width = 0;
@@ -97,7 +97,7 @@ namespace opentuner
                 {
                     if ((l.Text ?? "").IndexOf("MODERN RECEIVER", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        l.Text = "OpenTuner";
+                        l.Text = "DATV-OT";
                         l.Font = new Font("Segoe UI Semibold", 11f);
                     }
                     else if (string.Equals((l.Text ?? "").Trim(), "READY", StringComparison.OrdinalIgnoreCase) ||
@@ -145,7 +145,7 @@ namespace opentuner
 
             Label brand = new Label
             {
-                Text = "OpenTuner",
+                Text = "DATV-OT",
                 AutoSize = false,
                 Width = 92,
                 Height = 30,
@@ -155,6 +155,7 @@ namespace opentuner
                 Margin = new Padding(0, 0, 12, 0)
             };
             left.Controls.Add(brand);
+            new ToolTip().SetToolTip(brand, "DATV-OT V" + GlobalDefines.DisplayVersion + " by M0CKE, based on OpenTuner by ZR6TG");
 
             left.Controls.Add(ToolButton("PRESETS", delegate { backend.BackendShowPresets(); }));
             left.Controls.Add(ToolButton("RECORDINGS", delegate { backend.BackendOpenRecordingsFolder(); }));
@@ -228,7 +229,7 @@ namespace opentuner
             donate.Margin = new Padding(0);
             donate.ForeColor = Color.FromArgb(255, 120, 130);
             donate.Paint += PaintDonate;
-            new ToolTip().SetToolTip(donate, "Support OpenTuner (M0CKE) development: ko-fi.com/m0cke");
+            new ToolTip().SetToolTip(donate, "Support DATV-OT development: ko-fi.com/m0cke");
             right.Controls.Add(donate);
 
             if (connectButton == null)
@@ -361,7 +362,7 @@ namespace opentuner
             catch (Exception ex)
             {
                 Serilog.Log.Warning(ex, "Unable to open {Url}", url);
-                MessageBox.Show("Could not open " + url, "OpenTuner", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Could not open " + url, "DATV-OT", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
@@ -383,7 +384,7 @@ namespace opentuner
             {
                 Serilog.Log.Warning(ex, "Unable to open OpenTuner manual");
                 MessageBox.Show("The manual could not be opened. Visit github.com/makidoja/open_tuner.",
-                    "OpenTuner Help", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "DATV-OT Help", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 

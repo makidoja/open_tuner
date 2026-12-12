@@ -205,7 +205,7 @@ jobs:
           & $iscc 'installer\OpenTuner.iss'
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed with exit code $LASTEXITCODE." }
 
-          $installer = Get-ChildItem 'installer-output' -Filter 'OpenTuner-*-Setup.exe' | Select-Object -First 1
+          $installer = Get-ChildItem 'installer-output' -Filter 'DATV-OT-*-Setup.exe' | Select-Object -First 1
           if (-not $installer) { throw 'OpenTuner installer EXE was not produced.' }
           Write-Host "Installer created: $($installer.FullName)"
           Write-Host "Installer size: $([math]::Round($installer.Length / 1MB, 1)) MB"
@@ -222,6 +222,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: OpenTuner-Windows-Installer-v1.7.16
+          name: DATV-OT-Windows-Installer-v1.8.0
           path: installer-output/*.exe
           if-no-files-found: error

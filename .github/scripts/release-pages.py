@@ -34,12 +34,16 @@ def link(a):
 
 
 all_rel = [r for r in releases() if not r["draft"]]
-win = next((r for r in all_rel if r["tag_name"].startswith("OpenTuner") and not r["prerelease"]), None)
+def is_windows(tag):
+    return tag.startswith("OpenTuner") or (tag.startswith("DATV-OT-") and "Linux" not in tag)
+
+
+win = next((r for r in all_rel if is_windows(r["tag_name"]) and not r["prerelease"]), None)
 lin = next((r for r in all_rel if r["tag_name"].startswith("Linux-v") and not r["prerelease"]), None)
 if not win or not lin:
     sys.exit("no Windows or Linux release found")
 
-wv = win["tag_name"].replace("OpenTuner", "")
+wv = re.search(r"(\d+\.\d+\.\d+.*)$", win["tag_name"]).group(1)
 lv = lin["tag_name"].replace("Linux-v", "")
 setup = asset(win, r"Setup\.exe$")
 manual = asset(win, r"Manual\.html$")
@@ -50,7 +54,7 @@ tgz = asset(lin, r"\.tar\.gz$")
 
 rows = [
     ("**Windows** (most people)", setup,
-     "Installer: run it, then start *OpenTuner M0CKE* from the Start menu"),
+     "Installer: run it, then start *DATV-OT* from the Start menu"),
     ("**Linux** (PC, 64-bit)", run,
      f"Run `sh {run['name']}` (no sudo): adds it to your applications menu" if run else ""),
     ("Linux, no install", appimage, "`chmod +x` it and run it"),
@@ -60,11 +64,13 @@ rows = [
      "Only if you have a PicoTuner: the `.uf2` files are below, this says which one to use"),
 ]
 table = ["## Download", "",
-         f"Newest versions: **Windows {wv}** and **Linux {lv}** (the two have their own version numbers).", "",
+         (f"Newest version: **{wv}** for Windows and Linux." if wv == lv else
+          f"Newest versions: **Windows {wv}** and **Linux {lv}**.") +
+         " DATV-OT was called OpenTuner M0CKE up to Windows 1.7.16 / Linux 1.0.13.", "",
          "| Your computer | Download | |", "|---|---|---|"]
 table += [f"| {who} | {link(a)} | {how} |" for who, a, how in rows if a]
 table += ["",
-          "Already using OpenTuner? Install over the old version, your settings are kept "
+          "Already using DATV-OT or OpenTuner M0CKE? Install over the old version, your settings are kept "
           "(on Linux the UPDATE button does it for you). Bugs: jim@m0cke.co.uk (attach the log file). "
           "Support: [ko-fi.com/m0cke](https://ko-fi.com/m0cke)", "",
           f"All versions: [Windows and Linux releases](https://github.com/{REPO}/releases)", "",
@@ -75,7 +81,7 @@ for rel in (win, lin):
     body = rel.get("body") or ""
     body = re.sub(re.escape(START) + r".*?" + re.escape(END) + r"\n*", "", body, flags=re.S)
     # the notes' own title line repeats the release title: drop it under "What's new"
-    body = re.sub(r"\A\s*#{1,2} OpenTuner[^\n]*\n+", "", body)
+    body = re.sub(r"\A\s*#{1,2} (OpenTuner|DATV-OT)[^\n]*\n+", "", body)
     new = block + body.lstrip()
     if new != rel.get("body"):
         api(f"repos/{REPO}/releases/{rel['id']}", "-X", "PATCH", "-f", f"body={new}")

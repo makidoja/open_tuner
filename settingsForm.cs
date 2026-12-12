@@ -83,7 +83,7 @@ namespace opentuner
         private void ApplyModernSettingsStyle()
         {
             ModernTheme.ApplyToForm(this);
-            Text = "OpenTuner Settings";
+            Text = "DATV-OT Settings";
             BackColor = ModernTheme.Background;
             ForeColor = ModernTheme.TextPrimary;
             Font = ModernTheme.FontBody;

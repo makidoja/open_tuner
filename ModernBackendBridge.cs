@@ -95,7 +95,7 @@ namespace opentuner
                 if (ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
                 {
                     message =
-                        "OpenTuner could not open the UDP listener because the required local port is already in use.\r\n\r\n" +
+                        "DATV-OT could not open the UDP listener because the required local port is already in use.\r\n\r\n" +
                         "For WinterHill / PicoTuner Ethernet mode, open SOURCE SETTINGS and change the UDP Base Port, " +
                         "or close the application currently using that port.\r\n\r\n" +
                         "Example: a UDP Base Port of 9900 uses local status port 9901.\r\n\r\n" +
@@ -103,10 +103,10 @@ namespace opentuner
                 }
                 else
                 {
-                    message = "OpenTuner could not open the receiver network socket.\r\n\r\n" + ex.Message;
+                    message = "DATV-OT could not open the receiver network socket.\r\n\r\n" + ex.Message;
                 }
 
-                MessageBox.Show(message, "OpenTuner - receiver network error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(message, "DATV-OT - receiver network error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
             catch (Exception ex)
@@ -114,8 +114,8 @@ namespace opentuner
                 Log.Error(ex, "[CONNECT-DIAG] Exception connecting source");
                 source_connected = false;
                 MessageBox.Show(
-                    "OpenTuner could not initialise the selected receiver source.\r\n\r\n" + ex.Message,
-                    "OpenTuner - receiver error",
+                    "DATV-OT could not initialise the selected receiver source.\r\n\r\n" + ex.Message,
+                    "DATV-OT - receiver error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
                 return false;
