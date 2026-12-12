@@ -119,7 +119,7 @@ namespace OpenTuner.Linux.UI
                 _ytdlp.IsVisible = !WebStream.Available;
                 Note(err == null ? "yt-dlp is ready: YouTube and Twitch pages can be played." : "yt-dlp download failed: " + err);
             };
-            _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _net.ToggleFavourite(st.Url); Fill(); } };
+            _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _net.ToggleFavourite(StreamUrl(st)); Fill(); } };
             _playUrl.Click += (o, e) => PlayTypedUrl();
             _url.KeyDown += (o, e) => { if (e.Key == Avalonia.Input.Key.Enter) PlayTypedUrl(); };
             _timer.Tick += async (o, e) => await RefreshList(false);
@@ -140,6 +140,16 @@ namespace OpenTuner.Linux.UI
             if (!ok) _status.Text = "BATC list not reached: " + BatcDirectory.LastError;
         }
 
+        /// <summary>A typed URL keeps its address in Description; a BATC stream in Url.</summary>
+        private static string StreamUrl(BatcStream st) { return st.Group == "URL" ? st.Description : st.Url; }
+
+        /// <summary>The name a typed URL was played under (Recent), for its favourite.</summary>
+        private string RecentTitle(string url)
+        {
+            var r = _s.StreamRecent?.FirstOrDefault(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase));
+            return r != null && !string.IsNullOrWhiteSpace(r.Title) ? r.Title : null;
+        }
+
         private static string UrlTitle(string url)
         {
             string u = (url ?? "").TrimEnd('/');
@@ -158,7 +168,7 @@ namespace OpenTuner.Linux.UI
             if (group == "Recent")
                 items = _s.StreamRecent.Select(r => byUrl(r.Url) ?? new BatcStream { Title = r.Title, Description = r.Url, Group = "URL" });
             else if (group == "Favourites")
-                items = _s.StreamFavourites.Select(u => byUrl(u) ?? new BatcStream { Title = UrlTitle(u), Description = u, Group = "URL" });
+                items = _s.StreamFavourites.Select(u => byUrl(u) ?? new BatcStream { Title = RecentTitle(u) ?? UrlTitle(u), Description = u, Group = "URL" });
             else
             {
                 items = all;
@@ -181,7 +191,7 @@ namespace OpenTuner.Linux.UI
                     Grid.SetColumn(t, col); g.Children.Add(t);
                 };
                 Color c = st.Live ? LTheme.Green : LTheme.Text;
-                cell(0, _net.IsFavourite(st.Url) ? "★" : "", LTheme.Amber);
+                cell(0, _net.IsFavourite(StreamUrl(st)) ? "★" : "", LTheme.Amber);
                 cell(1, st.Title, c);
                 cell(2, st.Group, LTheme.Muted);
                 cell(3, st.Group != "URL" && st.Live ? "LIVE" : "", LTheme.Green);
@@ -215,7 +225,7 @@ namespace OpenTuner.Linux.UI
             _window.IsEnabled = true;
             _fav.IsEnabled = st != null;
             _tuner.IsVisible = _switchToTuner != null && _s.StreamMode;
-            _fav.Content = st != null && _net.IsFavourite(st.Url) ? "☆ UNFAVOURITE" : "★ FAVOURITE";
+            _fav.Content = st != null && _net.IsFavourite(StreamUrl(st)) ? "☆ UNFAVOURITE" : "★ FAVOURITE";
         }
 
         private int TargetWindow()
@@ -242,8 +252,8 @@ namespace OpenTuner.Linux.UI
         private void PlaySelected()
         {
             var st = Selected();
-            if (st == null || NeedsYtDlp(st.Url)) return;
-            _playIn(TargetWindow(), new StreamEntry(st.Title, st.Url));
+            if (st == null || NeedsYtDlp(StreamUrl(st))) return;
+            _playIn(TargetWindow(), new StreamEntry(st.Title, StreamUrl(st)));
             ShowWindows();
         }
 
