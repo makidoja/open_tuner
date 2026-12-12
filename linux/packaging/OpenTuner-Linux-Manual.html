@@ -22,7 +22,7 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <body>
 <header><h1>DATV-OT for Linux — User Manual</h1>
 <p>Version 1.0 · DATV receiving on 64-bit PC Linux (Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora 39+ and similar)</p>
-<p>DATV-OT by M0CKE is based on OpenTuner by ZR6TG (it was called DATV-OT M0CKE until Linux 1.0.13). The Linux version follows the Windows layout; capabilities depend on the receiver and its firmware.</p></header>
+<p>DATV-OT by M0CKE is based on OpenTuner by ZR6TG (it was called OpenTuner M0CKE until Linux 1.0.13). The Linux version follows the Windows layout; capabilities depend on the receiver and its firmware.</p></header>
 <div class="layout"><nav aria-label="Contents">
 <strong>Contents</strong>
 <a href="#install">1. Install, upgrade, remove</a>
@@ -31,15 +31,16 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <a href="#connect">4. Connecting</a>
 <a href="#receivers">5. Receiver panels</a>
 <a href="#tabs">6. Current, TS Info, Tuner Data, Signal</a>
-<a href="#quicktune">7. BATC Wideband Quick Tune</a>
-<a href="#lnb">8. LNB supplies and RF inputs</a>
-<a href="#four">9. Two PicoTuners — 4 receivers</a>
-<a href="#usb">10. MiniTiouner on USB</a>
-<a href="#chat">11. BATC Chat</a>
-<a href="#updates">12. Updates</a>
-<a href="#network">13. Network and firewall</a>
-<a href="#trouble">14. Troubleshooting</a>
-<a href="#files">15. Files and support</a>
+<a href="#streams">7. Network streams (BATC, URL, YouTube)</a>
+<a href="#quicktune">8. BATC Wideband Quick Tune</a>
+<a href="#lnb">9. LNB supplies and RF inputs</a>
+<a href="#four">10. Two PicoTuners — 4 receivers</a>
+<a href="#usb">11. MiniTiouner on USB</a>
+<a href="#chat">12. BATC Chat</a>
+<a href="#updates">13. Updates</a>
+<a href="#network">14. Network and firewall</a>
+<a href="#trouble">15. Troubleshooting</a>
+<a href="#files">16. Files and support</a>
 </nav>
 <main>
 
@@ -48,10 +49,10 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <pre>sudo apt install vlc            # Debian, Ubuntu, Mint
 sudo dnf install vlc mpv-libs   # Fedora</pre>
 <div class="note"><b>H.266:</b> DATV-OT comes with its own MPV library (FFmpeg 7.1 with the H.266 decoder), so MPV plays H.264, H.265 and H.266 without installing <code>libmpv2</code>. If that library can't load on your system, DATV-OT uses the system MPV instead and the log says why; H.266 then needs FFmpeg 7.1 or newer on the system, and DATV-OT says so next to <i>Video: H.266</i> when it's missing. To use the system MPV on purpose, start DATV-OT with <code>OPENTUNER_SYSTEM_MPV=1</code>.</div>
-<p>Download <code>OpenTuner-M0CKE-<i>version</i>-Linux-Install.run</code> from the
+<p>Download <code>DATV-OT-<i>version</i>-Linux-Install.run</code> from the
 <a href="https://github.com/makidoja/open_tuner/releases/tag/linux-beta">Linux release page</a> and run it — no <code>sudo</code>:</p>
-<pre>sh ~/Downloads/OpenTuner-M0CKE-*-Linux-Install.run</pre>
-<p>It installs for your user only and adds <b>DATV-OT</b> to the applications menu, plus the <code>datv-ot</code> command (<code>opentuner</code> works too). To upgrade, press <b>UPDATE</b> in DATV-OT (section 12) or run a newer installer the same way; settings are kept.</p>
+<pre>sh ~/Downloads/DATV-OT-*-Linux-Install.run</pre>
+<p>It installs for your user only and adds <b>DATV-OT</b> to the applications menu, plus the <code>datv-ot</code> command (<code>opentuner</code> works too). To upgrade, press <b>UPDATE</b> in DATV-OT (section 13) or run a newer installer the same way; settings are kept.</p>
 <p>To remove: <code>~/.local/share/opentuner-m0cke/uninstall.sh</code> (add <code>--purge</code> to remove settings and logs as well).</p>
 <div class="note">Rather not install? The <code>.AppImage</code> (make it executable, then run it; Ubuntu 24.04 needs <code>sudo apt install libfuse2t64</code>) and the <code>.tar.gz</code> (run <code>./opentuner</code> in the extracted folder) both run without installing. Only the installed version updates itself.</div>
 
@@ -62,6 +63,7 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <tr><td>BATC WinterHill</td><td>WinterHill (Raspberry Pi 4 board): enter its address and base port (ends in 00, default 9900)</td><td>4 (RX A–D); LNB A and B</td></tr>
 <tr><td>Two receivers</td><td>A MiniTiouner / PicoTuner on USB for RX A / B together with, for RX C / D, a PicoTuner (WinterHill mode) or BATC WinterHill on the network, or a second MiniTiouner / PicoTuner on USB. LNB supplies: USB A / B and NET A / B (or USB1 / USB2).</td><td>4</td></tr>
 <tr><td>MiniTiouner on USB</td><td>FTDI module (MiniTiouner Express, -S, Pro 2, BATC V2, dual-tuner boards) or a PicoTuner with USB firmware</td><td>1 or 2, depending on the board</td></tr>
+<tr><td>Network streams</td><td>No receiver: BATC streams and any network stream (section 7)</td><td>1, 2 or 4 windows</td></tr>
 </table>
 
 <h2 id="settings">3. Settings</h2>
@@ -70,10 +72,12 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <tr><th>Section</th><th>What it sets</th></tr>
 <tr><td>Receiver type</td><td>PicoTuner / WinterHill over IP, or MiniTiouner on USB.</td></tr>
 <tr><td>Receiver (over IP)</td><td>PicoTuner address — found automatically when <i>Find the PicoTuner automatically</i> is ticked — the UDP base port (default 9900), this PC's address for the TS, and 1 or 2 receivers.</td></tr>
-<tr><td>Second PicoTuner</td><td>Use a second PicoTuner for RX C and D: its address (blank = find it) and base port (default 10000). See section 9.</td></tr>
-<tr><td>MiniTiouner (USB)</td><td>Hardware interface (Automatic, PicoTuner, FTDI module), USB access set-up, and the default tuner settings. See section 10.</td></tr>
+<tr><td>Second PicoTuner</td><td>Use a second PicoTuner for RX C and D: its address (blank = find it) and base port (default 10000). See section 10.</td></tr>
+<tr><td>MiniTiouner (USB)</td><td>Hardware interface (Automatic, PicoTuner, FTDI module), USB access set-up, and the default tuner settings. See section 11.</td></tr>
 <tr><td>PicoTuner tools</td><td>Shows the PicoTuner broadcasts heard on the network and can send its control commands (base port, reset).</td></tr>
-<tr><td>Application</td><td>Video player (VLC or MPV), <i>Remember MUTE when DATV-OT is closed</i>, <i>Connect when DATV-OT starts</i>, snapshot folder.</td></tr>
+<tr><td>Application</td><td>Video player (VLC or MPV), <i>Remember MUTE when DATV-OT is closed</i>, <i>Connect when DATV-OT starts</i>, snapshot folder. <i>Show the "Exit full screen (Esc / F11)" bar in full screen</i>, and <i>Software drawing</i> (use it if the window flickers or dials and buttons go blank; restart DATV-OT).</td></tr>
+<tr><td>Network streams</td><td>For the receiver type <b>Network streams</b>: windows (1, 2 or 4), network buffer, <i>Reconnect a stream that drops</i>.</td></tr>
+<tr><td>Stream windows (beside the receivers)</td><td>With 1 or 2 receivers: 1 or 2 extra windows for streams (for example RX A/B live, RX C/D streams).</td></tr>
 <tr><td>Updates</td><td>Check GitHub for a newer Linux build at start-up.</td></tr>
 </table>
 
@@ -90,24 +94,45 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <h2 id="receivers">5. Receiver panels</h2>
 <p>Each receiver (RX A–D) has a header with its controls and the video below:</p>
 <ul>
-<li><b>MUTE / UNMUTE</b> and the volume slider.</li>
+<li>The speaker (click to mute; red when muted) and the volume slider.</li>
 <li><b>SNAP</b> saves a snapshot of the video (default <code>~/Pictures/OpenTuner/</code>; <b>SNAPSHOTS</b> in the top bar opens the folder).</li>
-<li><b>Full screen</b>: the corner button, or <b>F11</b>. <b>Esc</b> or <b>F11</b> returns.</li>
+<li><b>Full screen</b>: the corner button, or <b>F11</b>. <b>Esc</b> or <b>F11</b> returns. <b>Shift+click</b> the corner button, or right-click it and choose <i>Pop-out window (resizable)</i>, to put the video in its own window you can resize and move to another monitor (each receiver remembers its window); <b>F11</b> or <b>W</b> switches it to full screen and back, <b>Esc</b> or closing it brings the video back. <b>FULL SCREEN</b> in the top bar shows all receivers full screen.</li>
 <li>The lock indicator (<b>LOCKED</b> in green) and the service name.</li>
-<li>The tune box: <b>FREQ</b> (MHz), <b>LO</b> (MHz), <b>SR</b> (kS), <b>RF INPUT</b> and <b>TUNE</b>.</li>
+<li>The tune box: <b>FREQ</b> (MHz), <b>LO</b> (MHz), <b>SR</b> (kS: pick one, or type any rate), <b>RF INPUT</b> and <b>TUNE</b>.</li>
+<li>A window playing a network stream shows a green <b>STREAM</b> badge; click it to stop the stream and give the window back to the receiver.</li>
 </ul>
 <p>With 4 receivers the panels are arranged 2 × 2, each with its tabs and tune box to the left of the video, as in the Windows version.</p>
+<h3>Keyboard and mouse</h3>
+<table>
+<tr><th>Key / mouse</th><th>Does</th></tr>
+<tr><td>M</td><td>Mute / unmute</td></tr>
+<tr><td>Up / Down, mouse wheel over a video</td><td>Volume (the slider follows)</td></tr>
+<tr><td>F</td><td>All receivers full screen, on or off</td></tr>
+<tr><td>Double-click a video</td><td>That receiver full screen, and back</td></tr>
+<tr><td>F11</td><td>Full screen (the first receiver playing); in full screen: back</td></tr>
+<tr><td>W (in full screen)</td><td>Turn it into a pop-out window</td></tr>
+<tr><td>Esc</td><td>Leave full screen / close a pop-out</td></tr>
+</table>
+<p>Over a video the keys act on that receiver; in the main window, on the receiver last used. They are ignored while you type in a box.</p>
 
 <h2 id="tabs">6. Current, TS Info, Tuner Data, Signal</h2>
 <table>
 <tr><th>Tab</th><th>Shows</th></tr>
 <tr><td>Current</td><td>Frequency, MER and margin with bars.</td></tr>
-<tr><td>TS Info</td><td>TS bitrate and null packets, TS state and service, video codec and size, audio codec and rate, and a 120-second TS bitrate graph.</td></tr>
-<tr><td>Tuner Data</td><td>Demodulator state, frequency, symbol rate, MODCOD, MER and margin, RF input, service and provider, frame and pilots, null packets and where the TS is going.</td></tr>
+<tr><td>TS Info</td><td>TS bitrate and null packets, TS state and service, video codec and size, audio codec and rate, and a 120-second TS bitrate graph. For a network stream: the input rate (graph: STREAM INPUT), buffer, dropped frames, container, video codec, size, frame rate and bitrate, audio codec, rate and bitrate.</td></tr>
+<tr><td>Tuner Data</td><td>Demodulator state, frequency, symbol rate, MODCOD, MER and margin, RF input, service and provider, frame and pilots, null packets and where the TS is going. For a network stream: the stream, its name and source, and its URL across the full width (wrapped, and you can select and copy it).</td></tr>
 <tr><td>Signal</td><td>Dials for carrier lock, SR lock, RF power and C/N MER, the Carrier / SR / Full LEDs, and the constellation.</td></tr>
+<tr><td>PIDs</td><td>What the transport stream carries (from its PAT, PMT, SDT and NIT): video and audio PIDs and types, PMT and PCR PIDs, TS ID, original network ID, network ID and service ID.</td></tr>
 </table>
+<p><b>Codecs:</b> H.264, H.265, H.266 and AV1 (with MPV). AV1 in a transport stream is converted on the fly (the converter comes from DH1RK's OpenTuner); AAC, Opus, AC-3 and MPEG audio play with it.</p>
 
-<h2 id="quicktune">7. BATC Wideband Quick Tune</h2>
+<h2 id="streams">7. Network streams (BATC, URL, YouTube)</h2>
+<p>Press <b>STREAMS</b> in the top bar. The window lists BATC's streams (search, groups All / Repeaters / Members / Events, <i>Live now only</i>, <b>REFRESH</b>) plus your <b>Favourites</b> and <b>Recent</b>. Pick a stream and a window under <i>Play in</i>, then <b>PLAY</b>; <b>STOP</b> stops it, <b>★ FAVOURITE</b> adds or removes a favourite, and <b>BACK TO TUNER</b> (receiver type Network streams) returns to your receiver.</p>
+<p><b>Any URL:</b> paste it in the URL box (a name too, if you like) and press <b>PLAY URL</b>: rtmp://, srt://, rtsp://, http(s):// (HLS), udp://@:port or a file. <b>YouTube, Twitch and similar pages</b> need the free tool yt-dlp to find the stream: press <b>GET YT-DLP</b> once (about 35 MB), or install it yourself (it is used if it is on the PATH).</p>
+<p><b>Recent</b> keeps the last 15 streams played. Right-click one and choose <i>Remove from Recent</i> (or select it and press Delete); <i>Clear all of Recent</i> empties the list. Typed URLs can be favourites too and keep the name they were played under.</p>
+<p><b>Beside the receivers:</b> any receiver window can show a stream (PLAY in that window; STOP gives it back to the receiver), and SETTINGS → <i>Stream windows (beside the receivers)</i> adds 1 or 2 windows for streams. With the receiver type <b>Network streams</b> there is no receiver: up to 4 stream windows.</p>
+
+<h2 id="quicktune">8. BATC Wideband Quick Tune</h2>
 <p>Press <b>QO-100 SPECTRUM</b> in the top bar (green when open, red when closed) to show the live BATC wideband spectrum with the band plan (Beacon, Wide &amp; Narrow DATV, Narrow DATV) along the bottom. Click a signal to tune it: with 2 receivers the top half tunes RX A and the bottom half RX B; with 4, the row you click (A–D from the top) picks the receiver. Markers show where each receiver is tuned.</p>
 <p>To the right, each receiver has:</p>
 <ul>
@@ -116,17 +141,17 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <li><b>STATUS</b> — what the scanner is doing.</li>
 </ul>
 
-<h2 id="lnb">8. LNB supplies and RF inputs</h2>
+<h2 id="lnb">9. LNB supplies and RF inputs</h2>
 <p>The LNB boxes in the top bar switch each input's supply: <b>OFF</b>, <b>13 V</b> (vertical) or <b>18 V</b> (horizontal). With two PicoTuners they read 1 LNB A, 1 LNB B, 2 LNB A and 2 LNB B (or 1A … 2B on narrower windows). <b>RF INPUT</b> in each tune box picks the input that receiver uses; <b>LO</b> is the LNB local oscillator (9750 MHz for a standard QO-100 LNB).</p>
 
-<h2 id="four">9. Two PicoTuners — 4 receivers</h2>
+<h2 id="four">10. Two PicoTuners — 4 receivers</h2>
 <ol>
 <li>Set the second PicoTuner (Winter Hill mode) to its own UDP base port, at least 100 away from the first — the default is 10000. <b>PicoTuner tools</b> in Settings can send this.</li>
 <li>In Settings, tick <b>Use a second PicoTuner for RX C and D</b> and enter its address, or leave it blank to find it from its broadcasts.</li>
 <li>SAVE, then CONNECT. RX C and D are the second unit's RX 1 and 2; its inputs are 2 LNB A and 2 LNB B.</li>
 </ol>
 
-<h2 id="usb">10. MiniTiouner on USB</h2>
+<h2 id="usb">11. MiniTiouner on USB</h2>
 <ol>
 <li><b>SETTINGS → Receiver type → MiniTiouner on USB.</b> <i>Hardware interface</i> is <i>Automatic</i> (PicoTuner first, then the FTDI module), or choose one. <i>Found</i> shows what is plugged in.</li>
 <li><b>USB access (once):</b> Linux only lets programs open USB devices when a rule allows it. Press <b>SET UP ACCESS…</b> (asks for your password) or <b>COPY COMMAND</b> and paste it into a terminal, then unplug the MiniTiouner and plug it back in.</li>
@@ -134,13 +159,13 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 </ol>
 <p>libusb is needed (installed on Ubuntu by default; otherwise <code>sudo apt install libusb-1.0-0</code>). The kernel serial driver is detached from the MiniTiouner while DATV-OT uses it.</p>
 
-<h2 id="chat">11. BATC Chat</h2>
+<h2 id="chat">12. BATC Chat</h2>
 <p><b>BATC CHAT</b> opens the BATC chat. Along the top: <b>NICK</b> and <b>SET NICK</b>, <b>Auto log on</b> and <b>Stay on top</b>; on the right, <b>DISH (m)</b>, the <b>SIG REPORT</b> buttons <b>RX A</b>–<b>RX D</b> (each puts a signal report for that receiver, with your dish size, into the message line and the clipboard) and the connection indicator. Type in the message line and press Enter or <b>SEND</b>. Select text and right-click for <b>Copy</b>; right-click the message line to <b>Paste</b>.</p>
 
-<h2 id="updates">12. Updates</h2>
+<h2 id="updates">13. Updates</h2>
 <p>When a newer Linux build is on GitHub an <b>UPDATE</b> button appears in the top bar. Press it: DATV-OT downloads the installer, closes, installs the new version and starts again. Turn the check off under <b>SETTINGS → Updates</b>. The installed version is shown in the status bar.</p>
 
-<h2 id="network">13. Network and firewall</h2>
+<h2 id="network">14. Network and firewall</h2>
 <p>If a firewall is running, allow these UDP ports in (default base port 9900):</p>
 <table>
 <tr><th>Port</th><th>Use</th></tr>
@@ -153,18 +178,21 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 sudo ufw allow 10001,10041:10042/udp     # second PicoTuner</pre>
 <div class="note">Only one program can receive the discovery broadcasts on port 9997 reliably — close other PicoTuner tools that listen there.</div>
 
-<h2 id="trouble">14. Troubleshooting</h2>
+<h2 id="trouble">15. Troubleshooting</h2>
 <table>
 <tr><th>Problem</th><th>Try</th></tr>
 <tr><td>CONNECT stays grey</td><td>Check the PicoTuner is on the same network, port 9997 is open, or enter its address in Settings.</td></tr>
-<tr><td>CONNECTED but no video</td><td>Open the TS ports (section 13). Check <i>This PC's address for the TS</i> in Settings if the PC has more than one network.</td></tr>
+<tr><td>CONNECTED but no video</td><td>Open the TS ports (section 14). Check <i>This PC's address for the TS</i> in Settings if the PC has more than one network.</td></tr>
 <tr><td>No picture, sound or a blank panel</td><td>Install VLC (or switch to MPV in Settings).</td></tr>
 <tr><td>RX C / D silent</td><td>The second PicoTuner needs its own base port, at least 100 from the first.</td></tr>
 <tr><td>MiniTiouner not found</td><td>Run SET UP ACCESS…, then unplug and replug it.</td></tr>
+<tr><td>The window flickers, or dials and buttons go blank</td><td>SETTINGS → Application → <i>Software drawing</i>, then restart DATV-OT.</td></tr>
+<tr><td>AV1 station: picture, no sound</td><td>Use MPV (SETTINGS → Player); Opus and other AV1 audio play from 1.0.12.</td></tr>
+<tr><td>A stream stays grey or keeps reconnecting</td><td>Check the URL plays in VLC; raise the network buffer; for YouTube / Twitch press GET YT-DLP in STREAMS.</td></tr>
 <tr><td>Old version still running after upgrading</td><td>Close DATV-OT and start it again; the status bar shows the version.</td></tr>
 </table>
 
-<h2 id="files">15. Files and support</h2>
+<h2 id="files">16. Files and support</h2>
 <table>
 <tr><th>What</th><th>Where</th></tr>
 <tr><td>Program</td><td><code>~/.local/share/opentuner-m0cke/app/</code></td></tr>
@@ -172,7 +200,7 @@ sudo ufw allow 10001,10041:10042/udp     # second PicoTuner</pre>
 <tr><td>Logs</td><td><code>~/.local/share/opentuner-m0cke/logs/</code></td></tr>
 <tr><td>Snapshots</td><td><code>~/Pictures/OpenTuner/</code> (changeable in Settings)</td></tr>
 </table>
-<p>Bug reports and feedback: <a href="mailto:jim@m0cke.co.uk">jim@m0cke.co.uk</a> — please attach the latest log. Source and releases: <a href="https://github.com/makidoja/open_tuner">github.com/makidoja/open_tuner</a>.</p>
+<p>The AV1 converter and Longmynd fixes come from DH1RK's OpenTuner, the PicoTuner firmware from G4EWJ's PicoTuneWH. Bug reports and feedback: <a href="mailto:jim@m0cke.co.uk">jim@m0cke.co.uk</a> — please attach the latest log. Source and releases: <a href="https://github.com/makidoja/open_tuner">github.com/makidoja/open_tuner</a>.</p>
 <p>If DATV-OT is useful to you, you can support its development on <a href="https://ko-fi.com/m0cke">Ko-fi</a> (also the <b>♥ DONATE</b> button). Thank you!</p>
 </main></div>
 <footer>DATV-OT for Linux · 73 de M0CKE</footer>
