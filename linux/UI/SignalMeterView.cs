@@ -70,6 +70,16 @@ namespace OpenTuner.Linux.UI
         }
 
         /// <summary>No receiver connected: show the explanation text.</summary>
+        private bool _streamMode;
+
+        /// <summary>The window is playing a network stream: no RF signal, so no meters or constellation.</summary>
+        public void SetStreamMode(bool stream)
+        {
+            if (_streamMode == stream) return;
+            _streamMode = stream;
+            InvalidateVisual();
+        }
+
         public void Clear()
         {
             _hasData = false;
@@ -219,6 +229,15 @@ namespace OpenTuner.Linux.UI
         public override void Render(DrawingContext g)
         {
             g.FillRectangle(LTheme.B(Color.FromRgb(10, 23, 38)), new Rect(Bounds.Size));
+            if (_streamMode)
+            {
+                var note = T("This window is playing a network stream, so there is no RF signal to measure. " +
+                             "The stream's figures are on the TS Info tab; the meters and constellation come back " +
+                             "when the window goes back to the receiver.", 12, false, Muted);
+                note.MaxTextWidth = Math.Max(50, Bounds.Width - 24);
+                g.DrawText(note, new Point(12, 10));
+                return;
+            }
             if (!_hasData)
             {
                 var ft = T("Signal meters show here once a receiver is connected.", 12, false, Muted);

@@ -149,7 +149,7 @@ namespace OpenTuner.Linux.UI
             _videoHost = new Border { Background = Brushes.Black, MinHeight = 120, ClipToBounds = true };
 
             // ---- Current tab
-            _bigFreq = new TextBlock { Text = "— MHz", FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text) };
+            _bigFreq = new TextBlock { Text = "— MHz", FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), TextTrimming = TextTrimming.CharacterEllipsis };
             _merText = LTheme.Label("MER  — dB", 14, true, LTheme.Text);
             _marginText = LTheme.Label("Margin  — dB", 14, true, LTheme.Text);
             _merBar = Bar(LTheme.Accent);
@@ -459,6 +459,8 @@ namespace OpenTuner.Linux.UI
             _lockBadge.Cursor = _showingStream ? new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) : Avalonia.Input.Cursor.Default;
             ToolTip.SetTip(_lockBadge, _showingStream ? "Click to stop the stream" : null);
             if (st.StreamState != null) { ShowStream(st, connected); return; }
+            TuneBoxForStream(false);
+            _signal.SetStreamMode(false);
             bool locked = connected && st.Locked;
             _dot.Foreground = LTheme.B(locked ? LTheme.Green : connected ? LTheme.Amber : LTheme.Muted);
             _lockText.Text = !connected ? "OFFLINE" : locked ? "● LOCKED" : st.ScanState == 1 ? "HEADER" : "NO LOCK";
@@ -508,12 +510,13 @@ namespace OpenTuner.Linux.UI
             _lockText.Foreground = LTheme.B(playing ? LTheme.Green : LTheme.Muted);
             _lockBadge.Background = LTheme.B(playing ? LTheme.GreenFill : LTheme.Surface2);
             _service.Text = hasStream ? (st.Service ?? "").Trim() : connected ? "Choose a stream: STREAMS" : "";
-            _bigFreq.Text = hasStream ? "Stream" : "—";
-            _merText.Text = "MER  — dB";
-            _marginText.Text = "Margin  — dB";
-            _merBar.Value = 0;
-            _marginBar.Value = 0;
+            // Current: the stream's name, and its input rate and buffer where MER and margin are.
+            TuneBoxForStream(true);
+            _bigFreq.Text = hasStream ? (string.IsNullOrWhiteSpace(st.Service) ? "Stream" : st.Service.Trim()) : "No stream";
+            ToolTip.SetTip(_bigFreq, hasStream ? st.StreamUrl : null);
+            if (!playing) StreamBars(null);
             _signal.Clear();
+            _signal.SetStreamMode(true);
             _data1.Text =
                 "Stream: " + Or(st.StreamState) + "\n" +
                 "Name: " + Or(st.Service) + "\n" +
@@ -566,7 +569,45 @@ namespace OpenTuner.Linux.UI
         public void ShowMediaInfo(string size, string audio) { _tsInfo.UpdateMedia(size, audio); }
 
         /// <summary>A URL stream's figures for TS Info (null: a tuner's TS).</summary>
-        public void ShowStreamStats(OpenTuner.Linux.Player.StreamStats s) { _tsInfo.UpdateStream(s); }
+        public void ShowStreamStats(OpenTuner.Linux.Player.StreamStats s)
+        {
+            _tsInfo.UpdateStream(s);
+            if (_streamMode) StreamBars(s);
+        }
+
+        private bool _streamMode;
+
+        /// <summary>A stream window's Current tab: Input (the stream's rate) and Buffer (seconds held;
+        /// green when healthy, amber when low, red when empty) in place of MER and margin.</summary>
+        private void StreamBars(OpenTuner.Linux.Player.StreamStats s)
+        {
+            double mbps = s == null ? 0 : s.InputBytesPerSec * 8 / 1e6;
+            double buf = s == null ? 0 : s.BufferSeconds;
+            _merText.Text = "Input  " + (s == null ? "—" : mbps.ToString(mbps < 10 ? "0.00" : "0.0", CultureInfo.InvariantCulture)) + " Mbps";
+            _marginText.Text = "Buffer  " + (s == null ? "—" : buf.ToString("0.0", CultureInfo.InvariantCulture)) + " s";
+            // Input on a log scale: 100 kbps .. 20 Mbps fills the bar.
+            _merBar.Value = mbps <= 0.1 ? 0 : Math.Min(100, Math.Log10(mbps / 0.1) / Math.Log10(200) * 100);
+            _marginBar.Value = Math.Max(0, Math.Min(100, buf / 5.0 * 100));
+            _marginBar.Foreground = LTheme.B(s == null || buf >= 1.0 ? LTheme.Green : buf > 0.2 ? LTheme.Amber : Color.FromRgb(220, 70, 60));
+        }
+
+        /// <summary>A stream window has no tuner: the tune box is greyed out (and back for a receiver).</summary>
+        private void TuneBoxForStream(bool stream)
+        {
+            if (stream == _streamMode) return;
+            _streamMode = stream;
+            foreach (Control c in new Control[] { _freqLabel, _loLabel, _srLabel, _rfLabel, _freq, _lo, _sr, _rf, _tune })
+            {
+                c.IsEnabled = !stream;
+                c.Opacity = stream ? 0.4 : 1.0;
+            }
+            ToolTip.SetTip(_tune, stream ? "This window is playing a stream: stop it (STREAM badge or STREAMS) to tune the receiver" : null);
+            if (!stream)
+            {
+                _marginBar.Foreground = LTheme.B(LTheme.Green);
+                ToolTip.SetTip(_bigFreq, null);
+            }
+        }
 
         /// <summary>Full screen: hide everything but the video.</summary>
         /// <summary>Show the "Exit full screen" bar in full screen (a setting).</summary>
