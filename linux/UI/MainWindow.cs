@@ -133,7 +133,7 @@ namespace OpenTuner.Linux.UI
         {
             _demo = demo;
             _settings = demo ? new LinuxSettings() : LinuxSettings.Load();
-            Title = "OpenTuner (M0CKE) " + Program.Version + " - Linux";
+            Title = "DATV-OT " + Program.Version + " - Linux";
             Icon = LTheme.AppIcon();
             Background = LTheme.B(LTheme.Bg);
             Width = _settings.WindowWidth;
@@ -147,7 +147,8 @@ namespace OpenTuner.Linux.UI
             Opened += (s, e) => StartUpdateChecks();
 
             // ---- top bar
-            var brand = new TextBlock { Text = "OpenTuner", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 18, 0) };
+            var brand = new TextBlock { Text = "DATV-OT", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 18, 0) };
+            ToolTip.SetTip(brand, "DATV-OT " + Program.Version + " by M0CKE, based on OpenTuner by ZR6TG");
             var settingsButton = TopButton("SETTINGS");
             settingsButton.Click += async (s, e) =>
             {
@@ -186,7 +187,7 @@ namespace OpenTuner.Linux.UI
             // Support the project (Ko-fi).
             _donate = TopButton("♥ DONATE");
             _donate.Foreground = LTheme.B(Color.FromRgb(255, 120, 130));
-            ToolTip.SetTip(_donate, "Support OpenTuner (M0CKE) development: ko-fi.com/m0cke");
+            ToolTip.SetTip(_donate, "Support DATV-OT development: ko-fi.com/m0cke");
             _donate.Click += (s, e) => OpenUrl(DonateUrl);
             _streamsButton = TopButton("STREAMS");
             ToolTip.SetTip(_streamsButton, "BATC streams and network streams: choose what each window plays");
@@ -349,7 +350,7 @@ namespace OpenTuner.Linux.UI
             UpdateHardwareLabel();
             RefreshConnectionState();
             for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
-            _statusText.Text = "OpenTuner (M0CKE) for Linux " + Updater.Version + "  •  Receiver: " + (_settings.CombinedMode ? "MiniTiouner (USB) + " + (_settings.CombinedNetType == 1 ? "second USB device" : (_settings.CombinedNetType == 2 ? "BATC WinterHill" : "PicoTuner") + " (IP)")
+            _statusText.Text = "DATV-OT for Linux " + Updater.Version + "  •  Receiver: " + (_settings.CombinedMode ? "MiniTiouner (USB) + " + (_settings.CombinedNetType == 1 ? "second USB device" : (_settings.CombinedNetType == 2 ? "BATC WinterHill" : "PicoTuner") + " (IP)")
                     : _settings.UsbMode ? "MiniTiouner (USB)" : _settings.WinterHillMode ? "BATC WinterHill (IP, 4 RX)" : "PicoTuner (IP)") + "  •  Player: " + _settings.Player +
                 "  •  Log: " + Program.LogFolder;
         }
@@ -535,7 +536,7 @@ namespace OpenTuner.Linux.UI
                 OpenUrl(Updater.ReleasePage);
                 return;
             }
-            bool go = await Dialogs.Confirm(this, "Update OpenTuner",
+            bool go = await Dialogs.Confirm(this, "Update DATV-OT",
                 found.Title + " is available.\n\nOpenTuner will download it, close, install the update and open again. Your settings are kept.",
                 "UPDATE NOW", "LATER");
             if (!go) return;
@@ -1119,7 +1120,7 @@ namespace OpenTuner.Linux.UI
 
         private string SnapshotFolder =>
             !string.IsNullOrWhiteSpace(_settings.MediaPath) ? _settings.MediaPath :
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "OpenTuner");
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "OpenTuner");   // kept: existing snapshots
 
         private void Snapshot(int rx)
         {

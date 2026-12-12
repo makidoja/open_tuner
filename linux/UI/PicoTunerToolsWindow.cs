@@ -36,7 +36,7 @@ namespace OpenTuner.Linux.UI
             _pico = pico;
             _configuredPort = configuredPort;
             _assign = assign;
-            Title = "OpenTuner (M0CKE) - PicoTuner tools";
+            Title = "DATV-OT - PicoTuner tools";
             Icon = LTheme.AppIcon();
             Width = 720; Height = 600;
             MinWidth = 560; MinHeight = 420;

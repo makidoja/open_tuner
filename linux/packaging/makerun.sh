@@ -5,7 +5,7 @@ PAYLOAD="$1"; OUT="$2"
 tar -czf payload.tar.gz -C "$PAYLOAD" .
 cat > "$OUT" <<'HEADER'
 #!/bin/sh
-# OpenTuner (M0CKE) for Linux - installer. Run:  sh ./this-file.run
+# DATV-OT for Linux - installer. Run:  sh ./this-file.run
 # Options: --uninstall, --purge (also removes settings and logs), --extract <dir>
 set -e
 SKIP=$(awk '/^__PAYLOAD_BELOW__$/ { print NR + 1; exit 0 }' "$0")

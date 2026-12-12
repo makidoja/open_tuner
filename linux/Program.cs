@@ -58,7 +58,7 @@ namespace OpenTuner.Linux
                 .WriteTo.File(Path.Combine(LogFolder, "opentuner_.txt"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 10)
                 .WriteTo.Console()
                 .CreateLogger();
-            Log.Information("OpenTuner (M0CKE) {Version} for Linux starting on {Os}", Version, Environment.OSVersion);
+            Log.Information("DATV-OT {Version} for Linux starting on {Os}", Version, Environment.OSVersion);
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception");
 
             try

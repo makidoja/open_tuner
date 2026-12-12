@@ -38,7 +38,7 @@ namespace OpenTuner.Linux.UI
         {
             _s = settings;
             _pico = pico;
-            Title = "OpenTuner (M0CKE) - Settings";
+            Title = "DATV-OT - Settings";
             Icon = LTheme.AppIcon();
             Width = 660; Height = 760;
             MinWidth = 560; MinHeight = 400;
@@ -242,17 +242,17 @@ namespace OpenTuner.Linux.UI
             _player.Items.Add("MPV (H.264 / H.265 / H.266)");
             _player.SelectedIndex = _s.Player == "MPV" ? 1 : 0;
             app.Add("Video player", _player);
-            _rememberMute = LTheme.Check("Remember MUTE when OpenTuner is closed");
+            _rememberMute = LTheme.Check("Remember MUTE when DATV-OT is closed");
             _rememberMute.IsChecked = _s.RememberMute;
             app.Add("", _rememberMute);
             _fsBar = LTheme.Check("Show the \"Exit full screen (Esc / F11)\" bar in full screen");
             _fsBar.IsChecked = _s.ShowFullScreenBar;
             app.Add("", _fsBar);
-            _softDraw = LTheme.Check("Software drawing: use if the window flickers or dials and buttons go blank (restart OpenTuner)");
+            _softDraw = LTheme.Check("Software drawing: use if the window flickers or dials and buttons go blank (restart DATV-OT)");
             _softDraw.IsChecked = _s.SoftwareRendering;
             if (_softDraw.Content is string sdText) _softDraw.Content = new TextBlock { Text = sdText, TextWrapping = TextWrapping.Wrap, MaxWidth = 360 };
             app.Add("", _softDraw, 40);
-            _autoConnect = LTheme.Check("Connect when OpenTuner starts");
+            _autoConnect = LTheme.Check("Connect when DATV-OT starts");
             _autoConnect.IsChecked = _s.AutoConnect;
             app.Add("", _autoConnect);
             _media = LTheme.TextBox(); _media.Text = _s.MediaPath;
@@ -336,7 +336,7 @@ namespace OpenTuner.Linux.UI
             // ---- updates from GitHub
             var updates = new LTheme.FieldGrid(220);
             updates.Add("This version", LTheme.Label(Updater.Version + (Updater.Commit.Length > 0 ? "  (build " + Updater.Short(Updater.Commit) + ")" : "  (local build)"), 12, true, LTheme.Text));
-            _checkUpdates = LTheme.Check("Check GitHub for a newer build when OpenTuner starts");
+            _checkUpdates = LTheme.Check("Check GitHub for a newer build when DATV-OT starts");
             _checkUpdates.IsChecked = _s.CheckUpdates;
             updates.Add("", _checkUpdates);
             var checkNow = LTheme.Button("CHECK NOW"); checkNow.Width = 110; checkNow.Height = 30;

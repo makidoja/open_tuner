@@ -1,10 +1,15 @@
-## OpenTuner (M0CKE) for Linux 1.0.13
+## DATV-OT for Linux 1.8.0
 
-### New
+### OpenTuner M0CKE is now DATV-OT
 
-- **Pop-out window for each receiver.** Shift+click a receiver's full-screen button, or right-click it and choose *Pop-out window (resizable)*, to put that receiver's video in its own normal window. Resize it, move it to another monitor or maximise it; each receiver remembers its window's size and place. F11 (or W) switches the pop-out to full screen and back; Esc or closing it brings the video back to the main window. In single-receiver full screen, W turns it into a pop-out window.
-  The pop-out has its own player, so the picture takes a second or two to come back when it opens or closes.
+The program has a new name: **DATV-OT**, by M0CKE, based on OpenTuner by ZR6TG. Windows and Linux now share one version number, so Linux goes from 1.0.13 to **1.8.0**.
 
-**Install:** download `OpenTuner-M0CKE-1.0.13-Linux-Install.run` and run `sh OpenTuner-M0CKE-1.0.13-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
+Nothing else changes for you: the UPDATE button (or running the new installer) replaces OpenTuner M0CKE in the same place and keeps all your settings. The applications menu entry is now called **DATV-OT**, and there is a `datv-ot` command as well as `opentuner`.
 
-Feedback and bug reports: jim@m0cke.co.uk. If OpenTuner is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
+### Also in this version
+
+- **Pop-out windows** (from 1.0.13): Shift+click a receiver's full-screen button, or right-click it, for a resizable window per receiver; F11 (or W) switches between window and full screen.
+
+**Install:** download `DATV-OT-1.8.0-Linux-Install.run` and run `sh DATV-OT-1.8.0-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
+
+Feedback and bug reports: jim@m0cke.co.uk. If DATV-OT is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE

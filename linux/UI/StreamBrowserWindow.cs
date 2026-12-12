@@ -235,7 +235,7 @@ namespace OpenTuner.Linux.UI
         {
             if (!WebStream.IsWebPage(url) || WebStream.Available) return false;
             _ytdlp.IsVisible = true;
-            Note("This is a web page (YouTube, Twitch …): OpenTuner needs yt-dlp to find its stream. Press GET YT-DLP, then PLAY again.");
+            Note("This is a web page (YouTube, Twitch …): DATV-OT needs yt-dlp to find its stream. Press GET YT-DLP, then PLAY again.");
             return true;
         }
 

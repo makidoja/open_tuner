@@ -220,7 +220,7 @@ namespace OpenTuner.Linux.Core.Usb
             int r = LibUsb.Claim(handle, iface);
             if (r == 0) { _claimed.Add(new KeyValuePair<IntPtr, int>(handle, iface)); return true; }
             Fail("could not claim USB interface " + iface + ": " + LibUsb.Error(r) +
-                (r == LibUsb.ErrorBusy ? " (is another program, e.g. a second OpenTuner, using it?)" : ""));
+                (r == LibUsb.ErrorBusy ? " (is another program, e.g. a second DATV-OT, using it?)" : ""));
             return false;
         }
 

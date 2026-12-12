@@ -40,7 +40,7 @@ namespace OpenTuner.Linux.Core.Usb
         public static string RuleText(UsbNimDetection found)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# OpenTuner (M0CKE): let the logged-in user use the MiniTiouner on USB.");
+            sb.AppendLine("# DATV-OT: let the logged-in user use the MiniTiouner on USB.");
             sb.AppendLine("# FTDI FT2232H module (MiniTiouner Express, S, Pro 2, BATC V2)");
             sb.AppendLine("SUBSYSTEM==\"usb\", ATTR{idVendor}==\"0403\", ATTR{idProduct}==\"6010\", MODE=\"0666\", TAG+=\"uaccess\"");
             sb.AppendLine("# PicoTuner in USB mode");

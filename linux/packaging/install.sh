@@ -1,8 +1,8 @@
 #!/bin/sh
-# OpenTuner (M0CKE) for Linux - installs for the current user, no sudo needed.
+# DATV-OT for Linux - installs for the current user, no sudo needed.
 #
 #   program   ~/.local/share/opentuner-m0cke/app/
-#   command   ~/.local/bin/opentuner
+#   command   ~/.local/bin/opentuner (and datv-ot)
 #   menu      ~/.local/share/applications/opentuner-m0cke.desktop
 #   icon      ~/.local/share/icons/hicolor/*/apps/opentuner-m0cke.(png|svg)
 #
@@ -31,19 +31,19 @@ refresh() {
 
 uninstall() {
     rm -rf "$APP"
-    rm -f "$BIN/opentuner" "$MENU" "$BASE/uninstall.sh"
+    rm -f "$BIN/opentuner" "$BIN/datv-ot" "$MENU" "$BASE/uninstall.sh"
     find "$ICONS" -name 'opentuner-m0cke.*' -delete 2>/dev/null || true
     if [ "$1" = "--purge" ]; then
         rm -rf "$BASE" "$CONFIG"
-        echo "OpenTuner (M0CKE) removed, with its settings and logs."
+        echo "DATV-OT removed, with its settings and logs."
     else
         rmdir "$BASE" 2>/dev/null || true
-        echo "OpenTuner (M0CKE) removed. Settings kept in $CONFIG (use --purge to remove them too)."
+        echo "DATV-OT removed. Settings kept in $CONFIG (use --purge to remove them too)."
     fi
     refresh
 }
 
-# Used by the in-app updater: wait for OpenTuner (PID) to close, then reopen it.
+# Used by the in-app updater: wait for DATV-OT (PID) to close, then reopen it.
 WAIT_PID=""
 RELAUNCH=0
 while [ $# -gt 0 ]; do
@@ -66,11 +66,11 @@ esac
 SRC="$(cd "$(dirname "$0")" && pwd)"
 VERSION="$(cat "$SRC/VERSION" 2>/dev/null || echo "")"
 if pgrep -x opentuner >/dev/null 2>&1; then
-    echo "OpenTuner is running: close it first, then run the installer again."
+    echo "DATV-OT is running: close it first, then run the installer again."
     exit 1
 fi
 
-echo "Installing OpenTuner (M0CKE) $VERSION for ${USER:-$(id -un)} ..."
+echo "Installing DATV-OT $VERSION for ${USER:-$(id -un)} ..."
 mkdir -p "$BASE" "$BIN" "$DATA/applications"
 rm -rf "$APP.new"
 cp -a "$SRC/app" "$APP.new"
@@ -78,6 +78,7 @@ chmod +x "$APP.new/opentuner"
 rm -rf "$APP"
 mv "$APP.new" "$APP"
 ln -sf "$APP/opentuner" "$BIN/opentuner"
+ln -sf "$APP/opentuner" "$BIN/datv-ot"
 
 for f in "$SRC"/icons/opentuner-*.png; do
     size="$(basename "$f" .png | sed 's/opentuner-//')"
@@ -97,7 +98,7 @@ sed -i 's|^case "\$1" in$|[ -z "$1" ] \&\& set -- --uninstall\ncase "$1" in|' "$
 refresh
 
 if [ "$RELAUNCH" = 1 ]; then
-    echo "Reopening OpenTuner ..."
+    echo "Reopening DATV-OT ..."
     if command -v setsid >/dev/null 2>&1; then
         setsid -f "$APP/opentuner" >/dev/null 2>&1 < /dev/null
     else
@@ -106,7 +107,7 @@ if [ "$RELAUNCH" = 1 ]; then
 fi
 
 echo ""
-echo "Done. Open it from your applications menu: OpenTuner (M0CKE)."
+echo "Done. Open it from your applications menu: DATV-OT."
 echo "  (or type: opentuner)"
 echo "  Uninstall: $BASE/uninstall.sh   (add --purge to remove settings and logs)"
 

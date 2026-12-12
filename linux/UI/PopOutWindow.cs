@@ -20,7 +20,7 @@ namespace OpenTuner.Linux.UI
         public PopOutWindow(int rx, Control video, string bounds)
         {
             Rx = rx;
-            Title = "OpenTuner - RX " + (char)('A' + rx) + "   (F11 full screen, Esc or close puts it back)";
+            Title = "DATV-OT - RX " + (char)('A' + rx) + "   (F11 full screen, Esc or close puts it back)";
             Background = Brushes.Black;
             MinWidth = 320;
             MinHeight = 180;

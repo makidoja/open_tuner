@@ -1,6 +1,6 @@
-# OpenTuner (M0CKE) for Linux — Beta
+# DATV-OT for Linux — Beta
 
-A Linux desktop version of OpenTuner (M0CKE) for 64-bit PC Linux
+A Linux desktop version of DATV-OT for 64-bit PC Linux
 (Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora 39+ and similar).
 
 It supports **PicoTuner / WinterHill over IP** (up to 4 receivers with two
@@ -24,7 +24,7 @@ PicoTuners) and **MiniTiouner on USB**. The full user manual is under
    sh ~/Downloads/OpenTuner-M0CKE-*-Linux-Install.run
    ```
 
-   It installs for your user only and adds **OpenTuner (M0CKE)** to the
+   It installs for your user only and adds **DATV-OT** to the
    applications menu with its icon (also the `opentuner` command). Run a newer
    installer the same way to upgrade; settings are kept.
 

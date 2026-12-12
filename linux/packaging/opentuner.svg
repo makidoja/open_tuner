@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <!-- OpenTuner (M0CKE) brand icon: same drawing as build/GenerateBrandIcon.ps1 (Windows) -->
+  <!-- DATV-OT brand icon: same drawing as build/GenerateBrandIcon.ps1 (Windows) -->
   <defs>
     <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="14.793" y1="7.425" x2="49.207" y2="56.575">
       <stop offset="0" stop-color="#11487E"/>

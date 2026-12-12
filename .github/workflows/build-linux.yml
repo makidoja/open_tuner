@@ -1,6 +1,6 @@
 name: Linux build
 
-# OpenTuner (M0CKE) for Linux: self-contained .NET 8 Avalonia app,
+# DATV-OT for Linux: self-contained .NET 8 Avalonia app,
 # protocol self-test, headless screenshots, AppImage and tarball.
 
 on:
@@ -126,8 +126,8 @@ jobs:
           chmod -R a+rX AppDir
           curl -sL --fail --retry 5 -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "OpenTuner-M0CKE-$v-x86_64.AppImage"
-          tar -czf "OpenTuner-M0CKE-$v-linux-x64.tar.gz" -C out-linux --transform "s,^\.,opentuner-$v," .
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "DATV-OT-$v-x86_64.AppImage"
+          tar -czf "DATV-OT-$v-linux-x64.tar.gz" -C out-linux --transform "s,^\.,opentuner-$v," .
           ls -la *.AppImage *.tar.gz
 
       - name: Installer (.run, installs for the user with a menu entry and icon)
@@ -139,10 +139,10 @@ jobs:
           cp -r linux/packaging/icons payload/icons
           echo "$v" > payload/VERSION
           chmod -R a+rX payload
-          sh linux/packaging/makerun.sh payload "OpenTuner-M0CKE-$v-Linux-Install.run"
+          sh linux/packaging/makerun.sh payload "DATV-OT-$v-Linux-Install.run"
           # Prove it: install into a scratch home, check the menu entry, run the self-test, uninstall.
           export HOME="$PWD/scratch-home"; mkdir -p "$HOME"
-          sh "./OpenTuner-M0CKE-$v-Linux-Install.run"
+          sh "./DATV-OT-$v-Linux-Install.run"
           desktop-file-validate "$HOME/.local/share/applications/opentuner-m0cke.desktop"
           test -f "$HOME/.local/share/icons/hicolor/scalable/apps/opentuner-m0cke.svg"
           "$HOME/.local/bin/opentuner" --selftest installed-selftest.log
@@ -183,9 +183,9 @@ jobs:
         run: |
           v=${{ steps.ver.outputs.version }}
           {
-            echo "Latest OpenTuner (M0CKE) for Linux build. OpenTuner updates itself from here (UPDATE button)."
+            echo "Latest DATV-OT for Linux build. DATV-OT updates itself from here (UPDATE button)."
             echo ""
-            echo "**Install:** download \`OpenTuner-M0CKE-$v-Linux-Install.run\` and run \`sh OpenTuner-M0CKE-$v-Linux-Install.run\` (no sudo). It installs for your user with a menu entry; run a newer one to upgrade."
+            echo "**Install:** download \`DATV-OT-$v-Linux-Install.run\` and run \`sh DATV-OT-$v-Linux-Install.run\` (no sudo). It installs for your user with a menu entry; run a newer one to upgrade."
             echo ""
             echo "Prefer not to install? The AppImage and tarball run without installing."
             echo ""
@@ -198,7 +198,7 @@ jobs:
           gh release delete linux-beta --cleanup-tag -y --repo "$GITHUB_REPOSITORY" || true
           gh release create linux-beta *.run *.AppImage *.tar.gz --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "OpenTuner M0CKE for Linux $v (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
+            --title "DATV-OT for Linux $v (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
 
       # Each version gets its own permanent release, once: a stable one (no "-beta" etc.) as a
       # release, a beta as a pre-release (a fixed link for testers). Never marked "latest": that
@@ -232,7 +232,7 @@ jobs:
           case "$v" in *-*) pre="--prerelease";; esac
           gh release create "$tag" *.run *.AppImage *.tar.gz --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --latest=false $pre \
-            --title "OpenTuner M0CKE for Linux $v" --notes-file stable-notes.md
+            --title "DATV-OT for Linux $v" --notes-file stable-notes.md
 
       # One Download table (Windows and Linux) at the top of the latest release pages.
       - name: Release pages (Download table)

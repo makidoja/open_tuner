@@ -20,7 +20,7 @@ namespace OpenTuner.Linux.Core
         {
             _log = new StringBuilder();
             _fail = 0;
-            Line("OpenTuner (M0CKE) Linux self-test");
+            Line("DATV-OT Linux self-test");
 
             // ---- status: two receivers in one packet, base port 9900 (ids 1 and 2)
             string packet =

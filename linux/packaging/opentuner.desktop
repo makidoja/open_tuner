@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=OpenTuner (M0CKE)
+Name=DATV-OT
 GenericName=DATV Receiver
 Comment=QO-100 DATV receiver for PicoTuner and WinterHill
 Exec=opentuner
 Icon=opentuner-m0cke
 Categories=AudioVideo;Video;HamRadio;Network;
-Keywords=DATV;QO-100;PicoTuner;WinterHill;BATC;Ham;
+Keywords=DATV;OpenTuner;QO-100;PicoTuner;WinterHill;BATC;Ham;
 StartupWMClass=opentuner-m0cke
 Terminal=false

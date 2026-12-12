@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenTuner (M0CKE) for Linux — User Manual</title>
+<title>DATV-OT for Linux — User Manual</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1828;--panel:#10253b;--text:#edf5ff;--muted:#a9bfd4;--line:#284864;--accent:#48a9ff}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{font:16px/1.65 "Inter","Segoe UI","Noto Sans",Arial,sans-serif;color:var(--text);background:var(--bg);margin:0}
@@ -20,9 +20,9 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 </style>
 </head>
 <body>
-<header><h1>OpenTuner (M0CKE) for Linux — User Manual</h1>
+<header><h1>DATV-OT for Linux — User Manual</h1>
 <p>Version 1.0 · DATV receiving on 64-bit PC Linux (Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora 39+ and similar)</p>
-<p>OpenTuner (M0CKE) builds on the original Open Tuner by ZR6TG. The Linux version follows the Windows layout; capabilities depend on the receiver and its firmware.</p></header>
+<p>DATV-OT by M0CKE is based on OpenTuner by ZR6TG (it was called DATV-OT M0CKE until Linux 1.0.13). The Linux version follows the Windows layout; capabilities depend on the receiver and its firmware.</p></header>
 <div class="layout"><nav aria-label="Contents">
 <strong>Contents</strong>
 <a href="#install">1. Install, upgrade, remove</a>
@@ -47,11 +47,11 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <p>Install a video player library first. VLC is used by default. MPV (needed for H.266) is built in; choose it in SETTINGS → Player:</p>
 <pre>sudo apt install vlc            # Debian, Ubuntu, Mint
 sudo dnf install vlc mpv-libs   # Fedora</pre>
-<div class="note"><b>H.266:</b> OpenTuner comes with its own MPV library (FFmpeg 7.1 with the H.266 decoder), so MPV plays H.264, H.265 and H.266 without installing <code>libmpv2</code>. If that library can't load on your system, OpenTuner uses the system MPV instead and the log says why; H.266 then needs FFmpeg 7.1 or newer on the system, and OpenTuner says so next to <i>Video: H.266</i> when it's missing. To use the system MPV on purpose, start OpenTuner with <code>OPENTUNER_SYSTEM_MPV=1</code>.</div>
+<div class="note"><b>H.266:</b> DATV-OT comes with its own MPV library (FFmpeg 7.1 with the H.266 decoder), so MPV plays H.264, H.265 and H.266 without installing <code>libmpv2</code>. If that library can't load on your system, DATV-OT uses the system MPV instead and the log says why; H.266 then needs FFmpeg 7.1 or newer on the system, and DATV-OT says so next to <i>Video: H.266</i> when it's missing. To use the system MPV on purpose, start DATV-OT with <code>OPENTUNER_SYSTEM_MPV=1</code>.</div>
 <p>Download <code>OpenTuner-M0CKE-<i>version</i>-Linux-Install.run</code> from the
 <a href="https://github.com/makidoja/open_tuner/releases/tag/linux-beta">Linux release page</a> and run it — no <code>sudo</code>:</p>
 <pre>sh ~/Downloads/OpenTuner-M0CKE-*-Linux-Install.run</pre>
-<p>It installs for your user only and adds <b>OpenTuner (M0CKE)</b> to the applications menu, plus the <code>opentuner</code> command. To upgrade, press <b>UPDATE</b> in OpenTuner (section 12) or run a newer installer the same way; settings are kept.</p>
+<p>It installs for your user only and adds <b>DATV-OT</b> to the applications menu, plus the <code>datv-ot</code> command (<code>opentuner</code> works too). To upgrade, press <b>UPDATE</b> in DATV-OT (section 12) or run a newer installer the same way; settings are kept.</p>
 <p>To remove: <code>~/.local/share/opentuner-m0cke/uninstall.sh</code> (add <code>--purge</code> to remove settings and logs as well).</p>
 <div class="note">Rather not install? The <code>.AppImage</code> (make it executable, then run it; Ubuntu 24.04 needs <code>sudo apt install libfuse2t64</code>) and the <code>.tar.gz</code> (run <code>./opentuner</code> in the extracted folder) both run without installing. Only the installed version updates itself.</div>
 
@@ -73,7 +73,7 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <tr><td>Second PicoTuner</td><td>Use a second PicoTuner for RX C and D: its address (blank = find it) and base port (default 10000). See section 9.</td></tr>
 <tr><td>MiniTiouner (USB)</td><td>Hardware interface (Automatic, PicoTuner, FTDI module), USB access set-up, and the default tuner settings. See section 10.</td></tr>
 <tr><td>PicoTuner tools</td><td>Shows the PicoTuner broadcasts heard on the network and can send its control commands (base port, reset).</td></tr>
-<tr><td>Application</td><td>Video player (VLC or MPV), <i>Remember MUTE when OpenTuner is closed</i>, <i>Connect when OpenTuner starts</i>, snapshot folder.</td></tr>
+<tr><td>Application</td><td>Video player (VLC or MPV), <i>Remember MUTE when DATV-OT is closed</i>, <i>Connect when DATV-OT starts</i>, snapshot folder.</td></tr>
 <tr><td>Updates</td><td>Check GitHub for a newer Linux build at start-up.</td></tr>
 </table>
 
@@ -132,13 +132,13 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <li><b>USB access (once):</b> Linux only lets programs open USB devices when a rule allows it. Press <b>SET UP ACCESS…</b> (asks for your password) or <b>COPY COMMAND</b> and paste it into a terminal, then unplug the MiniTiouner and plug it back in.</li>
 <li><b>Default tuner settings</b>: start frequency and symbol rate, LO for RX A and B, RF inputs (both on A, A/B, B/A, both on B) and the LNB A / B supplies. Untick <i>Start with these settings at every CONNECT</i> to start where you left off.</li>
 </ol>
-<p>libusb is needed (installed on Ubuntu by default; otherwise <code>sudo apt install libusb-1.0-0</code>). The kernel serial driver is detached from the MiniTiouner while OpenTuner uses it.</p>
+<p>libusb is needed (installed on Ubuntu by default; otherwise <code>sudo apt install libusb-1.0-0</code>). The kernel serial driver is detached from the MiniTiouner while DATV-OT uses it.</p>
 
 <h2 id="chat">11. BATC Chat</h2>
 <p><b>BATC CHAT</b> opens the BATC chat. Along the top: <b>NICK</b> and <b>SET NICK</b>, <b>Auto log on</b> and <b>Stay on top</b>; on the right, <b>DISH (m)</b>, the <b>SIG REPORT</b> buttons <b>RX A</b>–<b>RX D</b> (each puts a signal report for that receiver, with your dish size, into the message line and the clipboard) and the connection indicator. Type in the message line and press Enter or <b>SEND</b>. Select text and right-click for <b>Copy</b>; right-click the message line to <b>Paste</b>.</p>
 
 <h2 id="updates">12. Updates</h2>
-<p>When a newer Linux build is on GitHub an <b>UPDATE</b> button appears in the top bar. Press it: OpenTuner downloads the installer, closes, installs the new version and starts again. Turn the check off under <b>SETTINGS → Updates</b>. The installed version is shown in the status bar.</p>
+<p>When a newer Linux build is on GitHub an <b>UPDATE</b> button appears in the top bar. Press it: DATV-OT downloads the installer, closes, installs the new version and starts again. Turn the check off under <b>SETTINGS → Updates</b>. The installed version is shown in the status bar.</p>
 
 <h2 id="network">13. Network and firewall</h2>
 <p>If a firewall is running, allow these UDP ports in (default base port 9900):</p>
@@ -161,7 +161,7 @@ sudo ufw allow 10001,10041:10042/udp     # second PicoTuner</pre>
 <tr><td>No picture, sound or a blank panel</td><td>Install VLC (or switch to MPV in Settings).</td></tr>
 <tr><td>RX C / D silent</td><td>The second PicoTuner needs its own base port, at least 100 from the first.</td></tr>
 <tr><td>MiniTiouner not found</td><td>Run SET UP ACCESS…, then unplug and replug it.</td></tr>
-<tr><td>Old version still running after upgrading</td><td>Close OpenTuner and start it again; the status bar shows the version.</td></tr>
+<tr><td>Old version still running after upgrading</td><td>Close DATV-OT and start it again; the status bar shows the version.</td></tr>
 </table>
 
 <h2 id="files">15. Files and support</h2>
@@ -173,8 +173,8 @@ sudo ufw allow 10001,10041:10042/udp     # second PicoTuner</pre>
 <tr><td>Snapshots</td><td><code>~/Pictures/OpenTuner/</code> (changeable in Settings)</td></tr>
 </table>
 <p>Bug reports and feedback: <a href="mailto:jim@m0cke.co.uk">jim@m0cke.co.uk</a> — please attach the latest log. Source and releases: <a href="https://github.com/makidoja/open_tuner">github.com/makidoja/open_tuner</a>.</p>
-<p>If OpenTuner is useful to you, you can support its development on <a href="https://ko-fi.com/m0cke">Ko-fi</a> (also the <b>♥ DONATE</b> button). Thank you!</p>
+<p>If DATV-OT is useful to you, you can support its development on <a href="https://ko-fi.com/m0cke">Ko-fi</a> (also the <b>♥ DONATE</b> button). Thank you!</p>
 </main></div>
-<footer>OpenTuner (M0CKE) for Linux · 73 de M0CKE</footer>
+<footer>DATV-OT for Linux · 73 de M0CKE</footer>
 </body>
 </html>
