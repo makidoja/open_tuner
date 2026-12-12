@@ -158,11 +158,12 @@ namespace OpenTuner.Linux.UI
             };
             _chatButton = TopButton("BATC CHAT");
             _chatButton.Click += (s, e) => OpenChat();
+            ToolTip.SetTip(_chatButton, "BATC Chat (key: C)");
             var snapshotsButton = TopButton("SNAPSHOTS");
             snapshotsButton.Click += (s, e) => OpenFolder(SnapshotFolder);
             _spectrumButton = TopButton("QO-100 SPECTRUM");
             _spectrumButton.Foreground = LTheme.B(Colors.White);
-            ToolTip.SetTip(_spectrumButton, "Show or hide the BATC wideband QO-100 spectrum");
+            ToolTip.SetTip(_spectrumButton, "Show or hide the BATC wideband QO-100 spectrum (key: Q)");
             _spectrumButton.Click += (s, e) => ShowSpectrum(!_settings.ShowSpectrum);
             _hw = new TextBlock { FontSize = 12.5, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
             _lnbA = LnbCombo("LNB A"); _lnbB = LnbCombo("LNB B");
@@ -193,7 +194,7 @@ namespace OpenTuner.Linux.UI
             ToolTip.SetTip(_streamsButton, "BATC streams and network streams: choose what each window plays");
             _streamsButton.Click += (s, e) => OpenStreams();
             _quadButton = TopButton("FULL SCREEN");
-            ToolTip.SetTip(_quadButton, "Every receiver's video full screen (Esc or F11 to go back)");
+            ToolTip.SetTip(_quadButton, "Every receiver's video full screen (key: F; Esc or F11 to go back)");
             _quadButton.Click += (s, e) => ToggleFullScreen(AllWindows);
             var help = TopButton("HELP");
             help.Click += (s, e) => OpenManual();
@@ -1073,6 +1074,8 @@ namespace OpenTuner.Linux.UI
                 case "vol-": StepVolume(rx, -10); break;
                 case "mute": _panels[rx].SetMuted(!_panels[rx].Muted, true); break;
                 case "quad": CloseAllPopOuts(); ToggleFullScreen(AllWindows); break;
+                case "chat": ToggleChat(); break;
+                case "spectrum": ShowSpectrum(!_settings.ShowSpectrum); break;
                 case "dbl":
                     if (_popOuts[rx] != null) _popOuts[rx].Close();
                     else if (_fullScreenRx >= 0) ExitFullScreen();
@@ -1105,14 +1108,34 @@ namespace OpenTuner.Linux.UI
         /// <summary>M / F / Up / Down with the main window focused (not while typing).</summary>
         private bool MediaKey(Key key)
         {
-            if (key != Key.M && key != Key.F && key != Key.Up && key != Key.Down) return false;
+            if (key != Key.M && key != Key.F && key != Key.C && key != Key.Q && key != Key.Up && key != Key.Down) return false;
             var focus = FocusManager?.GetFocusedElement();
             if (focus is TextBox || focus is ComboBox || focus is NumericUpDown || focus is Slider || focus is ListBox ||
                 focus is AutoCompleteBox) return false;
             int rx = _fullScreenRx >= 0 && _fullScreenRx != AllWindows ? _fullScreenRx : _lastShortcutRx;
             if (rx >= _settings.ScreenWindows) rx = 0;
-            OnVideoInput(rx, key == Key.M ? "mute" : key == Key.F ? "quad" : key == Key.Up ? "vol+" : "vol-");
+            OnVideoInput(rx, KeyAction(key));
             return true;
+        }
+
+        private static string KeyAction(Key key)
+        {
+            switch (key)
+            {
+                case Key.M: return "mute";
+                case Key.F: return "quad";
+                case Key.C: return "chat";
+                case Key.Q: return "spectrum";
+                case Key.Up: return "vol+";
+                default: return "vol-";
+            }
+        }
+
+        /// <summary>C: BATC Chat open / hidden.</summary>
+        private void ToggleChat()
+        {
+            if (_chat != null && _chat.IsVisible) _chat.Hide();
+            else OpenChat();
         }
 
         // ------------------------------------------------------------------ pop-out windows
@@ -1143,8 +1166,8 @@ namespace OpenTuner.Linux.UI
             var win = new PopOutWindow(rx, popped.View, _settings.PopOutBounds[rx]);
             win.MediaKey = k =>
             {
-                if (k != Key.M && k != Key.F && k != Key.Up && k != Key.Down) return false;
-                OnVideoInput(rx, k == Key.M ? "mute" : k == Key.F ? "quad" : k == Key.Up ? "vol+" : "vol-");
+                if (k != Key.M && k != Key.F && k != Key.C && k != Key.Q && k != Key.Up && k != Key.Down) return false;
+                OnVideoInput(rx, KeyAction(k));
                 return true;
             };
             _popOuts[rx] = win;
