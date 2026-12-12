@@ -90,6 +90,14 @@ namespace opentuner.ExtraFeatures.BATCWebchat
             wc_settingsManager.SaveSettings(wc_settings);
         }
 
+        /// <summary>The chat window is on screen (C toggles it).</summary>
+        public bool IsShown { get { return _form != null && !_form.IsDisposed && _form.Visible; } }
+
+        public void Hide()
+        {
+            if (_form != null && !_form.IsDisposed) _form.Hide();
+        }
+
         public void Show()
         {
             _form.Show();

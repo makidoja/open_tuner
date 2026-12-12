@@ -71,6 +71,8 @@ namespace opentuner
                         return true;
                     case Keys.M:
                     case Keys.F:
+                    case Keys.C:
+                    case Keys.Q:
                     case Keys.Up:
                     case Keys.Down:
                         if (Shortcut != null && Shortcut(keyData)) return true;
@@ -317,6 +319,8 @@ namespace opentuner
         {
             if (form == null || form.IsDisposed) return false;
             if (key == Keys.F) { ToggleQuad(form); return true; }
+            if (key == Keys.C) { form.ShortcutToggleChat(); return true; }
+            if (key == Keys.Q) { form.ShortcutToggleSpectrum(); return true; }
             int tuner = fixedTuner >= 0 ? fixedTuner : TunerUnderMouse(form);
             if (tuner < 0) tuner = form.LastShortcutTuner;
             if (tuner < 0 || tuner >= Math.Max(1, form.ModernReceiverCount)) tuner = 0;

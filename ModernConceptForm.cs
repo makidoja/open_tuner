@@ -900,6 +900,17 @@ namespace opentuner
 
         internal void ShortcutVolume(int tuner, int step) { WheelVolume(tuner, step); }
 
+        /// <summary>C: BATC Chat open / hidden.</summary>
+        internal void ShortcutToggleChat() { backend.BackendToggleBatcChat(); }
+
+        /// <summary>Q: the QO-100 spectrum on / off (as its toolbar button).</summary>
+        internal void ShortcutToggleSpectrum()
+        {
+            Control[] found = Controls.Find("ModernQo100Check", true);
+            CheckBox qo100 = found.Length > 0 ? found[0] as CheckBox : null;
+            if (qo100 != null) qo100.Checked = !qo100.Checked;
+        }
+
         internal void ShortcutToggleMute(int tuner)
         {
             if (tuner < 0 || tuner >= muteButtons.Length || muteButtons[tuner] == null) return;
@@ -909,10 +920,11 @@ namespace opentuner
         }
 
         /// <summary>Media-player keys in the main window: M mute, F all receivers full screen,
-        /// Up/Down volume. Typing in a text box, list or number box keeps its keys.</summary>
+        /// C BATC Chat, Q QO-100 spectrum, Up/Down volume. Typing in a text box, list or number box keeps its keys.</summary>
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (keyData == Keys.M || keyData == Keys.F || keyData == Keys.Up || keyData == Keys.Down)
+            if (keyData == Keys.M || keyData == Keys.F || keyData == Keys.C || keyData == Keys.Q ||
+                keyData == Keys.Up || keyData == Keys.Down)
             {
                 Control focus = ActiveControl;
                 while (focus is ContainerControl cc && cc.ActiveControl != null) focus = cc.ActiveControl;

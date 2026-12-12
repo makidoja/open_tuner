@@ -160,9 +160,13 @@ namespace opentuner
             left.Controls.Add(ToolButton("PRESETS", delegate { backend.BackendShowPresets(); }));
             left.Controls.Add(ToolButton("RECORDINGS", delegate { backend.BackendOpenRecordingsFolder(); }));
             left.Controls.Add(ToolButton("SNAPSHOTS", delegate { backend.BackendOpenSnapshotsFolder(); }));
-            left.Controls.Add(ToolButton("BATC CHAT", delegate { backend.BackendShowBatcChat(); }));
+            Control chatButton = ToolButton("BATC CHAT", delegate { backend.BackendShowBatcChat(); });
+            new ToolTip().SetToolTip(chatButton, "BATC Chat (key: C)");
+            left.Controls.Add(chatButton);
             left.Controls.Add(ToolButton("STREAMS", delegate { backend.BackendOpenStreams(header.FindForm()); }));
-            left.Controls.Add(ToolButton("FULL SCREEN", delegate { ModernFullscreenSupport.ToggleQuad(header.FindForm() as ModernConceptForm); }));
+            Control fullButton = ToolButton("FULL SCREEN", delegate { ModernFullscreenSupport.ToggleQuad(header.FindForm() as ModernConceptForm); });
+            new ToolTip().SetToolTip(fullButton, "All receivers full screen (key: F)");
+            left.Controls.Add(fullButton);
             left.Controls.Add(ToolButton("MEDIA SETTINGS", delegate { backend.BackendShowGeneralSettings(); }));
 
             sourceSettingsButton = ToolButton("SOURCE SETTINGS ▼", delegate { ShowSourceMenu(backend, sourceCombo); });
@@ -257,6 +261,7 @@ namespace opentuner
 
             brand.Name = "ModernBrandLabel";
             qo100.Name = "ModernQo100Check";
+            new ToolTip().SetToolTip(qo100, "Show or hide the QO-100 wideband spectrum (key: Q)");
             HookTopBarFit(left);
         }
 

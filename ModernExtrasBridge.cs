@@ -11,6 +11,13 @@ namespace opentuner
     {
         public event Action<int, uint, uint> BackendPresetLoaded;
 
+        /// <summary>C key: open BATC Chat, or hide it if it is already open.</summary>
+        public void BackendToggleBatcChat()
+        {
+            if (batc_chat != null && batc_chat.IsShown) { batc_chat.Hide(); return; }
+            BackendShowBatcChat();
+        }
+
         public void BackendShowBatcChat()
         {
             if (videoSource == null)
