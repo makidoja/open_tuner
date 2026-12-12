@@ -1,0 +1,56 @@
+diff --git a/src/leansdr/dvbs2.h b/src/leansdr/dvbs2.h
+index 3ee059a..9c3187c 100644
+--- a/src/leansdr/dvbs2.h
++++ b/src/leansdr/dvbs2.h
+@@ -2212,7 +2212,7 @@ namespace leansdr {
+ 		     pipebuf<int> *_bitcount=NULL,
+ 		     pipebuf<int> *_errcount=NULL)
+       : runnable(sch, "S2 fecdec io"),
+-	batch_size(32),
++	batch_size(getenv("LEANDVB_LDPC_BATCH") ? atoi(getenv("LEANDVB_LDPC_BATCH")) : 32),
+ 	nhelpers(1),
+ 	must_buffer(false),
+ 	in(_in), out(_out),
+@@ -2319,17 +2319,18 @@ namespace leansdr {
+ 	// Child process
+ 	close(tx[1]); dup2(tx[0], 0);
+ 	close(rx[0]); dup2(rx[1], 1);
+-	char mc_arg[16];
++	char mc_arg[16], bs_arg[16];
+ 	sprintf(mc_arg, "%d", pls->modcod);
+-	const char *sf_arg = pls->sf ? "--shortframes" : NULL;
+-	const char *argv[] = { command, "--modcod", mc_arg, sf_arg, NULL };
++	sprintf(bs_arg, "%d", batch_size);
++	const char *argv[] = { command, "--modcod", mc_arg, "--batch-size", bs_arg,
++			       pls->sf ? "--shortframes" : NULL, NULL };
+ 	execve(command, (char *const*)argv, NULL);
+ 	fatal(command);
+       }
+       h->fd_tx = tx[1];  close(tx[0]);
+       h->fd_rx = rx[0];  close(rx[1]);
+ #if 1
+-      h->batch_size = 32;  // TBD
++      h->batch_size = batch_size;  // LEANDVB_LDPC_BATCH (frames per helper batch; latency)
+ #else
+       fprintf(stderr, "DEBUG: Assuming LDPC helper with no latency\n");
+       h->batch_size = 1;  // TBD
+diff --git a/src/leansdr/dvbs2_data.h b/src/leansdr/dvbs2_data.h
+index 7c61dbf..88944ab 100644
+--- a/src/leansdr/dvbs2_data.h
++++ b/src/leansdr/dvbs2_data.h
+@@ -73,11 +73,11 @@
+   static const s2_ldpc_table ldpc_nf_fec13 = 
+     { 120, 60, {
+ 	{12, {34903,20927,32093, 1052,25611,16093,16454, 5520,  506,37399,18518,21120}},
+-	{11, {11636,14594,22158,14763,15333, 6838,22222,37856,14985,31041,18704}},
+-	{13, {32910,17449, 1665,35639,16624,12867,12449,10241,11650,25622,34372,19878,26894}},
++	{12, {11636,14594,22158,14763,15333, 6838,22222,37856,14985,31041,18704,32910}},
++	{12, {17449, 1665,35639,16624,12867,12449,10241,11650,25622,34372,19878,26894}},
+ 	{12, {29235,19780,36056,20129,20029, 5457, 8157,35554,21237, 7943,13873,14980}},
+-	{11, { 9912, 7143,35911,12043,17360,37253,25588,11827,29152,21936,24125}},
+-	{13, {40870,40701,36035,39556,12366,19946,29072,16365,35495,22686,11106, 8756,34863}},
++	{12, { 9912, 7143,35911,12043,17360,37253,25588,11827,29152,21936,24125,40870}},
++	{12, {40701,36035,39556,12366,19946,29072,16365,35495,22686,11106, 8756,34863}},
+ 	{12, {19165,15702,13536,40238, 4465,40034,40590,37540,17162, 1712,20577,14138}},
+ 	{12, {31338,19342, 9301,39375, 3211, 1316,33409,28670,12282, 6118,29236,35787}},
+ 	{12, {11504,30506,19558, 5100,24188,24738,30397,33775, 9699, 6215, 3397,37451}},
