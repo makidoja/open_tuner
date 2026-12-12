@@ -34,6 +34,8 @@ def link(a):
 
 
 all_rel = [r for r in releases() if not r["draft"]]
+# GitHub does not list releases newest first: sort by publish date.
+all_rel.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
 def is_windows(tag):
     return tag.startswith("OpenTuner") or (tag.startswith("DATV-OT-") and "Linux" not in tag)
 
