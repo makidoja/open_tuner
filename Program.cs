@@ -120,7 +120,8 @@ namespace opentuner
                 ModernReceiverBottomLayoutPass.Attach(mainForm);
                 ModernReceiverStatusPass.Attach(mainForm);
                 ModernBatcSpectrumPass.Attach(mainForm);
-                ModernConstellationPass.Attach(mainForm);
+                // The Current tab's Constellation tick box and plot are gone (1.8.3): the constellation
+                // is on the Signal tab with the meters. ModernConstellationPass.Attach(mainForm);
                 ModernRoundedStyle.Attach(mainForm);   // rounded buttons and fields, as the Linux version
 
                 ModernScreenshotMode.Attach(mainForm);
