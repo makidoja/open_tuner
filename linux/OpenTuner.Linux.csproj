@@ -13,9 +13,9 @@
     <AssemblyName>opentuner</AssemblyName>
     <RootNamespace>OpenTuner.Linux</RootNamespace>
     <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
-    <Version>1.8.0</Version>
-    <InformationalVersion>1.8.0</InformationalVersion>
-    <!-- CI passes SourceRevisionId=<commit>: InformationalVersion becomes 1.8.0+<commit>, which the updater compares. -->
+    <Version>1.8.1</Version>
+    <InformationalVersion>1.8.1</InformationalVersion>
+    <!-- CI passes SourceRevisionId=<commit>: InformationalVersion becomes 1.8.1+<commit>, which the updater compares. -->
     <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>$(NoWarn);CS0618;CA1416;CS0168;CS0219;CS0649;CS0414</NoWarn>
