@@ -970,11 +970,28 @@ namespace opentuner
             list[index] = item;
         }
 
+        /// <summary>The modern window handles the mouse wheel's volume steps (tuner, +-step), so the
+        /// receiver's volume slider, mute button and remembered volume follow the wheel.</summary>
+        public event Action<int, int> ModernWheelVolume;
+
+        /// <summary>Show a volume on the receiver's video overlay.</summary>
+        public void BackendShowVolumeOverlay(int tuner, int volume)
+        {
+            if (tuner >= 0 && volume_display.Count > tuner && volume_display[tuner] != null)
+                volume_display[tuner].UpdateVolume(volume);
+        }
+
         private void video_player_MouseWheel(object sender, MouseEventArgs e)
         {
             int wheel_volume_rate = 10;  // todo, maybe turn this into a setting
 
             int video_nr = (int)((Control)sender).Tag;
+
+            if (ModernWheelVolume != null && e.Delta != 0)
+            {
+                ModernWheelVolume(video_nr, e.Delta > 0 ? wheel_volume_rate : -wheel_volume_rate);
+                return;
+            }
 
             if (e.Delta < 0)
             {

@@ -126,7 +126,7 @@ namespace opentuner.MediaSources.Network
                 if (StreamMix.Active) StreamMix.StopIn(rx); else _source.StopWindow(rx);
                 ShowWindows();
             };
-            _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _source.ToggleFavourite(st.Url); Fill(); } };
+            _fav.Click += (o, e) => { var st = Selected(); if (st != null) { _source.ToggleFavourite(StreamUrl(st)); Fill(); } };
             _playUrl.Click += (o, e) => PlayTypedUrl();
             _url.TextChanged += (o, e) => UpdateButtons();
             _buffer.ValueChanged += (o, e) => { s.CachingMs = (int)_buffer.Value; };
@@ -186,7 +186,7 @@ namespace opentuner.MediaSources.Network
                 if (group == "Favourites")
                 {
                     var favs = s.Favourites.Select(u => all.FirstOrDefault(a => string.Equals(a.Url, u, StringComparison.OrdinalIgnoreCase))
-                                                        ?? new BatcStream { Title = UrlTitle(u), Name = "", Description = u, Group = "URL" });
+                                                        ?? new BatcStream { Title = RecentTitle(s, u) ?? UrlTitle(u), Name = "", Description = u, Group = "URL" });
                     items = favs;
                 }
                 else if (group != "All")
@@ -228,6 +228,13 @@ namespace opentuner.MediaSources.Network
         }
 
         private static string StreamUrl(BatcStream st) { return st.Group == "URL" ? st.Description : st.Url; }
+        /// <summary>The name a typed URL was played under (Recent), for its favourite.</summary>
+        private static string RecentTitle(NetworkStreamSettings s, string url)
+        {
+            var r = s.Recent == null ? null : s.Recent.FirstOrDefault(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase));
+            return r != null && !string.IsNullOrWhiteSpace(r.Title) ? r.Title : null;
+        }
+
         private static string UrlTitle(string url)
         {
             string u = (url ?? "").TrimEnd('/');

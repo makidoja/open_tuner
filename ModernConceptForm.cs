@@ -120,6 +120,10 @@ namespace opentuner
 
             backend = new MainForm(args);
             backend.ShowInTaskbar = false;
+            backend.ModernWheelVolume += (t, step) =>
+            {
+                if (InvokeRequired) BeginInvoke((Action)(() => WheelVolume(t, step))); else WheelVolume(t, step);
+            };
             backend.Opacity = 0;
             backend.BackendPrepare();
             backend.BackendSourceData += BackendSourceData;
@@ -883,6 +887,18 @@ namespace opentuner
         private bool IsMuted(int tuner)
         {
             return muteButtons[tuner] != null && muteButtons[tuner].Text == "UNMUTE";
+        }
+
+        /// <summary>Mouse wheel over a receiver's video: a volume step that moves the slider too.</summary>
+        private void WheelVolume(int tuner, int step)
+        {
+            if (tuner < 0 || tuner >= volumeBars.Length || volumeBars[tuner] == null) return;
+            int v = Math.Max(0, Math.Min(100, volumeBars[tuner].Value + step));
+            if (v > 0) savedVolume[tuner] = v;
+            backend.BackendSetVolume(tuner, v);
+            volumeBars[tuner].Value = v;
+            muteButtons[tuner].Text = v == 0 ? "UNMUTE" : "MUTE";
+            backend.BackendShowVolumeOverlay(tuner, v);
         }
 
         private void ToggleMute(int tuner)
