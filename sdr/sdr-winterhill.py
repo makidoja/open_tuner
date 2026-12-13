@@ -458,8 +458,9 @@ class Receiver:
                 time.sleep(1)
                 with self.lock:
                     quiet = time.time() - (self.last_ts or started)
-                if quiet > 6:
-                    log("%s: no picture for 6 s: starting again" % self.name)
+                    limit = 6 if self.last_ts else 12   # the first picture takes longer to come
+                if quiet > limit:
+                    log("%s: no picture for %d s: starting again" % (self.name, limit))
                     p.kill()
                     return
 
