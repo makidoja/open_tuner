@@ -188,7 +188,7 @@ namespace OpenTuner.Linux.UI
             _sdrKitFound.MaxWidth = 370;
             sdr.Add("", _sdrKitFound, 36);
             var sdrNote = LTheme.Label("CONNECT starts the SDR kit's virtual Winter Hill (sdr-winterhill.py) and tunes it here; " +
-                "DISCONNECT stops it. One SDR captures 2.4 MHz (RTL-SDR) or 6 MHz (the others): receivers must be within that of " +
+                "DISCONNECT stops it. One SDR captures 2.4 MHz (RTL-SDR), about 9 MHz (SDRplay) or 6 MHz (the others): receivers must be within that of " +
                 "each other. From an LNB put a 10 dB attenuator and a DC block in front of the SDR. Setup of each SDR: HELP, section 12. " +
                 "DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev (via HB9IIU's SDR-Tiouner).", 11);
             sdrNote.TextWrapping = TextWrapping.Wrap;
