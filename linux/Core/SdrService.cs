@@ -142,12 +142,19 @@ namespace OpenTuner.Linux.Core
                 if (!p.HasExited)
                 {
                     int pid = p.Id;
-                    try { kill(-pid, SIGTERM); } catch { }      // the whole group
+                    // Only the script: it stops its decoders and then closes the SDR properly
+                    // (an SDRplay RSP that is killed stays "in use" to the SDRplay service until
+                    // that service is restarted). Force the whole group only if it hangs.
                     try { kill(pid, SIGTERM); } catch { }
-                    if (!p.WaitForExit(4000))
+                    if (!p.WaitForExit(10000))
                     {
-                        try { kill(-pid, SIGKILL); } catch { }
-                        try { p.Kill(true); } catch { }
+                        Log.Warning("SDR: did not stop within 10 s, forcing it");
+                        try { kill(-pid, SIGTERM); } catch { }
+                        if (!p.WaitForExit(3000))
+                        {
+                            try { kill(-pid, SIGKILL); } catch { }
+                            try { p.Kill(true); } catch { }
+                        }
                     }
                 }
                 Log.Information("SDR: stopped");
