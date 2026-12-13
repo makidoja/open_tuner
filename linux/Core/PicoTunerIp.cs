@@ -499,6 +499,7 @@ namespace OpenTuner.Linux.Core
                 catch (OperationCanceledException) { return; }
                 catch (ObjectDisposedException) { return; }
                 catch (SocketException ex) { Log.Warning("RX{Rx} TS socket: {Msg}", rx + 1, ex.Message); return; }
+                if (_s.SdrMode && !IPAddress.IsLoopback(r.RemoteEndPoint.Address)) continue;   // not ours (see StatusLoop)
                 Pipes[rx].Write(r.Buffer, 0, r.Buffer.Length);
                 Stats[rx].Add(r.Buffer, r.Buffer.Length);
             }
@@ -518,6 +519,10 @@ namespace OpenTuner.Linux.Core
                 // commands never go to a stale saved address.
                 // Each unit has its own status port, so the port says which one sent it.
                 string sender = r.RemoteEndPoint.Address.ToString();
+                // SDR receiver type: only this PC's virtual Winter Hill. A PicoTuner or Winter Hill
+                // on the network that still sends this PC its status would otherwise overwrite it
+                // (lock flapping every second).
+                if (_s.SdrMode && !IPAddress.IsLoopback(r.RemoteEndPoint.Address)) continue;
                 if ((_s.AutoDiscover || string.IsNullOrWhiteSpace(_host[unit])) && sender != _host[unit])
                 {
                     _host[unit] = sender;
