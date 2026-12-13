@@ -54,24 +54,44 @@ def main():
     # The SDRplay service can take a few seconds to release the RSP after the last user closed
     # it (each retune restarts this program): try for up to 10 s.
     import time
-    dev, err = None, None
-    for attempt in range(10):
+    dev, err, attempt = None, None, 0
+
+    def candidates():
+        """What to open: each RSP exactly as SoapySDR lists it (some versions will not open
+        from just driver=sdrplay), then the plain driver string."""
+        out = []
         try:
-            dev = SoapySDR.Device(args)
+            for d in SoapySDR.Device.enumerate("driver=sdrplay"):
+                kw = dict(d)
+                if a.d and kw.get("serial") != a.d:
+                    continue
+                out.append(d)
+        except Exception:
+            pass
+        out.append("driver=sdrplay" + (",serial=" + a.d if a.d else ""))
+        out.append(args)
+        return out
+
+    for attempt in range(10):
+        for c in candidates():
+            try:
+                dev = SoapySDR.Device(c)
+                break
+            except Exception as e:
+                err = e
+        if dev is not None or stop:
             break
-        except Exception as e:
-            err = e
-            if stop:
-                return
-            time.sleep(1)
+        time.sleep(1)
     if dev is None:
+        if stop:
+            return
         try:
             found = [dict(d) for d in SoapySDR.Device.enumerate("driver=sdrplay")]
         except Exception as e:
             found = "enumerate failed: %s" % e
         sys.exit("sdrplay_rx: could not open the RSP (%s); SoapySDR sees: %s\n"
                  "  check with: SoapySDRUtil --find=\"driver=sdrplay\"" % (err, found))
-    if err is not None:
+    if attempt:
         sys.stderr.write("sdrplay_rx: RSP opened after %d s\n" % attempt)
 
     dev.setSampleRate(SOAPY_SDR_RX, 0, a.s)
