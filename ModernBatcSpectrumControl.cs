@@ -39,6 +39,12 @@ namespace opentuner
 
         public bool SdrMode { get { return sdrMode; } }
 
+        // SDR: frames averaged over about a second (steady trace and stations), and the display range
+        // (noise near the bottom, the strongest station near the top), which moves slowly.
+        private double[] sdrAvg;
+        private double sdrRange = 15 * SdrLevelsPerDb;
+        private const double SdrLevelsPerDb = 38000.0 / 30.0;
+
         private static readonly Color Surface = Color.FromArgb(13, 28, 45);
         private static readonly Color Surface2 = Color.FromArgb(18, 38, 60);
         private static readonly Color Border = Color.FromArgb(37, 67, 94);
@@ -131,6 +137,7 @@ namespace opentuner
                 connected = false;
                 lastFrame = DateTime.MinValue;
                 StartMHz = QoStartMHz; SpanMHz = QoSpanMHz;
+                sdrAvg = null;
             }
             if (on)
             {
@@ -177,13 +184,45 @@ namespace opentuner
                 ushort[] data = new ushort[n];
                 Buffer.BlockCopy(p, 22, data, 0, 2 * n);
                 double start = centre - span / 2;
-                List<signal.Sig> found = DetectSdrSignals(data, start, span);
+                bool moved = Math.Abs(start - StartMHz) > 0.001 || Math.Abs(span - SpanMHz) > 0.001;
+                double[] avg = sdrAvg;   // (switching the source resets it from the UI thread)
+                if (avg == null || avg.Length != n || moved)
+                {
+                    avg = new double[n];
+                    for (int i = 0; i < n; i++) avg[i] = data[i];
+                    sdrAvg = avg;
+                }
+                else
+                {
+                    for (int i = 0; i < n; i++) avg[i] = 0.8 * avg[i] + 0.2 * data[i];
+                }
+                // Stations from the average, smoothed over 5 bins across frequency.
+                ushort[] smooth = new ushort[n];
+                for (int i = 0; i < n; i++)
+                {
+                    double sum = 0; int c = 0;
+                    for (int k = Math.Max(0, i - 2); k <= Math.Min(n - 1, i + 2); k++) { sum += avg[k]; c++; }
+                    smooth[i] = (ushort)Math.Max(0, Math.Min(65535, sum / c));
+                }
+                List<signal.Sig> found = DetectSdrSignals(smooth, start, span);
+                // Display: noise near the bottom, the strongest station near the top.
+                ushort[] sortedLevels = (ushort[])smooth.Clone();
+                Array.Sort(sortedLevels);
+                double floor = sortedLevels[n / 3], peak = sortedLevels[n - 1 - n / 200];
+                double want = Math.Max(10 * SdrLevelsPerDb, (peak - floor) * 1.15);
+                sdrRange = want > sdrRange ? want : 0.97 * sdrRange + 0.03 * want;
+                ushort[] shown = new ushort[n];
+                for (int i = 0; i < n; i++)
+                {
+                    double v = 0.06 + 0.9 * (avg[i] - floor) / sdrRange;       // fraction of the height
+                    shown[i] = (ushort)Math.Max(0, Math.Min(65535, v * 65535.0 / 1.55));
+                }
                 lock (sync)
                 {
-                    if (Math.Abs(start - StartMHz) > 0.001 || Math.Abs(span - SpanMHz) > 0.001)
+                    if (moved)
                         for (int i = 0; i < tuned.Length; i++) tuned[i] = null;
                     StartMHz = start; SpanMHz = span;
-                    fft = data; signals = found;
+                    fft = shown; signals = found;
                     lastFrame = DateTime.Now; connected = true;
                 }
                 SafeInvalidate();
@@ -201,7 +240,7 @@ namespace opentuner
             Array.Sort(sorted);
             double floor = sorted[sorted.Length / 3];
             double dbStep = 38000.0 / 30.0;   // levels per dB, as sdrwh scales them
-            double threshold = floor + 6 * dbStep;
+            double threshold = floor + 5 * dbStep;
             double binMHz = spanMHz / d.Length;
             int i = 0;
             while (i < d.Length)
