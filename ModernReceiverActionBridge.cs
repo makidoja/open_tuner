@@ -15,6 +15,30 @@ namespace opentuner
             return _ts_recorders[tuner].record;
         }
 
+        /// <summary>Stream output (the original "U" button): this receiver's TS by UDP to the
+        /// address and port in Settings (UDP Streaming Settings). Returns whether it now streams.</summary>
+        public bool BackendToggleUdpStream(int tuner)
+        {
+            if (_ts_streamers == null || tuner < 0 || tuner >= _ts_streamers.Count || _ts_streamers[tuner] == null)
+                return false;
+            _ts_streamers[tuner].stream = !_ts_streamers[tuner].stream;
+            Serilog.Log.Information("RX {Rx}: UDP stream output {State} ({Target})", (char)('A' + tuner),
+                _ts_streamers[tuner].stream ? "on" : "off", BackendUdpTarget(tuner));
+            return _ts_streamers[tuner].stream;
+        }
+
+        public bool BackendIsUdpStreaming(int tuner)
+        {
+            return _ts_streamers != null && tuner >= 0 && tuner < _ts_streamers.Count &&
+                   _ts_streamers[tuner] != null && _ts_streamers[tuner].stream;
+        }
+
+        public string BackendUdpTarget(int tuner)
+        {
+            if (_settings == null || tuner < 0 || tuner >= 4) return "";
+            return _settings.streamer_udp_hosts[tuner] + ":" + _settings.streamer_udp_ports[tuner];
+        }
+
         public bool BackendIsRecording(int tuner)
         {
             return _ts_recorders != null && tuner >= 0 && tuner < _ts_recorders.Count &&

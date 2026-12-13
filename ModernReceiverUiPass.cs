@@ -109,6 +109,25 @@ namespace opentuner
                     };
                 }
 
+                Button udp = FindButton(card, "UDP");
+                if (udp != null)
+                {
+                    ToolTip udpTip = new ToolTip();
+                    Action showUdp = delegate
+                    {
+                        bool on = backend.BackendIsUdpStreaming(captured);
+                        udp.BackColor = on ? Color.FromArgb(17, 91, 59) : Color.FromArgb(18, 38, 60);
+                        udp.FlatAppearance.BorderColor = on ? Color.FromArgb(38, 140, 86) : Color.FromArgb(37, 67, 94);
+                        udpTip.SetToolTip(udp, on
+                            ? "Streaming this receiver's TS to udp://" + backend.BackendUdpTarget(captured) + "  (click to stop)"
+                            : "Stream output: send this receiver's transport stream by UDP to " + backend.BackendUdpTarget(captured) +
+                              "  (change it in Settings, UDP Streaming Settings)");
+                    };
+                    udp.Click += delegate { backend.BackendToggleUdpStream(captured); showUdp(); };
+                    udp.MouseEnter += delegate { showUdp(); };
+                    showUdp();
+                }
+
                 Button snapshot = FindButton(card, "SNAPSHOT");
                 if (snapshot != null)
                 {

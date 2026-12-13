@@ -329,11 +329,12 @@ namespace opentuner
                 Button mute = FindByName<Button>(root, "ModernReceiverMute" + tuner);
                 Button record = FindByName<Button>(root, "ModernReceiverRecord" + tuner);
                 Button snapshot = FindByName<Button>(root, "ModernReceiverSnapshot" + tuner);
+                Button udp = FindByName<Button>(root, "ModernReceiverUdp" + tuner);
                 Button fullscreen = FindByName<Button>(root, "ModernReceiverFullscreen" + tuner);
                 Label locked = FindByName<Label>(root, "ModernReceiverLock" + tuner);
                 Label service = FindByName<Label>(root, "ModernReceiverService" + tuner);
                 foreach (Control item in new Control[] {
-                    volIcon, volume, mute, record, snapshot, fullscreen, locked, service })
+                    volIcon, volume, mute, record, snapshot, udp, fullscreen, locked, service })
                 {
                     if (item != null && item.Parent != header)
                         header.Controls.Add(item);
@@ -409,6 +410,7 @@ namespace opentuner
                 // button by "SNAPSHOT" and restores whatever text it had after "✓ SAVED").
                 if (snapshot != null && snapshot.Text == "▣ SNAPSHOT") snapshot.Text = "SNAPSHOT";
                 if (snapshot != null) { snapshot.Bounds = new Rectangle(x, 5, tight ? 72 : 89, 27); x += tight ? 74 : 93; }
+                if (udp != null) { udp.Bounds = new Rectangle(x, 5, tight ? 38 : 46, 27); x += tight ? 40 : 50; }
                 if (fullscreen != null) { fullscreen.Bounds = new Rectangle(x, 5, tight ? 29 : 34, 27); x += tight ? 31 : 39; }
                 // Lock state follows the controls directly and the service
                 // callsign takes all remaining width, so long names fit.

@@ -588,6 +588,8 @@ namespace opentuner
 
             Button record = FlatButton("● RECORD", false); record.Name = "ModernReceiverRecord" + tuner; record.Location = new Point(282, 95); record.Size = new Size(88, 32); controls.Controls.Add(record);
             Button snap = FlatButton("▣ SNAPSHOT", false); snap.Name = "ModernReceiverSnapshot" + tuner; snap.Location = new Point(378, 95); snap.Size = new Size(96, 32); controls.Controls.Add(snap);
+            // Stream output (the original OpenTuner's "U" button): this receiver's TS by UDP.
+            Button udp = FlatButton("UDP", false); udp.Name = "ModernReceiverUdp" + tuner; udp.Location = new Point(378, 95); udp.Size = new Size(46, 32); controls.Controls.Add(udp);
             Button full = FlatButton("⛶", false); full.Name = "ModernReceiverFullscreen" + tuner; full.Location = new Point(482, 95); full.Size = new Size(46, 32); controls.Controls.Add(full);
 
             Label hint = new Label { Text = "Frequency and SR edit boxes are independent from live telemetry", Location = new Point(4, 142), AutoSize = true, ForeColor = Muted, Font = new Font("Segoe UI", 8.5f) };
