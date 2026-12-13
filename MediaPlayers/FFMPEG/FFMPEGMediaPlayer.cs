@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -251,31 +251,24 @@ namespace opentuner.MediaPlayers.FFMPEG
                     buildLen = queue_count;
                 }
 
-                int counter = 0;
-
-                while (counter < buildLen)
+                // One atomic dequeue: the queue can be cleared between Count and Dequeue (retune, stop),
+                // and the old byte loop then spun for ever logging.
+                byte[] chunk = new byte[Math.Max(1, buildLen)];
+                int received = ts_data_queue.Dequeue(chunk, 0, buildLen);
+                int first = 0;
+                if (!ts_sync)
                 {
-                    if (ts_data_queue.Count > 0)
-                    {
-                        raw_ts_data = ts_data_queue.Dequeue();
-
-                        if (ts_sync == false && raw_ts_data != 0x47)
-                        {
-                            buildLen--;
-                            continue;
-                        }
-                        else
-                        {
-                            ts_sync = true;
-                            buffer[counter++] = raw_ts_data;
-                        }
-                    }
-                    else
-                    {
-                        Log.Information("Warning: Trying to dequeue, but nothing available : ffmpeg: read : " + queue_count.ToString());
-                    }
+                    while (first < received && chunk[first] != 0x47) first++;
+                    if (first < received) ts_sync = true;
                 }
-                return buildLen;
+                int n = received - first;
+                if (n > 0)
+                {
+                    Array.Copy(chunk, first, buffer, offset, n);
+                    return n;
+                }
+                if (end) return 0;
+                return ReadTransportStream(buffer, offset, count);   // nothing usable yet (0 would mean the end)
             }
 
             Log.Information("TS StreamInput: Shouldn't be here");

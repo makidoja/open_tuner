@@ -132,20 +132,14 @@ namespace opentuner
                                 continue;
                             }
 
+                            // One atomic dequeue: the queue can be cleared meanwhile (retune), and the
+                            // old byte loop then spun for ever logging.
                             byte[] dt = new byte[188];
-                            int count = 0;
-
-                            while (count < 188)
+                            int count = ts_data_queue.Dequeue(dt, 0, 188);
+                            if (count < 188)
                             {
-                                if (ts_data_queue.Count > 0)
-                                {
-                                    data = ts_data_queue.Dequeue();
-                                    dt[count++] = data;
-                                }
-                                else
-                                {
-                                    Log.Information("Warning: Trying to dequeue, but no bytes : TSUdpThread");
-                                }
+                                ts_sync = false;   // a partial packet: find the next sync byte
+                                continue;
                             }
 
                             udpClient.Send(dt, count, new IPEndPoint(vlcIpAddress, vlcPort));

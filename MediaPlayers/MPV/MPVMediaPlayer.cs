@@ -215,72 +215,45 @@ namespace opentuner.MediaPlayers.MPV
                         ts_sync = true;
                 }
 
-                int timeout = 0;
-
-                while (_videoBuffer.Count < 2000)
+                // Dequeue in one atomic call: the buffer can be cleared between a Count check and a
+                // Dequeue (retune, stop). The old byte-by-byte loop then never advanced, logging
+                // "Failing to dequeue" without end (1 GB of log) and freezing the player (as fixed for VLC).
+                int request = (int)Math.Max(1, Math.Min(numbytes, 65536));
+                byte[] data = new byte[request];
+                int waited = 0;
+                while (true)
                 {
-
                     if (stopFlag == true)
-                    {
-                        //Log.Information("Stop Requested");
                         return 0;
+
+                    if (_videoBuffer.Count >= 2000 || waited >= 1000)
+                    {
+                        int received = _videoBuffer.Dequeue(data, 0, request);
+                        if (received > 0)
+                        {
+                            int first = 0;
+                            if (!ts_sync)
+                            {
+                                while (first < received && data[first] != 0x47)
+                                    first++;
+                                if (first == received)
+                                    continue;   // no sync byte in this block: read on
+                                ts_sync = true;
+                            }
+                            int n = received - first;
+                            Marshal.Copy(data, first, buf, n);
+                            return n;
+                        }
                     }
 
-                    if (timeout > 5000)
+                    if (waited > 5000)
                     {
                         Log.Information("MyStream : Read Timeout");
                         return 0;
                     }
 
                     Thread.Sleep(5);
-                    timeout += 5;
-                }
-
-                int queue_count = _videoBuffer.Count;
-
-                if (queue_count > 0)
-                {
-                    //RawTSData raw_ts_data = null;
-                    byte raw_ts_data = 0;
-
-                    Int64 buildLen = numbytes;
-
-                    if (queue_count < buildLen)
-                    {
-                        buildLen = queue_count;
-                    }
-
-                    byte[] ts_data = new byte[buildLen];
-
-                    int counter = 0;
-
-                    while (counter < buildLen)
-                    {
-                        if (_videoBuffer.Count > 0)
-                        {
-                            raw_ts_data = _videoBuffer.Dequeue();
-
-
-                            if (ts_sync == false && raw_ts_data != 0x47)
-                            {
-                                buildLen--;
-                                continue;
-                            }
-                            else
-                            {
-                                ts_sync = true;
-                                ts_data[counter++] = raw_ts_data;
-                            }
-                        }
-                        else
-                        {
-                            Log.Information("Warning: Failing to dequeue, nothing to dequeue: TSStream");
-                        }
-                    }
-
-                    Marshal.Copy(ts_data.ToArray(), 0, buf, ts_data.Length);
-                    return ts_data.Length;
-
+                    waited += 5;
                 }
             }
             catch (Exception ex)
