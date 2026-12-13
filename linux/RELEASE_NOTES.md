@@ -1,13 +1,18 @@
-## DATV-OT for Linux 1.8.5
+## DATV-OT for Linux 1.9.0
 
-### New: an SDR as your receiver
+Windows and Linux are both version 1.9.0 from this release. Windows now has SDR on this PC too.
 
-- **SDR on this PC:** a new receiver type in Settings. An RTL-SDR, SDRplay RSP, HackRF, PlutoSDR or LimeSDR becomes up to **four receivers at once**: one SDR captures a slice of the band (2.4 MHz with an RTL-SDR, 6 MHz with the others) and each receiver decodes a station inside it. CONNECT starts it, every receiver gets its last station, and you tune as usual. The LNB's frequency error is found once and remembered.
-- **A sensitive decoder:** DVB-S2 is decoded by OnAir's receiver, about 4 dB more sensitive than leandvb (QPSK 2/3 decodes down to MER ≈ 4), finding the symbol rate, MODCOD, frame size and pilots itself. Each receiver uses about 10–15 % of one CPU core; a CPU with AVX2 is needed.
-- Everything comes with DATV-OT. Each SDR needs its driver once (HELP, section 12). From an LNB, put a DC block and about 10 dB of attenuation in front of the SDR.
+### New
 
-Thanks to Daniel HB9IIU, whose SDR-Tiouner showed the way and carries the decoder sources. The DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev. OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md
+- **SDR spectrum.** **QO-100** and **SDR** buttons in the spectrum's top bar choose between the BATC wideband spectrum and the spectrum of the SDR on this PC. The SDR spectrum also works away from QO-100. Click a station to tune a receiver.
+- **UDP stream output.** A **UDP** button on each receiver sends its transport stream to an address and port, as the original OpenTuner's U button did. They are set in Settings → *Stream output (UDP)*, and default to 127.0.0.1, ports 5000 to 5003.
 
-**Install:** download `DATV-OT-1.8.5-Linux-Install.run` and run `sh DATV-OT-1.8.5-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
+### Changed
+
+- **The QO-100 SPECTRUM button is now SPECTRUM.**
+
+The DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev. OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md. Thanks to Daniel HB9IIU (SDR-Tiouner).
+
+**Install:** download `DATV-OT-1.9.0-Linux-Install.run` and run `sh DATV-OT-1.9.0-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
 
 Feedback and bug reports: jim@m0cke.co.uk. If DATV-OT is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
