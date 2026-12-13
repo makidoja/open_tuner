@@ -45,6 +45,10 @@ namespace OpenTuner.Linux.Core
         public string SdrFolder { get; set; } = "";
         public int SdrBasePort { get; set; } = 9900;
 
+        // ---- stream output (as the original OpenTuner's UDP Stream): each receiver's TS to an address
+        public string[] UdpOutHost { get; set; } = { "127.0.0.1", "127.0.0.1", "127.0.0.1", "127.0.0.1" };
+        public int[] UdpOutPort { get; set; } = { 5000, 5001, 5002, 5003 };
+
         // ---- 3 = MiniTiouner on USB (RX A / B) + a network receiver (RX C / D)
         [JsonIgnore]
         public bool CombinedMode => ReceiverType == 3;
@@ -296,6 +300,13 @@ namespace OpenTuner.Linux.Core
             UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
             if (ReceiverType < 0 || ReceiverType > 5) ReceiverType = 0;
             if (SdrDevice < 0 || SdrDevice > 4) SdrDevice = 1;
+            UdpOutHost = Fit(UdpOutHost, 4, "127.0.0.1");
+            UdpOutPort = Fit(UdpOutPort, 4, 5000);
+            for (int i = 0; i < 4; i++)
+            {
+                if (string.IsNullOrWhiteSpace(UdpOutHost[i])) UdpOutHost[i] = "127.0.0.1";
+                if (UdpOutPort[i] < 1 || UdpOutPort[i] > 65535) UdpOutPort[i] = 5000 + i;
+            }
             if (SdrReceivers < 1 || SdrReceivers > 4) SdrReceivers = 2;
             if (SdrRollOff < 0 || SdrRollOff > 2) SdrRollOff = 0;
             if (StreamWindows != 1 && StreamWindows != 2) StreamWindows = 4;

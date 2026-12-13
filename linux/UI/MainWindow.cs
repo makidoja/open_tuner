@@ -31,6 +31,8 @@ namespace OpenTuner.Linux.UI
         private readonly NetworkStreamSource _net = new NetworkStreamSource();
         /// <summary>SDR receiver type: the virtual Winter Hill this PC runs.</summary>
         private readonly SdrService _sdr = new SdrService();
+        /// <summary>Stream output: each receiver's TS by UDP (the UDP button).</summary>
+        private readonly UdpTsOutput[] _udpOut = { new UdpTsOutput(), new UdpTsOutput(), new UdpTsOutput(), new UdpTsOutput() };
         private IReceiverSource Current => _active ?? (_settings.StreamMode ? _net : _settings.CombinedMode ? _combined : _settings.UsbMode ? (IReceiverSource)_usb : _pico);
         private readonly ReceiverPanel[] _panels = new ReceiverPanel[4];
         private readonly IVideoPlayer[] _players = new IVideoPlayer[4];
@@ -299,6 +301,7 @@ namespace OpenTuner.Linux.UI
                 p.VolumeChanged += (r, v) => { _settings.Volume[r] = v; _players[r]?.SetVolume(v); };
                 p.MuteChanged += (r, m) => { _settings.Muted[r] = m; _players[r]?.SetMute(m); };
                 p.SnapshotRequested += r => Snapshot(r);
+                p.UdpRequested += r => ToggleUdp(r);
                 p.StopStreamRequested += r => { StopStreamIn(r); _streams?.Refresh(); };
                 p.FullScreenRequested += r => ToggleFullScreen(r);
                 p.PopOutRequested += r => PopOut(r);
@@ -337,6 +340,9 @@ namespace OpenTuner.Linux.UI
             // ---- receiver events (background threads -> UI thread)
             _usb2.Exclude = () => _usb.ClaimedPaths;
             _combined = new CombinedSource(_usb, _pico, _usb2);
+            // Every receiver's TS passes a pipe: the UDP stream output copies it from there.
+            foreach (var src in new IReceiverSource[] { _pico, _usb, _usb2, _net })
+                foreach (var pipe in src.Pipes) pipe.Tap = OnTsTap;
             _net.Bind(_settings);
             foreach (IReceiverSource source in new IReceiverSource[] { _pico, _usb, _combined, _net })
             {
@@ -1189,6 +1195,44 @@ namespace OpenTuner.Linux.UI
             }
         }
 
+        /// <summary>TS on its way to a player: to the UDP output of the window it feeds (any thread).</summary>
+        private void OnTsTap(TsPipe pipe, byte[] data, int offset, int length)
+        {
+            for (int rx = 0; rx < 4; rx++)
+            {
+                var o = _udpOut[rx];
+                if (!o.Enabled) continue;
+                var src = Current;
+                var pipes = _settings.IsStreamWindow(rx) ? _net.Pipes : src.Pipes;
+                if (rx < pipes.Length && ReferenceEquals(pipes[rx], pipe)) o.Write(data, offset, length);
+            }
+        }
+
+        private void ToggleUdp(int rx)
+        {
+            if (rx < 0 || rx > 3) return;
+            var o = _udpOut[rx];
+            string name = "RX " + (char)('A' + rx);
+            if (o.Enabled)
+            {
+                o.Stop();
+                _panels[rx].SetUdp(false, "");
+                _statusText.Text = name + ": stream output stopped";
+                Log.Information("{Rx}: UDP stream output stopped", name);
+                return;
+            }
+            string error;
+            if (!o.Start(_settings.UdpOutHost[rx], _settings.UdpOutPort[rx], out error))
+            {
+                _statusText.Text = name + ": stream output not started (" + error + "): check SETTINGS > Stream output";
+                return;
+            }
+            _panels[rx].SetUdp(true, o.Target);
+            _statusText.Text = name + ": streaming the TS to udp://" + o.Target + "  (VLC: udp://@" +
+                               (o.Target.StartsWith("127.") ? ":" + _settings.UdpOutPort[rx] : o.Target) + ")";
+            Log.Information("{Rx}: UDP stream output to {Target}", name, o.Target);
+        }
+
         private void StepVolume(int rx, int step)
         {
             int v = Math.Max(0, Math.Min(100, _settings.Volume[rx] + step));
@@ -1454,6 +1498,7 @@ namespace OpenTuner.Linux.UI
             if (!_settings.RememberMute) for (int i = 0; i < 4; i++) _settings.Muted[i] = false;
             try { _chat?.Shutdown(); } catch { }
             try { _sdr.Stop(); } catch { }
+            foreach (var o in _udpOut) o.Stop();
             _settings.Save();
             _timer.Stop();
             _tsTimer.Stop();

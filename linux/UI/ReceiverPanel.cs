@@ -36,7 +36,9 @@ namespace OpenTuner.Linux.UI
         private readonly TextBlock _dot, _title, _service, _bigFreq, _merText, _marginText, _data1, _data2;
         /// <summary>A stream's URL under the two columns, wrapped (and selectable) so it is never cut off.</summary>
         private readonly SelectableTextBlock _dataUrl;
-        private readonly Button _snapshot, _full;
+        private readonly Button _snapshot, _full, _udp;
+        /// <summary>The UDP button: send this receiver's TS to the address in Settings, or stop.</summary>
+        public event Action<int> UdpRequested;
         // The speaker is the mute control (no MUTE button): white with sound waves,
         // red with a line through it when muted. Click to toggle.
         private readonly Border _speaker;
@@ -113,6 +115,10 @@ namespace OpenTuner.Linux.UI
             _volume.PropertyChanged += (s, e) => { if (e.Property == RangeBase.ValueProperty) VolumeChanged?.Invoke(Rx, (int)_volume.Value); };
             _snapshot = LTheme.Button("SNAPSHOT");
             _snapshot.Click += (s, e) => SnapshotRequested?.Invoke(Rx);
+            _udp = LTheme.Button("UDP");
+            _udp.MinWidth = 46;
+            _udp.Click += (s, e) => UdpRequested?.Invoke(Rx);
+            ToolTip.SetTip(_udp, "Stream output: send this receiver's transport stream by UDP (address and port: Settings)");
             _full = LTheme.Button("");
             _full.Content = FullScreenIcon();
             _full.MinWidth = 36;
@@ -137,10 +143,11 @@ namespace OpenTuner.Linux.UI
             _lockBadge = new Border { Child = _lockText, Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(3), Padding = new Thickness(10, 4), MinWidth = 86, Margin = new Thickness(8, 0, 10, 0) };
             _service = new TextBlock { Text = "", FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
-            var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,*"), Height = 34, Margin = new Thickness(0, 0, 0, 6) };
+            var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*"), Height = 34, Margin = new Thickness(0, 0, 0, 6) };
             Add(header, _dot, 0); Add(header, _title, 1); Add(header, _speaker, 2); Add(header, _volume, 3);
             _lockBadge.PointerPressed += (s, e) => { if (_showingStream) StopStreamRequested?.Invoke(Rx); };
-            Add(header, _snapshot, 4); Add(header, _full, 5); Add(header, _lockBadge, 6); Add(header, _service, 7);
+            Add(header, _snapshot, 4); Add(header, _udp, 5); Add(header, _full, 6); Add(header, _lockBadge, 7); Add(header, _service, 8);
+            _udp.Margin = new Thickness(0, 2, 4, 2);
             _speaker.Margin = new Thickness(0, 2, 0, 2);
             _snapshot.Margin = new Thickness(4, 2, 4, 2);
             _full.Margin = new Thickness(0, 2, 0, 2);
@@ -357,6 +364,14 @@ namespace OpenTuner.Linux.UI
 
         /// <summary>Quad mode: width of the tabs / tune column (narrower on small screens).</summary>
         public void SetSideWidth(double width) { _side.Width = width; }
+
+        /// <summary>The UDP button lit while this receiver's TS is being sent, with where to.</summary>
+        public void SetUdp(bool on, string target)
+        {
+            LTheme.Paint(_udp, on ? LTheme.GreenFill : LTheme.Surface2, on ? LTheme.GreenBorder : LTheme.Border);
+            ToolTip.SetTip(_udp, on ? "Streaming this receiver's TS to udp://" + target + "  (click to stop)"
+                                    : "Stream output: send this receiver's transport stream by UDP (address and port: Settings)");
+        }
 
         /// <summary>Narrow panels: shorter volume slider so the lock badge and callsign fit.</summary>
         public void SetCompact(bool compact)

@@ -24,9 +24,13 @@ namespace OpenTuner.Linux.Core
 
         public int Count { get { lock (_lock) return _count; } }
 
+        /// <summary>Sees every write (any thread), e.g. the UDP stream output. Must not block.</summary>
+        public Action<TsPipe, byte[], int, int> Tap { get; set; }
+
         public void Write(byte[] data, int offset, int length)
         {
             if (length <= 0) return;
+            try { Tap?.Invoke(this, data, offset, length); } catch { }
             lock (_lock)
             {
                 if (_closed) return;

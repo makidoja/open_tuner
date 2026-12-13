@@ -37,6 +37,7 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _sdrGain, _sdrFolder;
         private readonly TextBlock _sdrGainLabelNote, _sdrKitFound;
         private Control[] _sdrSections = new Control[0];
+        private readonly TextBox[] _udpHost = new TextBox[4], _udpPort = new TextBox[4];
 
         public SettingsWindow(LinuxSettings settings, PicoTunerIp pico = null)
         {
@@ -353,6 +354,25 @@ namespace OpenTuner.Linux.UI
             var streamCard = LTheme.Card(streams.Grid);
             _streamSections = new Control[] { streamHead, streamCard };
 
+            // ---- stream output: each receiver's TS by UDP (the UDP button on each receiver)
+            var udp = new LTheme.FieldGrid(220);
+            for (int i = 0; i < 4; i++)
+            {
+                _udpHost[i] = LTheme.TextBox(); _udpHost[i].Text = _s.UdpOutHost[i];
+                _udpPort[i] = LTheme.TextBox(); _udpPort[i].Text = _s.UdpOutPort[i].ToString(CultureInfo.InvariantCulture);
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,90") };
+                Grid.SetColumn(_udpPort[i], 2);
+                row.Children.Add(_udpHost[i]); row.Children.Add(_udpPort[i]);
+                udp.Add("RX " + (char)('A' + i) + ": address, port", row);
+            }
+            var udpNote = LTheme.Label("The UDP button on a receiver sends its transport stream, untouched, here: 127.0.0.1 for this PC " +
+                "(VLC: udp://@:5000, OBS: Media Source udp://127.0.0.1:5000), another PC's address, or a multicast group (239.x.x.x).", 11);
+            udpNote.TextWrapping = TextWrapping.Wrap;
+            udpNote.MaxWidth = 370;
+            udp.Add("", udpNote, 62);
+            var udpHead = Section("STREAM OUTPUT  (UDP)");
+            var udpCard = LTheme.Card(udp.Grid);
+
             // ---- stream windows beside the receivers (any tuner type)
             var extra = new LTheme.FieldGrid(220);
             _streamExtra = LTheme.Combo();
@@ -371,7 +391,7 @@ namespace OpenTuner.Linux.UI
 
             var combinedHead = Section("TWO RECEIVERS  (RX A / B on USB, RX C / D on the second)");
             var combinedCard = LTheme.Card(combined.Grid);
-            foreach (var c in new Control[] { streamHead, streamCard, extraHead, extraCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, sdrHead, sdrCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
+            foreach (var c in new Control[] { streamHead, streamCard, udpHead, udpCard, extraHead, extraCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, sdrHead, sdrCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
             _ipSections = new Control[] { ipHead, ipCard };
             _secondSections = new Control[] { secondHead, secondCard };
             _whSections = new Control[] { whHead, whCard };
@@ -610,6 +630,18 @@ namespace OpenTuner.Linux.UI
                 _s.SdrReceivers = _sdrReceivers.SelectedIndex + 1;
                 _s.SdrRollOff = _sdrRollOff.SelectedIndex;
                 _s.SdrFolder = (_sdrFolder.Text ?? "").Trim();
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                System.Net.IPAddress uip;
+                int uport;
+                string h = (_udpHost[i].Text ?? "").Trim();
+                if (!System.Net.IPAddress.TryParse(h, out uip) || uip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                { _error.Text = "Stream output RX " + (char)('A' + i) + ": enter an IPv4 address, e.g. 127.0.0.1."; _udpHost[i].Focus(); return false; }
+                if (!int.TryParse(_udpPort[i].Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out uport) || uport < 1024 || uport > 65535)
+                { _error.Text = "Stream output RX " + (char)('A' + i) + ": port 1024-65535, e.g. " + (5000 + i) + "."; _udpPort[i].Focus(); return false; }
+                _s.UdpOutHost[i] = h;
+                _s.UdpOutPort[i] = uport;
             }
             _s.CheckUpdates = _checkUpdates.IsChecked == true;
             _s.ReceiverType = _type.SelectedIndex;
