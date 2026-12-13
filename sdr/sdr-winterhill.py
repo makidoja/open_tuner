@@ -604,7 +604,7 @@ def main():
     ap.add_argument("--sdr", choices=["rtl", "sdrplay"], default="rtl",
                     help="rtl (RTL-SDR, default) or sdrplay (RSP1A etc.: SDRplay API + SoapySDR)")
     ap.add_argument("--gain", default="40", help="RTL-SDR gain in dB (default 40)")
-    ap.add_argument("--lna-state", type=int, default=4, help="SDRplay RF gain reduction step, 0 = most gain (default 4)")
+    ap.add_argument("--lna-state", type=int, default=2, help="SDRplay RF gain reduction step, 0 = most gain (default 2)")
     ap.add_argument("--if-gr", type=int, default=None, help="SDRplay IF gain reduction 20-59 dB (default AGC)")
     ap.add_argument("--ppm", type=int, default=0, help="RTL-SDR frequency correction (default 0)")
     ap.add_argument("--device", default=None, help="RTL-SDR device index / SDRplay serial number")

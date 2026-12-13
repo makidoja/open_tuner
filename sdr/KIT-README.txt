@@ -67,8 +67,11 @@ SDRPLAY RSP (RSP1A, RSP1B, RSPdx ...) instead of an RTL-SDR
        cd SoapySDRPlay3 && mkdir build && cd build && cmake .. && make && sudo make install && sudo ldconfig
   3. Check:  SoapySDRUtil --find="driver=sdrplay"     (should list the RSP)
   Then:   ./sdr-winterhill.py --sdr sdrplay --roll-off 0.20
-  Options: --lna-state 0..9 (RF gain reduction, 0 = most gain, default 4; lower it if MER is poor,
-  raise it if strong stations overload), --if-gr 20..59 (fixed IF gain reduction; default AGC),
+  An LNB gives the RSP far more signal than it needs and overloads it (low MER even on a strong
+  station). Put a 10 dB attenuator (after a DC block) in front of the RSP; on M0CKE's RSP1,
+  10 dB plus --lna-state 2 gave the best MER.
+  Options: --lna-state (RF gain reduction, 0 = most gain; RSP1 0-3, RSP1A 0-9; default 2; step it
+  and watch the MER with --debug), --if-gr 20..59 (fixed IF gain reduction; default AGC),
   --sample-rate (default 6000000). The RSP's bias-T stays off: power the LNB as before.
 
 What to report

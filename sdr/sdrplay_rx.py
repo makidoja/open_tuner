@@ -37,8 +37,8 @@ def main():
     ap = argparse.ArgumentParser(description="SDRplay RSP -> s16 I/Q on stdout")
     ap.add_argument("-f", type=float, required=True, help="centre frequency, Hz")
     ap.add_argument("-s", type=float, default=6e6, help="sample rate, Hz (default 6000000)")
-    ap.add_argument("--lna-state", type=int, default=4,
-                    help="RF gain reduction step (0 = most gain; RSP1A at L-band 0-9; default 4)")
+    ap.add_argument("--lna-state", type=int, default=2,
+                    help="RF gain reduction step (0 = most gain; RSP1 0-3, RSP1A at L-band 0-9; default 2)")
     ap.add_argument("--if-gr", type=int, default=None,
                     help="IF gain reduction in dB, 20-59 (default: AGC)")
     ap.add_argument("-d", default=None, help="device serial number (first RSP if not given)")
