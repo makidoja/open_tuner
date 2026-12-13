@@ -51,11 +51,28 @@ def main():
     args = {"driver": "sdrplay"}
     if a.d:
         args["serial"] = a.d
-    try:
-        dev = SoapySDR.Device(args)
-    except Exception as e:
-        sys.exit("sdrplay_rx: no SDRplay device (%s). Is the SDRplay API service running?\n"
-                 "  check with: SoapySDRUtil --find=\"driver=sdrplay\"" % e)
+    # The SDRplay service can take a few seconds to release the RSP after the last user closed
+    # it (each retune restarts this program): try for up to 10 s.
+    import time
+    dev, err = None, None
+    for attempt in range(10):
+        try:
+            dev = SoapySDR.Device(args)
+            break
+        except Exception as e:
+            err = e
+            if stop:
+                return
+            time.sleep(1)
+    if dev is None:
+        try:
+            found = [dict(d) for d in SoapySDR.Device.enumerate("driver=sdrplay")]
+        except Exception as e:
+            found = "enumerate failed: %s" % e
+        sys.exit("sdrplay_rx: could not open the RSP (%s); SoapySDR sees: %s\n"
+                 "  check with: SoapySDRUtil --find=\"driver=sdrplay\"" % (err, found))
+    if err is not None:
+        sys.stderr.write("sdrplay_rx: RSP opened after %d s\n" % attempt)
 
     dev.setSampleRate(SOAPY_SDR_RX, 0, a.s)
     bw = max([b for b in BANDWIDTHS if b <= a.s * 0.9] or [BANDWIDTHS[0]])
