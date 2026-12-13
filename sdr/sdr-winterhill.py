@@ -164,7 +164,9 @@ class Capture:
             self._write()
 
     def decimation(self, sr_ks):
-        return max(1, int(self.fs / (3.6 * sr_ks * 1000.0)))
+        # About 2.5 samples per symbol or more for leandvb: enough for its timing recovery, and
+        # less work than more (several receivers on a laptop).
+        return max(1, int(self.fs / (2.5 * sr_ks * 1000.0)))
 
     def _write(self):
         lines = []
@@ -367,6 +369,14 @@ class Receiver:
                 return
             if not found:
                 i += 1
+                if i % len(SEARCH_STEPS) == 0:
+                    # Nothing on this frequency: rest, so an empty receiver does not keep a
+                    # decoder busy (the others need the CPU), then look again.
+                    log("%s: no station found, looking again in 20 s" % self.name)
+                    for _ in range(20):
+                        if not self._alive(gen):
+                            return
+                        time.sleep(1)
                 continue
             i = 0
             self._place(0)

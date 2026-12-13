@@ -114,10 +114,7 @@ def main():
                 raise RuntimeError("starting the stream failed (%s)" % r)
             return dev, st, bw
         except Exception:
-            try:
-                SoapySDR.Device.unmake(dev)
-            except Exception:
-                pass
+            dev = None                           # SoapySDR releases the RSP when it is dropped
             raise
 
     # The SDRplay service needs a moment after the last user (this program, before a retune)
@@ -171,10 +168,7 @@ def main():
             dev.closeStream(st)
         except Exception:
             pass
-        try:
-            SoapySDR.Device.unmake(dev)          # release the RSP for the next start
-        except Exception:
-            pass
+        dev = None                               # releases the RSP (SoapySDR closes it) for the next start
 
 
 if __name__ == "__main__":
