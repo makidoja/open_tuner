@@ -24,8 +24,9 @@ jobs:
           install: git mingw-w64-ucrt-x86_64-gcc
       - name: Build sdrwh.exe
         run: |
-          tr -d '\r' < sdr/sdrwh/build.sh > build.sh
-          sh build.sh "$PWD/out" -static
+          # The Windows checkout has CRLF line ends: the script needs LF.
+          tr -d '\r' < sdr/sdrwh/build.sh > sdr/sdrwh/build-lf.sh
+          sh sdr/sdrwh/build-lf.sh "$PWD/out" -static
           ls -la out
           ./out/sdrwh.exe --version
       - name: Runs from cmd.exe and finds the radio libraries
