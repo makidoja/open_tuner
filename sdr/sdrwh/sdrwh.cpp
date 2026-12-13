@@ -167,7 +167,11 @@ struct Args {
     bool list = false;
     std::string file;              // tests: a recording (8-bit unsigned I/Q, as rtl_sdr writes) instead of a radio
     double fileCentreMhz = 0;      // the recording's centre (IF MHz)
+    std::string record;            // --record PATH: save a few seconds of the radio as 8-bit I/Q (plays back with --file)
+    double recordSeconds = 3;
 };
+static std::mutex g_levelLock;
+static double g_inPow = 0, g_inPeak = 0; static long g_inN = 0;   // the radio's level (5 s window)
 
 // ---------------------------------------------------------------- one receiver
 
@@ -197,7 +201,8 @@ struct Receiver {
     std::deque<std::shared_ptr<const std::vector<cf32>>> queue;
     std::condition_variable cv;
     uint64_t queueDrops = 0;
-    double tChan = 0, tDec = 0;         // seconds spent in the channel filter and in the decoder (5 s window)
+    double tChan = 0, tDec = 0;
+    double chPow = 0; long chN = 0;     // level out of the channel filter (5 s window)         // seconds spent in the channel filter and in the decoder (5 s window)
     bool wDirty = false;                // the LNB error moved: new oscillator step
 
     // output and status
@@ -363,10 +368,13 @@ FAST static void runChannel(Receiver& r, const float* inr, const float* ini, int
     std::memmove(r.hi.data(), r.hi.data() + total - (n - 1), sizeof(float) * (n - 1));
     r.hr.resize(n - 1); r.hi.resize(n - 1);
     double t1 = seconds();
+    double pw = 0;
+    for (auto& v : out) pw += std::norm(v);
     if (!out.empty()) r.rx->feed(out.data(), out.size());
     double t2 = seconds();
     std::lock_guard<std::mutex> l(r.m);
     r.tChan += t1 - t0; r.tDec += t2 - t1;
+    r.chPow += pw; r.chN += (long)out.size();
 }
 
 // One receiver's thread: its channel and decoder, from the blocks the capture thread queues.
@@ -579,6 +587,8 @@ static void tune(int n, const std::string& from, long long freqKhz, long long lo
 
 // ---------------------------------------------------------------- threads
 
+static double now0() { return seconds(); }
+
 static void captureLoop() {
     const int BLOCK = 16384;
     std::vector<float> inr(SPEC_N), ini(SPEC_N);
@@ -601,6 +611,45 @@ static void captureLoop() {
             r.queue.push_back(shared);
             r.cv.notify_one();
         }
+        {
+            double pw = 0, pk = 0;
+            for (int i = 0; i < BLOCK; i += 4) { double v = std::norm((*blk)[i]); pw += v; if (v > pk) pk = v; }
+            std::lock_guard<std::mutex> l(g_levelLock);
+            g_inPow += pw; g_inN += BLOCK / 4; if (pk > g_inPeak) g_inPeak = pk;
+        }
+        static FILE* rec = nullptr; static long recLeft = -1; static double recScale = 0;
+        if (!g_args.record.empty() && recLeft != 0) {
+            if (!rec) {
+                // wait 2 s after the radio starts, so its gain has settled
+                static double firstBlock = 0;
+                if (firstBlock == 0) firstBlock = now0();
+                if (now0() - firstBlock >= 2.0) {
+                    rec = fopen(g_args.record.c_str(), "wb");
+                    if (!rec) { logf("cannot write %s", g_args.record.c_str()); recLeft = 0; }
+                    else {
+                        double pw = 0; for (auto& v : *blk) pw += std::norm(v);
+                        double rms = std::sqrt(pw / BLOCK / 2) + 1e-12;
+                        recScale = 24.0 / rms;            // noise about 24 counts: room for strong carriers
+                        recLeft = (long)(g_args.recordSeconds * g_fs);
+                        logf("recording %.1f s to %s: centre %.4f MHz, %.2f MS/s (play back with --file %s --file-centre-mhz %.4f --rate %.0f)",
+                             g_args.recordSeconds, g_args.record.c_str(), g_centreIf / 1e6, g_fs / 1e6,
+                             g_args.record.c_str(), g_centreIf / 1e6, g_fs);
+                    }
+                }
+            }
+            if (rec && recLeft > 0) {
+                int n = (int)std::min<long>(recLeft, BLOCK);
+                std::vector<uint8_t> b(2 * n);
+                for (int i = 0; i < n; i++) {
+                    double re = 127.5 + (*blk)[i].real() * recScale, im = 127.5 + (*blk)[i].imag() * recScale;
+                    b[2 * i] = (uint8_t)std::max(0.0, std::min(255.0, re));
+                    b[2 * i + 1] = (uint8_t)std::max(0.0, std::min(255.0, im));
+                }
+                fwrite(b.data(), 1, b.size(), rec);
+                recLeft -= n;
+                if (recLeft == 0) { fclose(rec); rec = nullptr; logf("recording finished: %s", g_args.record.c_str()); }
+            }
+        }
         if (block++ % 4 == 0) {
             for (int i = 0; i < SPEC_N; i++) { inr[i] = (*blk)[i].real(); ini[i] = (*blk)[i].imag(); }
             specAdd(inr.data(), ini.data());
@@ -621,13 +670,26 @@ static void statusLoop() {
         if (g_ring && now - lastDrop > 5) {
             uint64_t d = g_ring->dropped();
             if (d) logf("SDR: %llu samples dropped in 5 s (this PC is not keeping up)", (unsigned long long)d);
+            if (g_debug) {
+                std::lock_guard<std::mutex> l(g_levelLock);
+                logf("SDR input: average %.1f dBFS, peak %.1f dBFS%s", g_inN ? 10 * std::log10(g_inPow / g_inN + 1e-20) : -200.0,
+                     10 * std::log10(g_inPeak + 1e-20), g_inPeak > 0.8 ? " (near full scale: too much gain or signal)" : "");
+                g_inPow = 0; g_inN = 0; g_inPeak = 0;
+            }
             g_ring->resetDropped();
             for (auto& rp : g_rx) {
                 std::lock_guard<std::mutex> l(rp->m);
                 if (rp->queueDrops || g_debug)
                     logf("%s: %llu blocks dropped in 5 s; channel filter %.0f%%, decoder %.0f%% of a core (%.2f MS/s into the decoder)",
                          rp->name.c_str(), (unsigned long long)rp->queueDrops, rp->tChan * 20, rp->tDec * 20, rp->rxRate / 1e6);
-                rp->queueDrops = 0; rp->tChan = rp->tDec = 0;
+                if (g_debug && rp->active) {
+                    const DvbsTelemetry& t = rp->tel;
+                    logf("%s: %s, channel level %.1f dB, carrier offset %.1f kHz, spectrum: carrier %.1f dB over noise, %.0f kS wide; MER %.1f",
+                         rp->name.c_str(), t.state == 2 ? "locked" : t.state == 1 ? "partly locked" : "searching",
+                         rp->chN ? 10 * std::log10(rp->chPow / rp->chN + 1e-20) : -200.0, t.cfoHz / 1000.0,
+                         t.spectrumSnrDb, t.symbolRateSpectrum / 1000.0, t.snrDb);
+                }
+                rp->queueDrops = 0; rp->tChan = rp->tDec = 0; rp->chPow = 0; rp->chN = 0;
             }
             lastDrop = now;
         }
@@ -744,6 +806,8 @@ int main(int argc, char** argv) {
         else if (a == "--lnb-error-khz") g_args.lnbErrorKhz = atof(next("--lnb-error-khz"));
         else if (a == "--list") g_args.list = true;
         else if (a == "--debug") g_debug = true;
+        else if (a == "--record") g_args.record = next("--record");
+        else if (a == "--record-seconds") g_args.recordSeconds = std::max(0.5, std::min(30.0, atof(next("--record-seconds"))));
         else if (a == "--file") g_args.file = next("--file");
         else if (a == "--file-centre-mhz") g_args.fileCentreMhz = atof(next("--file-centre-mhz"));
         else { fprintf(stderr, "unknown option %s (--help)\n", a.c_str()); return 1; }
