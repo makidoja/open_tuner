@@ -34,6 +34,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+LAST_CONTROLLER = [None]                 # the PC that last sent us anything
 SOAPY_DRIVERS = {"sdrplay": "sdrplay", "hackrf": "hackrf", "pluto": "plutosdr", "lime": "lime"}
 STATE_FILE = os.path.expanduser("~/.config/opentuner-sdr/state.json")
 
@@ -687,6 +688,9 @@ def main():
         while True:
             for rx in RECEIVERS:
                 text, dest = rx.status_text()
+                # Like a real Winter Hill, report every receiver (an untuned one as idle) to the
+                # PC that talks to us, so DATV-OT shows it online and ready to tune.
+                dest = dest or LAST_CONTROLLER[0]
                 if dest:
                     try:
                         status.sendto(text.encode(), (dest, args.base + 1))
@@ -712,6 +716,7 @@ def main():
     def listen(sock):
         while True:
             data, (addr, _) = sock.recvfrom(2048)
+            LAST_CONTROLLER[0] = addr
             text = data.decode(errors="replace")
             m = cmd.search(text)
             if not m:

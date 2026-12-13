@@ -75,7 +75,7 @@ jobs:
           leandvb.exe --standard DVB-S2 --sr 300e3 -f 800e3 --u8 --fastlock --sampler rrc --modcods 64 --framesizes 1 --ldpc-helper "%CD%\ldpc_tool.exe" --nhelpers 1 < ..\clip.u8 > ..\cmd.ts 2> ..\cmd.err
           echo leandvb exit %ERRORLEVEL%
           cd ..
-          powershell -command "Get-Content cmd.err -TotalCount 15; (Get-Content cmd.err | Select-String -NotMatch '^(LOCK|MER|FREQ|SS|LOCKTIME|VBER|CNR|FRAMELOCK|MODCOD)') | Select-Object -Last 8"
+          type cmd.err | findstr /v /b /c:"LOCK" /c:"MER" /c:"FREQ" /c:"SS " /c:"VBER" /c:"CNR" /c:"FRAMELOCK" /c:"MODCOD"
           for %%A in (cmd.ts) do set /a N=%%~zA/188
           echo cmd.exe: %N% TS packets (Linux build: 456)
           if %N% LSS 300 exit /b 1
