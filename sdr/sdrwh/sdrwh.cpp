@@ -16,6 +16,8 @@
 #include "dect2/source.h"
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <chrono>
 #include <cmath>
 #include <complex>
@@ -191,6 +193,12 @@ struct Receiver {
     std::unique_ptr<DvbsReceiver> rx;
     double rxRate = 0;
 
+    // its own thread: blocks of the capture queue here (so 4 receivers use 4 cores)
+    std::deque<std::shared_ptr<const std::vector<cf32>>> queue;
+    std::condition_variable cv;
+    uint64_t queueDrops = 0;
+    bool wDirty = false;                // the LNB error moved: new oscillator step
+
     // output and status
     sock_t ts = INVALID_SOCKET;
     std::vector<uint8_t> tsBuf;
@@ -274,7 +282,10 @@ static void onPackets(Receiver& r, const uint8_t* pk, size_t count) {
 // Channel filter: Blackman-windowed sinc, flat up to the edge, the transition using the room before
 // what folds into the band after decimation (as ddc.c).
 static void designChannel(Receiver& r) {
-    int d = std::max(1, (int)(g_fs / 2.0e6));
+    // OnAir's receiver wants 2 MS/s or more, and about 1.3 samples per symbol times (1 + roll-off):
+    // 2 MS/s for the narrowband stations, more for the 1.5 MS beacon.
+    double need = std::max(2.0e6, 1.35 * 1.35 * r.srKs * 1000.0);
+    int d = std::max(1, (int)(g_fs / need));
     double fo = g_fs / d;
     double edge = std::min(0.5 * 1.35 * r.srKs * 1000.0 + 300e3, 0.4 * fo);
     double trans = std::max((fo - 2 * edge) * 0.9, std::max(fo * 0.15, 10e3));
@@ -309,19 +320,29 @@ static void designChannel(Receiver& r) {
 }
 
 // Mix, filter and decimate one block into the receiver.
-static void runChannel(Receiver& r, const float* inr, const float* ini, int count, std::vector<cf32>& out) {
+// (built with AVX2/FMA, as OnAir's receiver needs anyway)
+#define FAST
+
+// Mix, filter and decimate one block into the receiver: 8 oscillators side by side (each stepping 8
+// samples, phases exact every block) and a real-tap FIR on split re/im, so both vectorise (as ddc.c).
+FAST static void runChannel(Receiver& r, const float* inr, const float* ini, int count, std::vector<cf32>& out) {
     int n = (int)r.taps.size();
     r.hr.resize(r.nhist + count); r.hi.resize(r.nhist + count);
     float* hr = r.hr.data() + r.nhist; float* hi = r.hi.data() + r.nhist;
-    double c0 = cos(r.ph), s0 = sin(r.ph), cw = cos(r.w), sw = sin(r.w);
-    float pr = (float)c0, pi = (float)s0;
-    const float sr = (float)cw, si = (float)sw;
-    for (int i = 0; i < count; i++) {
-        float xr = inr[i], xi = ini[i];
-        hr[i] = xr * pr - xi * pi;
-        hi[i] = xr * pi + xi * pr;
-        float t = pr * sr - pi * si; pi = pr * si + pi * sr; pr = t;
-        if ((i & 1023) == 1023) { float mg = 1.0f / std::sqrt(pr * pr + pi * pi); pr *= mg; pi *= mg; }
+    float pr[8], pi[8];
+    for (int j = 0; j < 8; j++) { pr[j] = (float)cos(r.ph + r.w * j); pi[j] = (float)sin(r.ph + r.w * j); }
+    const float sr8 = (float)cos(8 * r.w), si8 = (float)sin(8 * r.w);
+    for (int i = 0; i + 8 <= count; i += 8) {
+        for (int j = 0; j < 8; j++) {
+            float xr = inr[i + j], xi = ini[i + j];
+            hr[i + j] = xr * pr[j] - xi * pi[j];
+            hi[i + j] = xr * pi[j] + xi * pr[j];
+        }
+        for (int j = 0; j < 8; j++) {
+            float t = pr[j] * sr8 - pi[j] * si8;
+            pi[j] = pr[j] * si8 + pi[j] * sr8;
+            pr[j] = t;
+        }
     }
     r.ph = fmod(r.ph + r.w * count, 2 * M_PI);
     int total = r.nhist + count, i = r.phase;
@@ -330,6 +351,7 @@ static void runChannel(Receiver& r, const float* inr, const float* ini, int coun
     for (; i + n <= total; i += r.decim) {
         const float* xr = r.hr.data() + i; const float* xi = r.hi.data() + i;
         float ar = 0, ai = 0;
+#pragma omp simd reduction(+:ar,ai)
         for (int k = 0; k < n; k++) { ar += xr[k] * t[k]; ai += xi[k] * t[k]; }
         out.emplace_back(ar, ai);
     }
@@ -338,6 +360,29 @@ static void runChannel(Receiver& r, const float* inr, const float* ini, int coun
     std::memmove(r.hi.data(), r.hi.data() + total - (n - 1), sizeof(float) * (n - 1));
     r.hr.resize(n - 1); r.hi.resize(n - 1);
     if (!out.empty()) r.rx->feed(out.data(), out.size());
+}
+
+// One receiver's thread: its channel and decoder, from the blocks the capture thread queues.
+static void receiverLoop(Receiver& r) {
+    std::vector<float> inr, ini;
+    std::vector<cf32> out;
+    while (!g_quit) {
+        std::shared_ptr<const std::vector<cf32>> blk;
+        bool rebuild = false;
+        {
+            std::unique_lock<std::mutex> l(r.m);
+            r.cv.wait_for(l, std::chrono::milliseconds(200), [&] { return !r.queue.empty() || g_quit; });
+            if (r.queue.empty()) continue;
+            blk = r.queue.front(); r.queue.pop_front();
+            rebuild = r.rebuild; r.rebuild = false;
+            if (r.wDirty) { r.w = -2 * M_PI * r.offsetHz / g_fs; r.wDirty = false; }
+        }
+        if (rebuild) designChannel(r);
+        int count = (int)blk->size();
+        inr.resize(count); ini.resize(count);
+        for (int i = 0; i < count; i++) { inr[i] = (*blk)[i].real(); ini[i] = (*blk)[i].imag(); }
+        runChannel(r, inr.data(), ini.data(), count, out);
+    }
 }
 
 // ---------------------------------------------------------------- spectrum
@@ -529,27 +574,28 @@ static void tune(int n, const std::string& from, long long freqKhz, long long lo
 
 static void captureLoop() {
     const int BLOCK = 16384;
-    std::vector<cf32> in(BLOCK);
-    std::vector<float> inr(BLOCK), ini(BLOCK);
-    std::vector<cf32> out;
+    std::vector<float> inr(SPEC_N), ini(SPEC_N);
     sock_t spec = udpSocket(0);
     double lastSpec = 0;
     long block = 0;
     while (!g_quit) {
         if (!g_ring) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
-        if (g_ring->available() < (size_t)BLOCK) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); continue; }
-        g_ring->read(in.data(), BLOCK);
-        for (int i = 0; i < BLOCK; i++) { inr[i] = in[i].real(); ini[i] = in[i].imag(); }
-        std::lock_guard<std::mutex> cl(g_capLock);
+        if (g_ring->available() < (size_t)BLOCK) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); continue; }
+        auto blk = std::make_shared<std::vector<cf32>>(BLOCK);
+        g_ring->read(blk->data(), BLOCK);
+        std::shared_ptr<const std::vector<cf32>> shared = blk;
         for (auto& rp : g_rx) {
             Receiver& r = *rp;
-            bool active, rebuild;
-            { std::lock_guard<std::mutex> l(r.m); active = r.active; rebuild = r.rebuild; r.rebuild = false; }
-            if (!active) continue;
-            if (rebuild) designChannel(r);
-            runChannel(r, inr.data(), ini.data(), BLOCK, out);
+            std::lock_guard<std::mutex> l(r.m);
+            if (!r.active) { r.queue.clear(); continue; }
+            if (r.queue.size() >= 64) { r.queueDrops++; continue; }     // ~100 ms at 10 MS/s: its core is too busy
+            r.queue.push_back(shared);
+            r.cv.notify_one();
         }
-        if (block++ % 4 == 0) specAdd(inr.data(), ini.data());
+        if (block++ % 4 == 0) {
+            for (int i = 0; i < SPEC_N; i++) { inr[i] = (*blk)[i].real(); ini[i] = (*blk)[i].imag(); }
+            specAdd(inr.data(), ini.data());
+        }
         double now = seconds();
         if (now - lastSpec > 0.25) { specSend(spec); lastSpec = now; }
     }
@@ -567,6 +613,11 @@ static void statusLoop() {
             uint64_t d = g_ring->dropped();
             if (d) logf("SDR: %llu samples dropped in 5 s (this PC is not keeping up)", (unsigned long long)d);
             g_ring->resetDropped();
+            for (auto& rp : g_rx) {
+                std::lock_guard<std::mutex> l(rp->m);
+                if (rp->queueDrops) logf("%s: %llu blocks dropped in 5 s (its decoder is not keeping up)", rp->name.c_str(), (unsigned long long)rp->queueDrops);
+                rp->queueDrops = 0;
+            }
             lastDrop = now;
         }
         for (auto& rp : g_rx) {
@@ -628,7 +679,7 @@ static void statusLoop() {
                     std::lock_guard<std::mutex> l(o->m);
                     if (!o->active) continue;
                     o->offsetHz += learn;
-                    o->w = -2 * M_PI * o->offsetHz / g_fs;   // the oscillator only: the receiver keeps its lock
+                    o->wDirty = true;                        // the oscillator only: the receiver keeps its lock
                 }
             }
         }
@@ -720,6 +771,8 @@ int main(int argc, char** argv) {
     logf("Winter Hill with %d receiver%s, listening on UDP %d-%d", g_args.receivers, g_args.receivers == 1 ? "" : "s",
          g_args.base + 21, g_args.base + 20 + g_args.receivers);
 
+    std::vector<std::thread> workers;
+    for (auto& r : g_rx) { Receiver* rp = r.get(); workers.emplace_back([rp] { receiverLoop(*rp); }); }
     std::thread cap(captureLoop), st(statusLoop);
     std::vector<std::thread> listeners;
     for (int n = 0; n < g_args.receivers; n++) listeners.emplace_back(listenLoop, n, socks[n]);
@@ -728,6 +781,8 @@ int main(int argc, char** argv) {
     // Close the radio properly (the SDRplay service otherwise keeps it "in use").
     for (auto s : socks) CLOSESOCK(s);
     cap.join(); st.join();
+    for (auto& r : g_rx) r->cv.notify_all();
+    for (auto& t : workers) t.join();
     if (g_src) { g_src->stop(); logf("SDR released"); }
     for (auto& t : listeners) t.detach();
     fflush(stdout);

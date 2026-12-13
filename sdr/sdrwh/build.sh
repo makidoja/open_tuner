@@ -22,7 +22,7 @@ mkdir -p "$WORK/obj" "$OUT"
 n=0
 for f in $SRC; do
   n=$((n + 1))
-  g++ -std=c++20 -O2 -mavx2 -mfma -fcx-limited-range -D_USE_MATH_DEFINES -I"$WORK/st/core/include" -I"$S" "$@" -c "$f" -o "$WORK/obj/$(basename "$f" .cpp).o" &
+  g++ -std=c++20 -O2 -mavx2 -mfma -fcx-limited-range -fopenmp-simd -D_USE_MATH_DEFINES -I"$WORK/st/core/include" -I"$S" "$@" -c "$f" -o "$WORK/obj/$(basename "$f" .cpp).o" &
   if [ $((n % 4)) -eq 0 ]; then wait; fi
 done
 wait
