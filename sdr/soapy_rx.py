@@ -17,8 +17,12 @@ the device's SoapySDR module:
 Part of DATV-OT (M0CKE). GPL v3.
 """
 import argparse
+import collections
+import fcntl
+import os
 import signal
 import sys
+import threading
 
 
 def release(dev):
@@ -189,12 +193,45 @@ def main():
             g = "gain set"
     sys.stderr.write("soapy_rx: %s %.4f MHz, %.3f MS/s, bandwidth %.3f MHz, %s\n" %
                      (a.driver, a.f / 1e6, a.s / 1e6, bw / 1e6, g))
-    overflows, last = 0, time.time()
+    # The SDR must be read without pause (the RSP's own buffer is short): samples go into a
+    # queue that a second thread writes on to ddc, so a moment when ddc or the pipe is busy
+    # costs nothing here. Up to ~2 s waits in the queue before anything is dropped.
     try:
-        while not stop:
-            sr = dev.readStream(st, [buf], n, timeoutUs=1000000)
+        fcntl.fcntl(out.fileno(), 1031, 1 << 20)        # F_SETPIPE_SZ: 1 MB pipe to ddc
+    except Exception:
+        pass
+    queue = collections.deque()
+    have = threading.Condition()
+    max_chunks = max(8, int(2.0 * a.s / n))
+    gone = [False]
+
+    def writer():
+        try:
+            while True:
+                with have:
+                    while not queue and not stop:
+                        have.wait(0.5)
+                    if not queue:
+                        return
+                    chunk = queue.popleft()
+                out.write(chunk)
+        except (BrokenPipeError, OSError):
+            gone[0] = True
+
+    wt = threading.Thread(target=writer, daemon=True)
+    wt.start()
+    overflows, queued_drops, last = 0, 0, time.time()
+    try:
+        while not stop and not gone[0]:
+            sr = dev.readStream(st, [buf], n, timeoutUs=200000)
             if sr.ret > 0:
-                out.write(buf[:2 * sr.ret].tobytes())
+                chunk = buf[:2 * sr.ret].tobytes()
+                with have:
+                    if len(queue) < max_chunks:
+                        queue.append(chunk)
+                        have.notify()
+                    else:
+                        queued_drops += 1
             elif sr.ret == -4:                    # SOAPY_SDR_OVERFLOW: samples lost before us
                 overflows += 1
             now = time.time()
@@ -202,7 +239,9 @@ def main():
                 if overflows:
                     sys.stderr.write("soapy_rx: %d overflows in 5 s (samples lost: this PC is "
                                      "not reading fast enough)\n" % overflows)
-                overflows, last = 0, now
+                if queued_drops:
+                    sys.stderr.write("soapy_rx: %d blocks dropped in 5 s (ddc not keeping up)\n" % queued_drops)
+                overflows, queued_drops, last = 0, 0, now
     except (BrokenPipeError, OSError):
         pass
     finally:

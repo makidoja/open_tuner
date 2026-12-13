@@ -342,7 +342,10 @@ class Receiver:
         env = dict(os.environ, LEANDVB_LDPC_BATCH=str(max(2, min(32, int(round(0.5 / frame_s))))))
         # Read-write open: the pipe never looks "ended" while ddc restarts or has no data yet.
         fd = os.open(self.cap.fifo % self.local, os.O_RDWR)
-        p = subprocess.Popen(lean, stdin=fd, stdout=stdout, stderr=subprocess.PIPE, bufsize=0, env=env)
+        # Decoders at lower priority (their LDPC helper inherits it): reading the SDR and ddc
+        # must never wait for them, or samples are lost for every receiver at once.
+        p = subprocess.Popen(lean, stdin=fd, stdout=stdout, stderr=subprocess.PIPE, bufsize=0, env=env,
+                             preexec_fn=lambda: os.nice(8))
         os.close(fd)
         with self.lock:
             self.procs = [p]
