@@ -10,7 +10,7 @@ namespace opentuner
     /// noise sits near the bottom and the strongest station near the top, and stations held from frame to frame,
     /// each with its -3 dB width snapped to a DATV symbol rate. The same file is used on Windows and Linux.
     /// </summary>
-    public sealed class SdrSpectrum
+    internal sealed class SdrSpectrum
     {
         public const double LevelsPerDb = 38000.0 / 30.0;
         private static readonly double[] StandardSrMs = { 0.025, 0.033, 0.066, 0.125, 0.25, 0.333, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0 };
