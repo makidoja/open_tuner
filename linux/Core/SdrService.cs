@@ -31,13 +31,13 @@ namespace OpenTuner.Linux.Core
         /// <summary>The last lines the script printed (for a status line or a problem report).</summary>
         public string[] Recent { get { lock (_lock) return new List<string>(_recent).ToArray(); } }
 
-        /// <summary>The kit folder to use: the setting, else ~/datv-ot-sdr-kit, else one next to DATV-OT.</summary>
+        /// <summary>The kit folder to use: the setting, else the one that comes with DATV-OT, else ~/datv-ot-sdr-kit.</summary>
         public static string FindKit(LinuxSettings s)
         {
             var tries = new List<string>();
             if (!string.IsNullOrWhiteSpace(s.SdrFolder)) tries.Add(ExpandHome(s.SdrFolder.Trim()));
+            tries.Add(Path.Combine(AppContext.BaseDirectory, "sdr"));       // comes with DATV-OT (1.8.5 on)
             tries.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "datv-ot-sdr-kit"));
-            tries.Add(Path.Combine(AppContext.BaseDirectory, "sdr"));
             foreach (var t in tries)
                 if (File.Exists(Path.Combine(t, "sdr-winterhill.py"))) return t;
             return null;

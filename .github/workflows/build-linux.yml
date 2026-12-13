@@ -10,6 +10,7 @@ on:
       - 'linux/**'
       - 'ExtraFeatures/BATCSpectrum/signal.cs'
       - '.github/workflows/build-linux.yml'
+      - 'sdr/**'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -64,6 +65,15 @@ jobs:
           cat out-linux/mpv/VERSION
           ls -la out-linux/mpv
           ! ldd out-linux/mpv/libmpv.so.2 | grep "not found"
+
+      - name: SDR kit (virtual Winter Hill, OnAir decoder) inside the app
+        run: |
+          sh sdr/build-kit.sh "$RUNNER_TEMP/kit"
+          tar -xzf "$RUNNER_TEMP/kit/datv-ot-sdr-kit-linux-x64.tar.gz" -C "$RUNNER_TEMP"
+          cp -a "$RUNNER_TEMP/datv-ot-sdr-kit" out-linux/sdr
+          ls -la out-linux/sdr
+          out-linux/sdr/s2rx --version | grep -q "Based on OnAir"
+          echo "s2rx built and runs"
 
       - name: Self-test (protocol, no hardware)
         run: |

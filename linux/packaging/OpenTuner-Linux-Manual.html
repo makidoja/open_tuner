@@ -36,11 +36,12 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <a href="#lnb">9. LNB supplies and RF inputs</a>
 <a href="#four">10. Two PicoTuners — 4 receivers</a>
 <a href="#usb">11. MiniTiouner on USB</a>
-<a href="#chat">12. BATC Chat</a>
-<a href="#updates">13. Updates</a>
-<a href="#network">14. Network and firewall</a>
-<a href="#trouble">15. Troubleshooting</a>
-<a href="#files">16. Files and support</a>
+<a href="#sdr">12. SDR on this PC (RTL-SDR, SDRplay, HackRF, Pluto, Lime)</a>
+<a href="#chat">13. BATC Chat</a>
+<a href="#updates">14. Updates</a>
+<a href="#network">15. Network and firewall</a>
+<a href="#trouble">16. Troubleshooting</a>
+<a href="#files">17. Files and support</a>
 </nav>
 <main>
 
@@ -52,7 +53,7 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <p>Download <code>DATV-OT-<i>version</i>-Linux-Install.run</code> from the
 <a href="https://github.com/makidoja/open_tuner/releases/tag/linux-beta">Linux release page</a> and run it — no <code>sudo</code>:</p>
 <pre>sh ~/Downloads/DATV-OT-*-Linux-Install.run</pre>
-<p>It installs for your user only and adds <b>DATV-OT</b> to the applications menu, plus the <code>datv-ot</code> command (<code>opentuner</code> works too). To upgrade, press <b>UPDATE</b> in DATV-OT (section 13) or run a newer installer the same way; settings are kept.</p>
+<p>It installs for your user only and adds <b>DATV-OT</b> to the applications menu, plus the <code>datv-ot</code> command (<code>opentuner</code> works too). To upgrade, press <b>UPDATE</b> in DATV-OT (section 14) or run a newer installer the same way; settings are kept.</p>
 <p>To remove: <code>~/.local/share/opentuner-m0cke/uninstall.sh</code> (add <code>--purge</code> to remove settings and logs as well).</p>
 <div class="note">Rather not install? The <code>.AppImage</code> (make it executable, then run it; Ubuntu 24.04 needs <code>sudo apt install libfuse2t64</code>) and the <code>.tar.gz</code> (run <code>./opentuner</code> in the extracted folder) both run without installing. Only the installed version updates itself.</div>
 
@@ -60,6 +61,7 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <table>
 <tr><th>Receiver type</th><th>Hardware</th><th>Receivers</th></tr>
 <tr><td>PicoTuner / WinterHill over IP</td><td>PicoTuner on Ethernet (WinterHill mode)</td><td>2, or 4 with a second PicoTuner</td></tr>
+<tr><td>SDR on this PC</td><td>RTL-SDR, SDRplay RSP, HackRF, PlutoSDR or LimeSDR (section 12)</td><td>up to 4, inside the SDR's window</td></tr>
 <tr><td>BATC WinterHill</td><td>WinterHill (Raspberry Pi 4 board): enter its address and base port (ends in 00, default 9900)</td><td>4 (RX A–D); LNB A and B</td></tr>
 <tr><td>Two receivers</td><td>A MiniTiouner / PicoTuner on USB for RX A / B together with, for RX C / D, a PicoTuner (WinterHill mode) or BATC WinterHill on the network, or a second MiniTiouner / PicoTuner on USB. LNB supplies: USB A / B and NET A / B (or USB1 / USB2).</td><td>4</td></tr>
 <tr><td>MiniTiouner on USB</td><td>FTDI module (MiniTiouner Express, -S, Pro 2, BATC V2, dual-tuner boards) or a PicoTuner with USB firmware</td><td>1 or 2, depending on the board</td></tr>
@@ -70,7 +72,7 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <p>Press <b>SETTINGS</b>. Changes are kept only when you press <b>SAVE</b> at the bottom of the window (it stays in view while you scroll).</p>
 <table>
 <tr><th>Section</th><th>What it sets</th></tr>
-<tr><td>Receiver type</td><td>PicoTuner / WinterHill over IP, or MiniTiouner on USB.</td></tr>
+<tr><td>Receiver type</td><td>PicoTuner / WinterHill over IP, MiniTiouner on USB, BATC WinterHill, two receivers, network streams, or an SDR on this PC (section 12).</td></tr>
 <tr><td>Receiver (over IP)</td><td>PicoTuner address — found automatically when <i>Find the PicoTuner automatically</i> is ticked — the UDP base port (default 9900), this PC's address for the TS, and 1 or 2 receivers.</td></tr>
 <tr><td>Second PicoTuner</td><td>Use a second PicoTuner for RX C and D: its address (blank = find it) and base port (default 10000). See section 10.</td></tr>
 <tr><td>MiniTiouner (USB)</td><td>Hardware interface (Automatic, PicoTuner, FTDI module), USB access set-up, and the default tuner settings. See section 11.</td></tr>
@@ -161,13 +163,29 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 </ol>
 <p>libusb is needed (installed on Ubuntu by default; otherwise <code>sudo apt install libusb-1.0-0</code>). The kernel serial driver is detached from the MiniTiouner while DATV-OT uses it.</p>
 
-<h2 id="chat">12. BATC Chat</h2>
+<h2 id="sdr">12. SDR on this PC (RTL-SDR, SDRplay, HackRF, Pluto, Lime)</h2>
+<p>An ordinary SDR can be DATV-OT's receiver: one SDR captures a slice of the band (2.4 MHz with an RTL-SDR, 6 MHz with the others) and up to four receivers decode stations inside it at the same time. It comes with DATV-OT; nothing else to download.</p>
+<ol>
+<li><b>SETTINGS → Receiver type → SDR on this PC.</b> Choose the <b>SDR</b>, the number of <b>Receivers</b> (1–4) and the <b>Roll-off</b> (0.35 for most stations, 0.20 for DATV TX's default). <b>Gain</b>: SDRplay LNA state (0 = most gain; 2 suits an LNB with a 10 dB attenuator), or the gain in dB for the others (empty = 40).</li>
+<li><b>CONNECT</b> starts the SDR program; every receiver gets its last station. Tune as with any receiver. The first time, the LNB's frequency error is found and remembered. The status bar shows what the SDR is doing.</li>
+<li>Keep the receivers within the SDR's window (about ±2.5 MHz of each other with 6 MHz): tuning one outside it moves the window and the others wait until they are tuned again.</li>
+</ol>
+<table>
+<tr><th>SDR</th><th>Set up once (Ubuntu)</th></tr>
+<tr><td>RTL-SDR</td><td><code>sudo apt install rtl-sdr</code></td></tr>
+<tr><td>SDRplay RSP</td><td>SDRplay API 3.15 from sdrplay.com/api, then <code>sudo apt install python3-soapysdr python3-numpy soapysdr-tools</code> and SoapySDRPlay3 built from github.com/pothosware/SoapySDRPlay3. If the RSP is not found, block the kernel's Mirics driver: <code>blacklist msi001</code>, <code>blacklist msi2500</code> in <code>/etc/modprobe.d/</code>.</td></tr>
+<tr><td>HackRF, PlutoSDR, LimeSDR</td><td><code>sudo apt install python3-soapysdr python3-numpy soapysdr-module-hackrf soapysdr-module-plutosdr soapysdr-module-lms7</code></td></tr>
+</table>
+<p><b>From an LNB</b> put a DC block and about 10 dB of attenuation in front of the SDR: the LNB's gain overloads it otherwise (low MER on every station). Never feed the LNB supply into the SDR.</p>
+<p><b>Decoder:</b> the DVB-S2 decoder is OnAir's receiver (about 4 dB more sensitive than leandvb: QPSK 2/3 decodes down to MER ≈ 4). It needs a CPU with AVX2 (most PCs since 2013). Each receiver uses about 10–15 % of one core. Based on OnAir by Kristijonas Adomaitis — <a href="https://on-air.dev">on-air.dev</a>; OnAir contributors: <a href="https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md">github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md</a>. The decoder sources come from Daniel HB9IIU's <a href="https://github.com/HB9IIU/SDR-Tiouner">SDR-Tiouner</a>.</p>
+
+<h2 id="chat">13. BATC Chat</h2>
 <p><b>BATC CHAT</b> opens the BATC chat. Along the top: <b>NICK</b> and <b>SET NICK</b>, <b>Auto log on</b> and <b>Stay on top</b>; on the right, <b>DISH (m)</b>, the <b>SIG REPORT</b> buttons <b>RX A</b>–<b>RX D</b> (each puts a signal report for that receiver, with your dish size, into the message line and the clipboard) and the connection indicator. Type in the message line and press Enter or <b>SEND</b>. Select text and right-click for <b>Copy</b>; right-click the message line to <b>Paste</b>.</p>
 
-<h2 id="updates">13. Updates</h2>
+<h2 id="updates">14. Updates</h2>
 <p>When a newer Linux build is on GitHub an <b>UPDATE</b> button appears in the top bar. Press it: DATV-OT downloads the installer, closes, installs the new version and starts again. Turn the check off under <b>SETTINGS → Updates</b>. The installed version is shown in the status bar.</p>
 
-<h2 id="network">14. Network and firewall</h2>
+<h2 id="network">15. Network and firewall</h2>
 <p>If a firewall is running, allow these UDP ports in (default base port 9900):</p>
 <table>
 <tr><th>Port</th><th>Use</th></tr>
@@ -180,11 +198,11 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 sudo ufw allow 10001,10041:10042/udp     # second PicoTuner</pre>
 <div class="note">Only one program can receive the discovery broadcasts on port 9997 reliably — close other PicoTuner tools that listen there.</div>
 
-<h2 id="trouble">15. Troubleshooting</h2>
+<h2 id="trouble">16. Troubleshooting</h2>
 <table>
 <tr><th>Problem</th><th>Try</th></tr>
 <tr><td>CONNECT stays grey</td><td>Check the PicoTuner is on the same network, port 9997 is open, or enter its address in Settings.</td></tr>
-<tr><td>CONNECTED but no video</td><td>Open the TS ports (section 14). Check <i>This PC's address for the TS</i> in Settings if the PC has more than one network.</td></tr>
+<tr><td>CONNECTED but no video</td><td>Open the TS ports (section 15). Check <i>This PC's address for the TS</i> in Settings if the PC has more than one network.</td></tr>
 <tr><td>No picture, sound or a blank panel</td><td>Install VLC (or switch to MPV in Settings).</td></tr>
 <tr><td>RX C / D silent</td><td>The second PicoTuner needs its own base port, at least 100 from the first.</td></tr>
 <tr><td>MiniTiouner not found</td><td>Run SET UP ACCESS…, then unplug and replug it.</td></tr>
@@ -194,7 +212,7 @@ sudo ufw allow 10001,10041:10042/udp     # second PicoTuner</pre>
 <tr><td>Old version still running after upgrading</td><td>Close DATV-OT and start it again; the status bar shows the version.</td></tr>
 </table>
 
-<h2 id="files">16. Files and support</h2>
+<h2 id="files">17. Files and support</h2>
 <table>
 <tr><th>What</th><th>Where</th></tr>
 <tr><td>Program</td><td><code>~/.local/share/opentuner-m0cke/app/</code></td></tr>
@@ -202,7 +220,7 @@ sudo ufw allow 10001,10041:10042/udp     # second PicoTuner</pre>
 <tr><td>Logs</td><td><code>~/.local/share/opentuner-m0cke/logs/</code></td></tr>
 <tr><td>Snapshots</td><td><code>~/Pictures/OpenTuner/</code> (changeable in Settings)</td></tr>
 </table>
-<p>The AV1 converter and Longmynd fixes come from DH1RK's OpenTuner, the PicoTuner firmware from G4EWJ's PicoTuneWH. Bug reports and feedback: <a href="mailto:jim@m0cke.co.uk">jim@m0cke.co.uk</a> — please attach the latest log. Source and releases: <a href="https://github.com/makidoja/open_tuner">github.com/makidoja/open_tuner</a>.</p>
+<p>The AV1 converter and Longmynd fixes come from DH1RK's OpenTuner, the PicoTuner firmware from G4EWJ's PicoTuneWH. The SDR receiver's DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev; OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md (GPL-3.0-or-later; sources via HB9IIU's SDR-Tiouner). Bug reports and feedback: <a href="mailto:jim@m0cke.co.uk">jim@m0cke.co.uk</a> — please attach the latest log. Source and releases: <a href="https://github.com/makidoja/open_tuner">github.com/makidoja/open_tuner</a>.</p>
 <p>If DATV-OT is useful to you, you can support its development on <a href="https://ko-fi.com/m0cke">Ko-fi</a> (also the <b>♥ DONATE</b> button). Thank you!</p>
 </main></div>
 <footer>DATV-OT for Linux · 73 de M0CKE</footer>

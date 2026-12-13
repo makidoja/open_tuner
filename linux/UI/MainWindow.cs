@@ -182,7 +182,9 @@ namespace OpenTuner.Linux.UI
 
             // ---- top bar
             var brand = new TextBlock { Text = "DATV-OT", FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 18, 0) };
-            ToolTip.SetTip(brand, "DATV-OT " + Program.Version + " by M0CKE, based on OpenTuner by ZR6TG");
+            ToolTip.SetTip(brand, "DATV-OT " + Program.Version + " by M0CKE, based on OpenTuner by ZR6TG\n" +
+                "SDR receiver's DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev\n" +
+                "OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md (via HB9IIU's SDR-Tiouner)");
             var settingsButton = TopButton("SETTINGS");
             settingsButton.Click += async (s, e) =>
             {

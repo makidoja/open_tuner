@@ -180,18 +180,19 @@ namespace OpenTuner.Linux.UI
             _sdrGainLabelNote.MaxWidth = 370;
             sdr.Add("", _sdrGainLabelNote, 40);
             _sdrFolder = LTheme.TextBox(); _sdrFolder.Text = _s.SdrFolder;
-            _sdrFolder.Watermark = "~/datv-ot-sdr-kit";
-            sdr.Add("SDR kit folder", _sdrFolder);
+            _sdrFolder.Watermark = "the one that comes with DATV-OT";
+            sdr.Add("SDR kit folder (optional)", _sdrFolder);
             _sdrKitFound = LTheme.Label("", 11);
             _sdrKitFound.TextWrapping = TextWrapping.Wrap;
             _sdrKitFound.MaxWidth = 370;
             sdr.Add("", _sdrKitFound, 36);
             var sdrNote = LTheme.Label("CONNECT starts the SDR kit's virtual Winter Hill (sdr-winterhill.py) and tunes it here; " +
                 "DISCONNECT stops it. One SDR captures 2.4 MHz (RTL-SDR) or 6 MHz (the others): receivers must be within that of " +
-                "each other. From an LNB put a 10 dB attenuator and a DC block in front of the SDR. Setup of each SDR: the kit's README.", 11);
+                "each other. From an LNB put a 10 dB attenuator and a DC block in front of the SDR. Setup of each SDR: HELP, section 12. " +
+                "DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev (via HB9IIU's SDR-Tiouner).", 11);
             sdrNote.TextWrapping = TextWrapping.Wrap;
             sdrNote.MaxWidth = 370;
-            sdr.Add("", sdrNote, 92);
+            sdr.Add("", sdrNote, 120);
             ShowSdrGain(true);
             _sdrDevice.SelectionChanged += (o, e) => ShowSdrGain(false);
             _sdrFolder.TextChanged += (o, e) => ShowSdrKit();
@@ -463,7 +464,7 @@ namespace OpenTuner.Linux.UI
         {
             var probe = new LinuxSettings { SdrFolder = (_sdrFolder.Text ?? "").Trim() };
             string kit = SdrService.FindKit(probe);
-            _sdrKitFound.Text = kit != null ? "Found: " + kit : "Not found. Unpack datv-ot-sdr-kit-linux-x64.tar.gz in your home folder, or enter its folder.";
+            _sdrKitFound.Text = kit != null ? "Found: " + kit : "Not found: reinstall DATV-OT, or enter the folder of an SDR kit.";
             _sdrKitFound.Foreground = LTheme.B(kit != null ? LTheme.Green : LTheme.Amber);
         }
 
