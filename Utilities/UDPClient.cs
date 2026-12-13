@@ -28,6 +28,11 @@ namespace opentuner.Utilities
 
         public int getID() { return _id; }
 
+        // When the receiver is on this PC (an SDR receiver at 127.0.0.1), take packets from
+        // this PC only: a PicoTuner on the network also sends status here, and mixing the two
+        // made the lock flap every second and sent the tunes to the PicoTuner.
+        public bool LoopbackOnly { get; set; }
+
         // Expose the most recent packet sender. This is particularly useful for
         // PicoTuner/WinterHill UDP mode, where status packets provide the authoritative
         // receiver IP even if a stale or local PC address was saved in settings.
@@ -114,6 +119,8 @@ namespace opentuner.Utilities
                     if (0 != udpClient.Available)
                     {
                         byte[] receivedBytes = udpClient.Receive(ref remoteEndPoint);
+                        if (LoopbackOnly && remoteEndPoint != null && !IPAddress.IsLoopback(remoteEndPoint.Address))
+                            continue;
                         if (remoteEndPoint != null)
                         {
                             lastRemoteAddress = remoteEndPoint.Address.ToString();

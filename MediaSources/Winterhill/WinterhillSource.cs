@@ -177,6 +177,7 @@ namespace opentuner.MediaSources.WinterHill
                 ts_data_queue[c] = new CircularBuffer(GlobalDefines.CircularBufferStartingCapacity);
 
                 udp_clients[c] = new UDPClient(port, c);
+                udp_clients[c].LoopbackOnly = ReceiverOnThisPc;
                 udp_clients[c].ConnectionStatusChanged += WinterHillSource_ConnectionStatusChanged;
                 udp_clients[c].DataReceived += WinterHillSource_DataReceived;
                 udp_clients[c].Connect();

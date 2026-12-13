@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Threading.Tasks;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -84,6 +85,21 @@ namespace opentuner
                     }
                 }
             }
+
+            // Log anything that would otherwise close the app without a word.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) =>
+                Log.Error(e.Exception, "Unhandled exception on the UI thread (the app carries on)");
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception: the app is closing");
+                Log.CloseAndFlush();
+            };
+            TaskScheduler.UnobservedTaskException += (s, e) =>
+            {
+                Log.Error(e.Exception, "Unobserved task exception");
+                e.SetObserved();
+            };
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

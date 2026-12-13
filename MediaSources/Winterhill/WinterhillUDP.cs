@@ -155,6 +155,19 @@ namespace opentuner.MediaSources.WinterHill
 
         private volatile bool _udpListening;
 
+        // The receiver is on this PC (an SDR receiver): only listen to this PC.
+        private bool ReceiverOnThisPc
+        {
+            get
+            {
+                if (DualPicoEnabled || _settings == null) return false;
+                string h = (_settings.WinterHillUdpHost ?? "").Trim();
+                if (h.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
+                IPAddress a;
+                return IPAddress.TryParse(h, out a) && IPAddress.IsLoopback(a);
+            }
+        }
+
         public void ConnectWinterHillUDP(int port)
         {
             runtimeUdpHost = _settings.WinterHillUdpHost;
@@ -186,6 +199,9 @@ namespace opentuner.MediaSources.WinterHill
             {
                 // BATC WinterHill BIP+01 carries extended status for all RX.
                 longmynd_status = new UDPClient(port);
+                longmynd_status.LoopbackOnly = ReceiverOnThisPc;
+                if (longmynd_status.LoopbackOnly)
+                    Log.Information("WinterHill status: receiver is on this PC, packets from the network are ignored");
                 longmynd_status.DataReceived += Longmynd_status_DataReceived;
                 longmynd_status.ConnectionStatusChanged += Longmynd_status_ConnectionStatusChanged;
                 longmynd_status.Connect();
