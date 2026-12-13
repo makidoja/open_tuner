@@ -672,8 +672,14 @@ def main():
     socks = []
     for n in range(count):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.bind(("0.0.0.0", args.base + 21 + n))
+        # No SO_REUSEADDR: two copies on the same ports would both answer the tunes (and
+        # fight over the SDR), so a second copy must not start.
+        try:
+            s.bind(("0.0.0.0", args.base + 21 + n))
+        except OSError as e:
+            sys.exit("UDP port %d is in use (%s): another sdr-winterhill.py, or a Winter Hill program, is "
+                     "already running on this PC. Stop it first:  pkill -f sdr-winterhill"
+                     % (args.base + 21 + n, e.strerror))
         socks.append(s)
     status = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
