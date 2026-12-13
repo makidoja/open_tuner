@@ -74,6 +74,18 @@ SDRPLAY RSP (RSP1A, RSP1B, RSPdx ...) instead of an RTL-SDR
   and watch the MER with --debug), --if-gr 20..59 (fixed IF gain reduction; default AGC),
   --sample-rate (default 6000000). The RSP's bias-T stays off: power the LNB as before.
 
+HACKRF, PLUTOSDR, LIMESDR (Mini)
+  Through SoapySDR too, 6 MHz capture like the RSP:
+       sudo apt install python3-soapysdr python3-numpy soapysdr-tools \
+                        soapysdr-module-hackrf soapysdr-module-plutosdr soapysdr-module-lms7
+  Check:  SoapySDRUtil --find="driver=hackrf"   (plutosdr / lime)
+  Then:   ./sdr-winterhill.py --sdr hackrf --roll-off 0.20 --gain 30
+          ./sdr-winterhill.py --sdr pluto  --roll-off 0.20 --gain 40
+          ./sdr-winterhill.py --sdr lime   --roll-off 0.20 --gain 40
+  --gain is the total gain in dB (default 40): from an LNB start low and raise it while the MER
+  improves (watch it with --debug). The HackRF's antenna power stays off; with an LNB use a
+  DC block. The HackRF is 8-bit (like the RTL-SDR); the Pluto and Lime are 12-bit.
+
 What to report
   - Did it lock (LOCK 1) and is there a picture?
   - The MER shown here and, if you can, the MER a MiniTiouner/PicoTuner gives on the

@@ -34,6 +34,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SOAPY_DRIVERS = {"sdrplay": "sdrplay", "hackrf": "hackrf", "pluto": "plutosdr", "lime": "lime"}
 STATE_FILE = os.path.expanduser("~/.config/opentuner-sdr/state.json")
 
 MODCODS = {1: "QPSK 1/4", 2: "QPSK 1/3", 3: "QPSK 2/5", 4: "QPSK 1/2", 5: "QPSK 3/5", 6: "QPSK 2/3",
@@ -185,11 +186,15 @@ class Capture:
         self.centre_hz = centre
         self._write()
         ddc = [os.path.join(HERE, "ddc"), "-f", str(self.fs), "-c", self.cfg, "-o", self.fifo]
-        if self.args.sdr == "sdrplay":
-            src = [sys.executable, os.path.join(HERE, "sdrplay_rx.py"), "-f", "%d" % round(centre),
-                   "-s", str(self.fs), "--lna-state", str(self.args.lna_state)]
-            if self.args.if_gr is not None:
-                src += ["--if-gr", str(self.args.if_gr)]
+        if self.args.sdr != "rtl":
+            src = [sys.executable, os.path.join(HERE, "soapy_rx.py"), "--driver", SOAPY_DRIVERS[self.args.sdr],
+                   "-f", "%d" % round(centre), "-s", str(self.fs)]
+            if self.args.sdr == "sdrplay":
+                src += ["--lna-state", str(self.args.lna_state)]
+                if self.args.if_gr is not None:
+                    src += ["--if-gr", str(self.args.if_gr)]
+            elif self.args.gain_set:
+                src += ["--gain", str(self.args.gain)]
             if self.args.device is not None:
                 src += ["-d", str(self.args.device)]
             ddc += ["-i", "s16"]
@@ -209,8 +214,8 @@ class Capture:
         log("SDR centre %.4f MHz (%.1f MHz wide)" % (centre / 1e6, self.fs / 1e6))
 
     def _stop(self):
-        if self.args.sdr == "sdrplay" and len(self.procs) == 2:
-            # Let sdrplay_rx close the RSP properly (the SDRplay service dislikes a killed client).
+        if self.args.sdr != "rtl" and len(self.procs) == 2:
+            # Let soapy_rx close the device properly (the SDRplay service dislikes a killed client).
             try:
                 self.procs[1].terminate()
                 self.procs[1].wait(timeout=3)
@@ -622,9 +627,9 @@ def main():
     ap = argparse.ArgumentParser(description="One SDR as a Winter Hill with up to 4 receivers, for DATV-OT")
     ap.add_argument("--receivers", type=int, default=4, help="receivers to offer, 1-4 (default 4)")
     ap.add_argument("--base", type=int, default=9900, help="Winter Hill base port (default 9900)")
-    ap.add_argument("--sdr", choices=["rtl", "sdrplay"], default="rtl",
-                    help="rtl (RTL-SDR, default) or sdrplay (RSP1A etc.: SDRplay API + SoapySDR)")
-    ap.add_argument("--gain", default="40", help="RTL-SDR gain in dB (default 40)")
+    ap.add_argument("--sdr", choices=["rtl", "sdrplay", "hackrf", "pluto", "lime"], default="rtl",
+                    help="rtl (RTL-SDR, default), sdrplay (RSP1/1A...), hackrf, pluto, lime (through SoapySDR)")
+    ap.add_argument("--gain", default=None, help="gain in dB: RTL-SDR (default 40), HackRF / Pluto / Lime (default 40)")
     ap.add_argument("--lna-state", type=int, default=2, help="SDRplay RF gain reduction step, 0 = most gain (default 2)")
     ap.add_argument("--if-gr", type=int, default=None, help="SDRplay IF gain reduction 20-59 dB (default AGC)")
     ap.add_argument("--ppm", type=int, default=0, help="RTL-SDR frequency correction (default 0)")
@@ -640,14 +645,17 @@ def main():
     ap.add_argument("--rtl-sdr", default="rtl_sdr", help="rtl_sdr program")
     args = ap.parse_args()
 
+    args.gain_set = args.gain is not None
+    if args.gain is None:
+        args.gain = "40"
     if args.sample_rate is None:
-        args.sample_rate = 6000000 if args.sdr == "sdrplay" else 2400000
-    if args.sdr == "sdrplay":
+        args.sample_rate = 2400000 if args.sdr == "rtl" else 6000000
+    if args.sdr != "rtl":
         chk = subprocess.run([sys.executable, "-c", "import numpy, SoapySDR"], capture_output=True)
         if chk.returncode != 0:
             sys.exit("SoapySDR for Python not found:\n"
                      "  sudo apt install python3-numpy python3-soapysdr soapysdr-tools\n"
-                     "plus the SDRplay API and SoapySDRPlay3 (see README.txt, 'SDRplay RSP')")
+                     "and the SoapySDR module for your SDR (see README.txt)")
     elif subprocess.call(["sh", "-c", "command -v %s >/dev/null" % args.rtl_sdr]) != 0:
         sys.exit("rtl_sdr not found: sudo apt install rtl-sdr")
     state = load_state()

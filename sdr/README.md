@@ -6,8 +6,8 @@ program does the rest.
 
 | File | What it is |
 |---|---|
-| `sdrplay_rx.py` | SDRplay RSP (RSP1A etc.) as a drop-in for `rtl_sdr`: signed 16-bit I/Q to stdout, through SoapySDR and SoapySDRPlay3 (needs the SDRplay API 3.15). Setup in KIT-README.txt. |
-| `sdr-winterhill.py` | The virtual Winter Hill (Python 3, no extra modules). Captures 2.4 MHz with `rtl_sdr` (or 6 MHz from an SDRplay RSP with `--sdr sdrplay`), splits it into a channel per receiver with `ddc`, runs a leandvb per receiver, finds each station's MODCOD / frame size / pilots, learns the LNB's frequency error, forwards the TS and sends Winter Hill status (MER, MODCOD, margin, service). |
+| `soapy_rx.py` | Any SoapySDR receiver (SDRplay RSP, HackRF, PlutoSDR, LimeSDR) as a drop-in for `rtl_sdr`: signed 16-bit I/Q to stdout. Setup in KIT-README.txt. |
+| `sdr-winterhill.py` | The virtual Winter Hill (Python 3, no extra modules). Captures 2.4 MHz with `rtl_sdr` (or 6 MHz from an SDRplay RSP, HackRF, PlutoSDR or LimeSDR with `--sdr sdrplay|hackrf|pluto|lime`), splits it into a channel per receiver with `ddc`, runs a leandvb per receiver, finds each station's MODCOD / frame size / pilots, learns the LNB's frequency error, forwards the TS and sends Winter Hill status (MER, MODCOD, margin, service). |
 | `ddc.c` | Channel splitter: mix, low-pass, decimate; up to 4 channels to FIFOs; retunes without restarting the capture. |
 | `rtl-dvbs2.sh` | One station by hand: `rtl_sdr` -> leandvb -> UDP. |
 | `patches/leansdr-datv-ot.patch` | Our changes to leansdr: the correct QPSK 1/3 LDPC table, and the LDPC helper batch size from `LEANDVB_LDPC_BATCH` (latency; no `pipe-max-size` sysctl needed). |
