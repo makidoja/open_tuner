@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace opentuner.MediaSources.WinterHill
 {
@@ -100,6 +100,7 @@ namespace opentuner.MediaSources.WinterHill
             get
             {
                 if (ModernIsPicoTunerEthernet) return "PicoTuner (ETH)";
+                if (IsSdrOnThisPc) return "SDR";
                 return "WinterHill";
             }
         }

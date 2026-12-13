@@ -124,6 +124,20 @@ namespace opentuner.MediaSources.WinterHill
                     ts_devices = 4;
                     hw_device = 3;
                     break;
+                case 4: // SDR on this PC: sdrwh.exe is a Winter Hill on 127.0.0.1
+                {
+                    string sdrError;
+                    if (!StartSdr(out sdrError))
+                    {
+                        MessageBox.Show(sdrError, "SDR on this PC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return -1;
+                    }
+                    udp_port = _settings.SdrBasePort;
+                    ts_devices = SdrReceiverCount;
+                    hw_device = 3;
+                    Log.Information("SDR on this PC: {Count} receivers on 127.0.0.1:{Port}", ts_devices, udp_port);
+                    break;
+                }
                 case 2: // PicoTuner Ethernet, optionally two devices
                     udp_port = _settings.WinterHillUdpBasePort;
                     bool dualPico = _settings.SecondPicoTunerEnabled;
@@ -207,7 +221,7 @@ namespace opentuner.MediaSources.WinterHill
             // Address of this PC for the TS: a saved choice if it still exists,
             // otherwise the one on the receiver's subnet.
             _detectedIps = CommonFunctions.determineIP();
-            string receiverHost = hw_device == 1 ? _settings.WinterHillWSHost : _settings.WinterHillUdpHost;
+            string receiverHost = hw_device == 1 ? _settings.WinterHillWSHost : UdpHostSetting;
             if (!string.IsNullOrEmpty(_settings.TsLocalIp) && _detectedIps.Contains(_settings.TsLocalIp))
                 _LocalIp = _settings.TsLocalIp;
             else
@@ -216,7 +230,7 @@ namespace opentuner.MediaSources.WinterHill
                 " (detected: " + string.Join(", ", _detectedIps) + ")");
 
             // Previously a live PicoTuner could deliver status during setup.
-            if (defaultInterface == 2 || defaultInterface == 3)
+            if (defaultInterface == 2 || defaultInterface == 3 || defaultInterface == 4)
                 ConnectWinterHillUDP(udp_port + 1);
 
             return ts_devices;
@@ -315,6 +329,10 @@ namespace opentuner.MediaSources.WinterHill
                 case 2: // udp pico wh
                 case 3: // standard Winter Hill UDP
                     DisconnectWinterHillUDP();
+                    break;
+                case 4: // SDR on this PC
+                    DisconnectWinterHillUDP();
+                    StopSdr();
                     break;
             }
             if (ts_thread_t != null) 

@@ -100,7 +100,8 @@ namespace opentuner.MediaSources.WinterHill
 
             if (hw_device == 1 || hw_device == 3)
             {
-                _source_properties.UpdateValue("hardware", hw_device == 3 ? "BATC Winter Hill UDP (4 RX)" : "WinterHill");
+                _source_properties.UpdateValue("hardware", IsSdrOnThisPc ? "SDR on this PC (OnAir receiver)" :
+                    hw_device == 3 ? "BATC Winter Hill UDP (4 RX)" : "WinterHill");
             }
             else
             {

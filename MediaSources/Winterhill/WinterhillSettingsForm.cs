@@ -13,6 +13,19 @@ namespace opentuner.MediaSources.WinterHill
         private TextBox txtSecondPicoBasePort;
         private CheckBox chkAutoMoveSecondPort;
         private GroupBox secondPicoGroup;
+        private GroupBox sdrGroup;
+        private ComboBox comboSdrRadio;
+        private TextBox txtSdrGain;
+        private ComboBox comboSdrReceivers;
+        private TextBox txtSdrBasePort;
+        private TextBox txtSdrRate;
+
+        // label shown, value sdrwh's --radio takes
+        private static readonly string[,] SdrRadios =
+        {
+            { "SDRplay RSP", "sdrplay" }, { "RTL-SDR", "rtl" }, { "ADALM-Pluto", "pluto" },
+            { "HackRF", "hackrf" }, { "LimeSDR", "lime" }, { "Airspy", "airspy" }, { "First SDR found", "" }
+        };
 
         public WinterHillSettingsForm(WinterHillSettings Settings)
         {
@@ -28,6 +41,7 @@ namespace opentuner.MediaSources.WinterHill
             txtUDPBasePort.Text = _settings.WinterHillUdpBasePort.ToString();
             txtUDPIP.Text = _settings.WinterHillUdpHost.ToString();
             BuildSecondPicoSettings();
+            BuildSdrSettings();
             // Wide enough for "Winter Hill UDP (BATC 4 RX)  ▼" (it was cut off, hiding the
             // arrow, so it did not look like a selector).
             comboDefaultInterface.Width = 262;
@@ -114,6 +128,56 @@ namespace opentuner.MediaSources.WinterHill
             secondPicoGroup = second;
         }
 
+        // SDR on this PC: sdrwh.exe, started and stopped with CONNECT.
+        private void BuildSdrSettings()
+        {
+            GroupBox g = new GroupBox
+            {
+                Name = "groupSdr", Text = "SDR on this PC",
+                Location = new Point(12, 314), Size = new Size(471, 250)
+            };
+            int y = 26;
+            g.Controls.Add(new Label { Text = "Radio:", AutoSize = true, Location = new Point(24, y + 3) });
+            comboSdrRadio = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(191, y), Size = new Size(206, 24) };
+            int pick = 0;
+            for (int i = 0; i < SdrRadios.GetLength(0); i++)
+            {
+                comboSdrRadio.Items.Add(SdrRadios[i, 0]);
+                if (string.Equals(SdrRadios[i, 1], _settings.SdrRadio ?? "", StringComparison.OrdinalIgnoreCase)) pick = i;
+            }
+            comboSdrRadio.SelectedIndex = pick;
+            g.Controls.Add(comboSdrRadio);
+            y += 30;
+            g.Controls.Add(new Label { Text = "Receivers:", AutoSize = true, Location = new Point(24, y + 3) });
+            comboSdrReceivers = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(191, y), Size = new Size(60, 24) };
+            comboSdrReceivers.Items.AddRange(new object[] { "1", "2", "3", "4" });
+            comboSdrReceivers.SelectedIndex = Math.Max(0, Math.Min(3, _settings.SdrReceivers - 1));
+            g.Controls.Add(comboSdrReceivers);
+            y += 30;
+            g.Controls.Add(new Label { Text = "Gain (dB, blank = automatic):", AutoSize = true, Location = new Point(24, y + 3) });
+            txtSdrGain = new TextBox { Location = new Point(191, y), Size = new Size(60, 22), Text = _settings.SdrGainDb >= 0 ? _settings.SdrGainDb.ToString() : "" };
+            g.Controls.Add(txtSdrGain);
+            y += 30;
+            g.Controls.Add(new Label { Text = "Sample rate (kS/s, blank = radio's):", AutoSize = true, Location = new Point(24, y + 3) });
+            txtSdrRate = new TextBox { Location = new Point(250, y), Size = new Size(80, 22), Text = _settings.SdrRateKsps > 0 ? _settings.SdrRateKsps.ToString() : "" };
+            g.Controls.Add(txtSdrRate);
+            y += 30;
+            g.Controls.Add(new Label { Text = "UDP Base Port:", AutoSize = true, Location = new Point(24, y + 3) });
+            txtSdrBasePort = new TextBox { Location = new Point(191, y), Size = new Size(80, 22), Text = _settings.SdrBasePort.ToString() };
+            g.Controls.Add(txtSdrBasePort);
+            y += 32;
+            g.Controls.Add(new Label
+            {
+                Text = "Stations must sit within the SDR's bandwidth (about 8 MHz on an SDRplay at 10 MS/s). " +
+                       "An LNB needs its own supply when the SDR has no bias-tee. " +
+                       "Receiver based on OnAir by Kristijonas Adomaitis (on-air.dev); SDR-Tiouner by HB9IIU.",
+                Location = new Point(24, y), Size = new Size(430, 48),
+                ForeColor = Color.FromArgb(140, 160, 180)
+            });
+            Controls.Add(g);
+            sdrGroup = g;
+        }
+
         private void btnCancel_Click(object sender, EventArgs e)
         {
             DialogResult = DialogResult.Cancel;
@@ -191,6 +255,32 @@ namespace opentuner.MediaSources.WinterHill
                 _settings.WinterHillUdpBasePort = udpbaseport;
                 _settings.WinterHillUdpHost = txtUDPIP.Text;
             }
+            if (comboDefaultInterface.SelectedIndex == 4)
+            {
+                int gain = -1, rate = 0, sdrBase;
+                if (txtSdrGain.Text.Trim().Length > 0 &&
+                    (!int.TryParse(txtSdrGain.Text.Trim(), out gain) || gain < 0 || gain > 100))
+                {
+                    MessageBox.Show("SDR gain: a number of dB (0-100), or blank for automatic.");
+                    return;
+                }
+                if (txtSdrRate.Text.Trim().Length > 0 &&
+                    (!int.TryParse(txtSdrRate.Text.Trim(), out rate) || rate < 2000 || rate > 61440))
+                {
+                    MessageBox.Show("SDR sample rate: kS/s from 2000 to 61440, or blank for the radio's default.");
+                    return;
+                }
+                if (!int.TryParse(txtSdrBasePort.Text.Trim(), out sdrBase) || sdrBase < 1024 || sdrBase > 65400)
+                {
+                    MessageBox.Show("SDR UDP base port is not valid (e.g. 9900).");
+                    return;
+                }
+                _settings.SdrRadio = SdrRadios[Math.Max(0, comboSdrRadio.SelectedIndex), 1];
+                _settings.SdrReceivers = comboSdrReceivers.SelectedIndex + 1;
+                _settings.SdrGainDb = gain;
+                _settings.SdrRateKsps = rate;
+                _settings.SdrBasePort = sdrBase;
+            }
             _settings.DefaultInterface = (byte)comboDefaultInterface.SelectedIndex;
             
             DialogResult = DialogResult.OK;
@@ -206,6 +296,8 @@ namespace opentuner.MediaSources.WinterHill
                 secondPicoGroup == null || comboDefaultInterface == null) return;
 
             int mode = comboDefaultInterface.SelectedIndex;
+            bool sdr = mode == 4;
+            if (sdrGroup != null) sdrGroup.Visible = sdr;
             bool pico = mode == 2;
             bool ws = mode == 1;
             bool udp = mode == 3;
@@ -234,6 +326,11 @@ namespace opentuner.MediaSources.WinterHill
             {
                 groupBox1.Top = top;
                 top = groupBox1.Bottom + 8;
+            }
+            if (sdr && sdrGroup != null)
+            {
+                sdrGroup.Top = top;
+                top = sdrGroup.Bottom + 8;
             }
 
             // Keep a compact dialog in single-interface modes.

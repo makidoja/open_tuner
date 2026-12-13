@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -35,7 +35,7 @@ namespace opentuner.MediaSources.WinterHill
 
         public bool ModernIsStandardWinterHillUdp
         {
-            get { return _settings != null && _settings.DefaultInterface == 3; }
+            get { return _settings != null && (_settings.DefaultInterface == 3 || _settings.DefaultInterface == 4); }
         }
 
         public bool ModernUdpStatusLive
@@ -54,6 +54,7 @@ namespace opentuner.MediaSources.WinterHill
                     case 2: return _settings.SecondPicoTunerEnabled ?
                         "Dual PicoTuner Ethernet (4 RX)" : "PicoTuner Ethernet (G4EWJ)";
                     case 3: return "Winter Hill UDP (BATC 4 RX)";
+                    case 4: return "SDR on this PC (OnAir receiver)";
                     default: return "Always Ask";
                 }
             }

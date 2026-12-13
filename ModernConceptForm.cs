@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -778,6 +778,8 @@ namespace opentuner
                     // that choice, rather than presenting false CONNECT.
                     if (settings.DefaultInterface == 2 || settings.DefaultInterface == 3 || settings.DefaultInterface == 0)
                         newHost = settings.WinterHillUdpHost;
+                    else if (settings.DefaultInterface == 4)
+                        newHost = "127.0.0.1";   // SDR on this PC: DATV-OT starts it at CONNECT
                 }
             }
             catch (Exception ex) { Serilog.Log.Warning(ex, "[PICO-PROBE] Unable to load target"); }

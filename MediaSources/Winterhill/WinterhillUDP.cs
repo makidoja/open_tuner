@@ -136,7 +136,7 @@ namespace opentuner.MediaSources.WinterHill
         private int GetPicoBasePort(int receiver)
         {
             return DualPicoEnabled && receiver >= 2 ?
-                _settings.SecondPicoTunerUdpBasePort : _settings.WinterHillUdpBasePort;
+                _settings.SecondPicoTunerUdpBasePort : UdpBasePortSetting;
         }
 
         private int GetPicoLocalReceiver(int receiver)
@@ -150,7 +150,7 @@ namespace opentuner.MediaSources.WinterHill
                 return receiver >= 2 ? _settings.SecondPicoTunerUdpHost : _settings.WinterHillUdpHost;
             if (!string.IsNullOrWhiteSpace(runtimeUdpHost))
                 return runtimeUdpHost;
-            return _settings.WinterHillUdpHost;
+            return UdpHostSetting;
         }
 
         private volatile bool _udpListening;
@@ -161,7 +161,7 @@ namespace opentuner.MediaSources.WinterHill
             get
             {
                 if (DualPicoEnabled || _settings == null) return false;
-                string h = (_settings.WinterHillUdpHost ?? "").Trim();
+                string h = (UdpHostSetting ?? "").Trim();
                 if (h.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
                 IPAddress a;
                 return IPAddress.TryParse(h, out a) && IPAddress.IsLoopback(a);
@@ -170,7 +170,7 @@ namespace opentuner.MediaSources.WinterHill
 
         public void ConnectWinterHillUDP(int port)
         {
-            runtimeUdpHost = _settings.WinterHillUdpHost;
+            runtimeUdpHost = UdpHostSetting;
             _udpListening = true;
 
             // Each PicoTuner sends two receiver status sections on its own
@@ -279,7 +279,7 @@ namespace opentuner.MediaSources.WinterHill
                 }
             }
             int udp_base_port = DualPicoEnabled && sourceUnit == 1 ?
-                _settings.SecondPicoTunerUdpBasePort : _settings.WinterHillUdpBasePort;
+                _settings.SecondPicoTunerUdpBasePort : UdpBasePortSetting;
 
             LogWhRawStatusPacket(sourceUnit, data);
 
@@ -288,7 +288,8 @@ namespace opentuner.MediaSources.WinterHill
             monitorMessage mm = new monitorMessage();
             mm.type = "RX";
             mm.timestamp = 0;
-            int receiverCount = _settings.DefaultInterface == 3 || DualPicoEnabled ? 4 : 2;
+            int receiverCount = _settings.DefaultInterface == 3 || DualPicoEnabled ? 4 :
+                _settings.DefaultInterface == 4 ? SdrReceiverCount : 2;
             mm.rx = new ReceiverMessage[receiverCount + 1];
             for (int i = 0; i < mm.rx.Length; i++)
             {
@@ -513,7 +514,7 @@ namespace opentuner.MediaSources.WinterHill
             int device = plug / 2;
             int localPlug = plug % 2;
             int physicalBase = device == 1 ?
-                _settings.SecondPicoTunerUdpBasePort : _settings.WinterHillUdpBasePort;
+                _settings.SecondPicoTunerUdpBasePort : UdpBasePortSetting;
             string controlHost = GetRuntimeUdpHost(device == 1 ? 2 : 0);
             IPAddress hostAddress;
             if (!IPAddress.TryParse(controlHost, out hostAddress))

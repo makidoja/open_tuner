@@ -1,9 +1,10 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Reflection;
 using System.Linq;
 using System.Windows.Forms;
 using opentuner.ExtraFeatures.BATCSpectrum;
+using opentuner.Utilities;
 
 namespace opentuner
 {
@@ -17,6 +18,64 @@ namespace opentuner
         private static Label scanHeader, rotateHeader, recordHeader, statusHeader;
         private static readonly CheckBox[] autoRecordChecks = new CheckBox[4];
         private static ToolTip stripTips;
+
+        // The spectrum's source: QO-100 (BATC wideband spectrum) or SDR (sdrwh on this PC).
+        public class SpectrumSourceSettings { public bool Sdr = false; }
+        private static Button sourceQo, sourceSdr;
+        private static string qoTitle;
+
+        private static readonly Color SwitchOn = Color.FromArgb(28, 139, 253);
+        private static readonly Color SwitchOff = Color.FromArgb(18, 38, 60);
+
+        private static Button MakeSourceButton(Panel card, string text)
+        {
+            Button b = new Button
+            {
+                Text = text,
+                FlatStyle = FlatStyle.Flat,
+                Size = new Size(58, 20),
+                Font = new Font("Segoe UI Semibold", 7.5f),
+                ForeColor = Color.White,
+                BackColor = SwitchOff,
+                TabStop = false,
+                Cursor = Cursors.Hand
+            };
+            b.FlatAppearance.BorderColor = Color.FromArgb(37, 67, 94);
+            b.FlatAppearance.BorderSize = 1;
+            card.Controls.Add(b);
+            b.BringToFront();
+            return b;
+        }
+
+        private static void SetSpectrumSource(bool sdr, bool save)
+        {
+            if (display == null || display.IsDisposed) return;
+            int port = 9950;
+            try
+            {
+                var wh = new SettingsManager<MediaSources.WinterHill.WinterHillSettings>("winterhill_settings")
+                    .LoadSettings(new MediaSources.WinterHill.WinterHillSettings());
+                port = wh.SdrBasePort + 50;
+            }
+            catch { }
+            display.SetSdrSource(sdr, port);
+            if (sourceQo != null) sourceQo.BackColor = sdr ? SwitchOff : SwitchOn;
+            if (sourceSdr != null) sourceSdr.BackColor = sdr ? SwitchOn : SwitchOff;
+            if (spectrumTitle != null && !spectrumTitle.IsDisposed)
+            {
+                if (qoTitle == null) qoTitle = spectrumTitle.Text;
+                spectrumTitle.Text = sdr ? "SDR SPECTRUM (THIS PC) — QUICK TUNE" : qoTitle;
+            }
+            if (save)
+            {
+                try
+                {
+                    new SettingsManager<SpectrumSourceSettings>("spectrum_source")
+                        .SaveSettings(new SpectrumSourceSettings { Sdr = sdr });
+                }
+                catch { }
+            }
+        }
 
         // Compact control strip to the right of the spectrum: one row per
         // receiver under column headers (RX | AUTO SCAN | ROTATE 30s | AUTO REC | STATUS).
@@ -165,13 +224,30 @@ namespace opentuner
             };
 
             card.Controls.Add(display);
+
+            sourceQo = MakeSourceButton(card, "QO-100");
+            sourceSdr = MakeSourceButton(card, "SDR");
+            stripTips = stripTips ?? new ToolTip();
+            stripTips.SetToolTip(sourceQo, "BATC wideband spectrum of QO-100");
+            stripTips.SetToolTip(sourceSdr, "Spectrum from the SDR on this PC (receiver type: SDR on this PC), for use away from QO-100.\r\n" +
+                MediaSources.WinterHill.WinterHillSource.OnAirCredit);
+            sourceQo.Click += delegate { SetSpectrumSource(false, true); };
+            sourceSdr.Click += delegate { SetSpectrumSource(true, true); };
+            bool startSdr = false;
+            try
+            {
+                startSdr = new SettingsManager<SpectrumSourceSettings>("spectrum_source")
+                    .LoadSettings(new SpectrumSourceSettings()).Sdr;
+            }
+            catch { }
+            SetSpectrumSource(startSdr, false);
             // The original PictureBox is replaced above; restore Auto Scan
             // controls as children of the actual visible modern spectrum.
             FieldInfo activeField = typeof(ModernConceptForm).GetField(
                 "activeQuickTuneSpectrum", BindingFlags.Instance | BindingFlags.NonPublic);
             activeField?.SetValue(form, display);
             display.SetReceiverCount(form.ModernReceiverCount);
-            stripTips = new ToolTip();
+            stripTips = stripTips ?? new ToolTip();
             scanHeader = MakeHeader(card, "AUTO SCAN");
             rotateHeader = MakeHeader(card, "ROTATE 30s");
             recordHeader = MakeHeader(card, "AUTO REC");
@@ -358,6 +434,16 @@ namespace opentuner
             {
                 spectrumTitle.Location = new Point(12, 3);
                 spectrumTitle.Width = Math.Max(100, card.ClientSize.Width - 24);
+            }
+            if (sourceQo != null && !sourceQo.IsDisposed)
+            {
+                sourceQo.Location = new Point(12, 3);
+                sourceQo.BringToFront();
+            }
+            if (sourceSdr != null && !sourceSdr.IsDisposed)
+            {
+                sourceSdr.Location = new Point(12 + 58 + 2, 3);
+                sourceSdr.BringToFront();
             }
 
             // One layout authority for one to four receiver rows. The control

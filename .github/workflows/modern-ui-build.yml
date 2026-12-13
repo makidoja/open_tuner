@@ -124,6 +124,24 @@ jobs:
           Copy-Item 'firmware/README-PicoTuneWH.txt' 'bin/Release/Firmware/README.txt' -Force
           Write-Host "Packaged PicoTuneWH firmware from run $run"
 
+      - name: Add the SDR receiver (sdrwh.exe, OnAir's DVB-S/S2 receiver)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # From the latest successful "sdrwh for Windows" build (branch sdr), installed to {app}\sdr.
+          # Used by the receiver type "SDR on this PC". Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
+          $run = gh run list --repo $env:GITHUB_REPOSITORY --workflow 'sdrwh for Windows' --branch sdr --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+          if (-not $run) { throw 'No successful sdrwh build found.' }
+          gh run download $run --repo $env:GITHUB_REPOSITORY --name sdrwh-windows --dir 'bin/Release/sdr'
+          if ($LASTEXITCODE -ne 0) { throw 'sdrwh download failed.' }
+          if (-not (Test-Path 'bin/Release/sdr/sdrwh.exe')) { throw 'sdrwh.exe missing.' }
+          if (-not (Test-Path 'bin/Release/sdr/onair-licence/LICENSE')) { throw 'OnAir licence missing.' }
+          $v = & 'bin/Release/sdr/sdrwh.exe' --version
+          Write-Host $v
+          if (-not ($v -match 'Based on OnAir')) { throw 'sdrwh.exe --version has no OnAir attribution.' }
+          Write-Host "Packaged sdrwh from run $run"
+
       - name: Verify packaged runtime
         shell: pwsh
         run: |
@@ -222,6 +240,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: DATV-OT-Windows-Installer-v1.8.3
+          name: DATV-OT-Windows-Installer-v1.9.0
           path: installer-output/*.exe
           if-no-files-found: error

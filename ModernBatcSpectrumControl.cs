@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -28,8 +28,16 @@ namespace opentuner
         private DateTime lastFrame = DateTime.MinValue;
         private readonly Timer watchdog;
 
-        private const double StartMHz = 10490.5;
-        private const double SpanMHz = 9.0;
+        // QO-100: the BATC spectrum, 10490.5-10499.5 MHz. SDR: where sdrwh's radio is tuned.
+        private double StartMHz = 10490.5;
+        private double SpanMHz = 9.0;
+        private const double QoStartMHz = 10490.5, QoSpanMHz = 9.0;
+
+        private volatile bool sdrMode;
+        private System.Net.Sockets.UdpClient sdrUdp;
+        private System.Threading.Thread sdrThread;
+
+        public bool SdrMode { get { return sdrMode; } }
 
         private static readonly Color Surface = Color.FromArgb(13, 28, 45);
         private static readonly Color Surface2 = Color.FromArgb(18, 38, 60);
@@ -70,7 +78,8 @@ namespace opentuner
                 if ((DateTime.Now - lastFrame).TotalSeconds > 4)
                 {
                     connected = false;
-                    try { fftSocket.stop(); fftSocket.start(); } catch { }
+                    if (!sdrMode)
+                        try { fftSocket.stop(); fftSocket.start(); } catch { }
                     Invalidate();
                 }
             };
@@ -79,7 +88,7 @@ namespace opentuner
 
         private void OnFft(ushort[] data)
         {
-            if (data == null || data.Length < 8) return;
+            if (sdrMode || data == null || data.Length < 8) return;
 
             ushort[] copy = new ushort[data.Length];
             Array.Copy(data, copy, data.Length);
@@ -107,6 +116,116 @@ namespace opentuner
                 connected = true;
             }
             SafeInvalidate();
+        }
+
+        // SDR: frames from sdrwh on 127.0.0.1, base port + 50 ("SDRS", centre and span MHz, levels).
+        public void SetSdrSource(bool on, int port)
+        {
+            StopSdrListener();
+            sdrMode = on;
+            lock (sync)
+            {
+                fft = null;
+                signals = new List<signal.Sig>();
+                for (int i = 0; i < tuned.Length; i++) tuned[i] = null;
+                connected = false;
+                lastFrame = DateTime.MinValue;
+                StartMHz = QoStartMHz; SpanMHz = QoSpanMHz;
+            }
+            if (on)
+            {
+                try { fftSocket.stop(); } catch { }
+                try
+                {
+                    sdrUdp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port));
+                    System.Net.Sockets.UdpClient u = sdrUdp;
+                    sdrThread = new System.Threading.Thread(delegate () { SdrListen(u); }) { IsBackground = true, Name = "SDR spectrum" };
+                    sdrThread.Start();
+                    Log.Information("SDR spectrum: listening on 127.0.0.1:{Port}", port);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "SDR spectrum: cannot listen on {Port}", port);
+                }
+            }
+            else
+            {
+                try { fftSocket.start(); } catch { }
+            }
+            SafeInvalidate();
+        }
+
+        private void StopSdrListener()
+        {
+            try { sdrUdp?.Close(); } catch { }
+            sdrUdp = null;
+            sdrThread = null;
+        }
+
+        private void SdrListen(System.Net.Sockets.UdpClient u)
+        {
+            System.Net.IPEndPoint from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+            while (true)
+            {
+                byte[] p;
+                try { p = u.Receive(ref from); }
+                catch { return; }   // closed
+                if (!sdrMode || p == null || p.Length < 22 || p[0] != 'S' || p[1] != 'D' || p[2] != 'R' || p[3] != 'S') continue;
+                double centre = BitConverter.ToDouble(p, 4), span = BitConverter.ToDouble(p, 12);
+                int n = BitConverter.ToUInt16(p, 20);
+                if (n < 16 || p.Length < 22 + 2 * n || span <= 0 || span > 100) continue;
+                ushort[] data = new ushort[n];
+                Buffer.BlockCopy(p, 22, data, 0, 2 * n);
+                double start = centre - span / 2;
+                List<signal.Sig> found = DetectSdrSignals(data, start, span);
+                lock (sync)
+                {
+                    if (Math.Abs(start - StartMHz) > 0.001 || Math.Abs(span - SpanMHz) > 0.001)
+                        for (int i = 0; i < tuned.Length; i++) tuned[i] = null;
+                    StartMHz = start; SpanMHz = span;
+                    fft = data; signals = found;
+                    lastFrame = DateTime.Now; connected = true;
+                }
+                SafeInvalidate();
+            }
+        }
+
+        private static readonly double[] StandardSrMs = { 0.025, 0.033, 0.066, 0.125, 0.25, 0.333, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0 };
+
+        // Stations in an SDR spectrum: runs well above the noise; the -3 dB width is about the
+        // symbol rate, snapped to the usual DATV rates.
+        private static List<signal.Sig> DetectSdrSignals(ushort[] d, double startMHz, double spanMHz)
+        {
+            List<signal.Sig> list = new List<signal.Sig>();
+            ushort[] sorted = (ushort[])d.Clone();
+            Array.Sort(sorted);
+            double floor = sorted[sorted.Length / 3];
+            double dbStep = 38000.0 / 30.0;   // levels per dB, as sdrwh scales them
+            double threshold = floor + 6 * dbStep;
+            double binMHz = spanMHz / d.Length;
+            int i = 0;
+            while (i < d.Length)
+            {
+                if (d[i] < threshold) { i++; continue; }
+                int a = i;
+                while (i < d.Length && d[i] >= threshold) i++;
+                int b = i - 1;
+                if (b - a + 1 < 3) continue;
+                int peakAt = a;
+                for (int k = a; k <= b; k++) if (d[k] > d[peakAt]) peakAt = k;
+                double half = d[peakAt] - 3 * dbStep;
+                int lo = peakAt, hi = peakAt;
+                while (lo > a && d[lo - 1] >= half) lo--;
+                while (hi < b && d[hi + 1] >= half) hi++;
+                double widthMHz = (hi - lo + 1) * binMHz;
+                double sr = StandardSrMs[0];
+                foreach (double c in StandardSrMs)
+                    if (Math.Abs(Math.Log(c / widthMHz)) < Math.Abs(Math.Log(sr / widthMHz))) sr = c;
+                double freq = startMHz + (lo + hi + 1) / 2.0 * binMHz;
+                list.Add(new signal.Sig(lo, hi, (lo + hi) / 2, d[peakAt] / 255, freq, (float)sr, false,
+                    (float)((d[peakAt] - floor) / dbStep)));
+            }
+            return list;
         }
 
         private void SafeInvalidate()
@@ -144,8 +263,9 @@ namespace opentuner
             {
                 using (Font f = new Font("Segoe UI Semibold", 9f))
                 using (Brush b = new SolidBrush(Muted))
-                    g.DrawString("BATC wideband spectrum — connecting…", f, b, plot.Left + 10, plot.Top + 10);
-                DrawBandPlan(g, plot);
+                    g.DrawString(sdrMode ? "SDR spectrum — waiting for the SDR (press CONNECT with the SDR receiver)…" :
+                        "BATC wideband spectrum — connecting…", f, b, plot.Left + 10, plot.Top + 10);
+                if (!sdrMode) DrawBandPlan(g, plot);
                 DrawReceiverSplit(g, plot);
                 DrawAxis(g, plot);
                 return;
@@ -153,7 +273,7 @@ namespace opentuner
 
             DrawGrid(g, plot);
             DrawSpectrum(g, plot, localFft);
-            DrawBandPlan(g, plot);
+            if (!sdrMode) DrawBandPlan(g, plot);
             DrawSignals(g, plot, localSignals);
             DrawReceiverSplit(g, plot);
             DrawTunedMarkers(g, plot);
@@ -223,7 +343,7 @@ namespace opentuner
             }
         }
 
-        private static float MhzToX(Rectangle plot, double mhz)
+        private float MhzToX(Rectangle plot, double mhz)
         {
             return plot.Left + (float)((mhz - StartMHz) / SpanMHz * plot.Width);
         }
@@ -405,12 +525,14 @@ namespace opentuner
             using (Font f = new Font("Segoe UI", 7.5f))
             using (Brush b = new SolidBrush(Muted))
             {
-                for (int i = 0; i <= 9; i++)
+                double start = StartMHz, span = SpanMHz;
+                double step = span > 6 ? 1.0 : span > 3 ? 0.5 : span > 1.2 ? 0.25 : 0.1;
+                string format = step >= 1 ? "0.0" : step >= 0.25 ? "0.00" : "0.0";
+                for (double mhz = Math.Ceiling(start / step - 1e-9) * step; mhz <= start + span + 1e-9; mhz += step)
                 {
-                    double mhz = StartMHz + i;
-                    string text = mhz.ToString("0.0");
+                    string text = mhz.ToString(format);
                     SizeF s = g.MeasureString(text, f);
-                    float x = plot.Left + (plot.Width * i / 9f) - s.Width / 2f;
+                    float x = plot.Left + (float)((mhz - start) / span * plot.Width) - s.Width / 2f;
                     x = Math.Max(0, Math.Min(Width - s.Width, x));
                     g.DrawString(text, f, b, x, plot.Bottom + 4);
                 }
@@ -498,6 +620,7 @@ namespace opentuner
 
         public void Close()
         {
+            StopSdrListener();
             try { watchdog.Stop(); watchdog.Dispose(); } catch { }
             try { fftSocket.stop(); } catch { }
         }
