@@ -39,7 +39,22 @@ typedef struct {
     float complex hist[MAXTAPS + BLOCK];
     int nhist;
     float complex out[BLOCK];
+    /* Own buffer in front of the pipe: leandvb stops reading while its LDPC helper works
+       through a batch, longer than a pipe (1 MB = 0.1 s at 1.2 MS/s) can hold. */
+    char *ring;
+    size_t rhead, rlen;             /* start and length of the waiting bytes */
+    long long dropped, total;       /* samples, since the last report */
+    unsigned long long written;     /* bytes written to the pipe, to keep whole samples */
 } channel;
+
+/* Forget the waiting samples, but finish a sample the pipe has only part of. */
+static void ring_reset(channel *c)
+{
+    size_t part = (sizeof(float complex) - c->written % sizeof(float complex)) % sizeof(float complex);
+    if (c->rlen > part) c->rlen = part;
+}
+
+#define RING (48u << 20)            /* 48 MB per channel: 5 s at 1.2 MS/s */
 
 static channel ch[NCH];
 static double fs;
@@ -97,10 +112,12 @@ static void read_config(const char *path)
             if (c->offset != off) {              /* retune: keep the filter, move the oscillator */
                 c->offset = off;
                 c->step = cexp(-I * 2 * M_PI * off / fs);
+                ring_reset(c);                   /* samples of the old station: not wanted */
             }
             continue;
         }
         c->on = 1;
+        ring_reset(c);
         c->offset = off;
         c->decim = decim;
         c->cutoff = cut;
@@ -111,6 +128,8 @@ static void read_config(const char *path)
     for (int n = 0; n < NCH; n++)
         if (!seen[n] && ch[n].on) {
             ch[n].on = 0;
+            ch[n].rlen = 0;
+            ch[n].written = 0;
             if (ch[n].fd >= 0) { close(ch[n].fd); ch[n].fd = -1; }
             fprintf(stderr, "ddc: channel %d off\n", n);
         }
@@ -150,14 +169,52 @@ static void process(channel *c, const float complex *in, int count)
            pauses (an LDPC batch) without dropping samples. */
         if (fcntl(c->fd, F_SETPIPE_SZ, 1 << 20) < 0) fcntl(c->fd, F_SETPIPE_SZ, 1 << 18);
     }
-    ssize_t want = (ssize_t)nout * sizeof(float complex);
-    ssize_t w = write(c->fd, c->out, want);
-    if (w < 0 && errno == EPIPE) { close(c->fd); c->fd = -1; }
-    /* EAGAIN / partial: the reader is behind; drop the rest of this block. A partial write
-       may split a sample: keep alignment by padding the remainder with zeros when possible. */
-    if (w > 0 && w < want) {
-        ssize_t rem = (sizeof(float complex) - w % sizeof(float complex)) % sizeof(float complex);
-        if (rem) { static const char z[8]; (void)!write(c->fd, z, rem); }
+    size_t want = (size_t)nout * sizeof(float complex);
+    c->total += nout;
+    if (blocking) {
+        ssize_t w = write(c->fd, c->out, want);
+        if (w < 0 && errno == EPIPE) { close(c->fd); c->fd = -1; }
+        return;
+    }
+    if (!c->ring) {
+        c->ring = malloc(RING);
+        if (!c->ring) return;
+        c->rhead = c->rlen = 0;
+    }
+    /* Append; when the buffer is full the reader is too slow, not just pausing: drop. */
+    if (c->rlen + want > RING) c->dropped += nout;
+    else {
+        size_t tail = (c->rhead + c->rlen) % RING, first = want;
+        if (first > RING - tail) first = RING - tail;
+        memcpy(c->ring + tail, c->out, first);
+        memcpy(c->ring, (char *)c->out + first, want - first);
+        c->rlen += want;
+    }
+    /* Write what the pipe takes, in whole samples. */
+    while (c->rlen) {
+        size_t n = c->rlen;
+        if (n > RING - c->rhead) n = RING - c->rhead;
+        ssize_t w = write(c->fd, c->ring + c->rhead, n);
+        if (w < 0) {
+            if (errno == EPIPE) { close(c->fd); c->fd = -1; c->rlen = 0; c->written = 0; }
+            break;                                /* EAGAIN: try again next block */
+        }
+        c->rhead = (c->rhead + w) % RING;
+        c->rlen -= w;
+        c->written += w;
+        if ((size_t)w < n) break;
+    }
+}
+
+static void report(void)
+{
+    for (int n = 0; n < NCH; n++) {
+        channel *c = &ch[n];
+        if (c->dropped)
+            fprintf(stderr, "ddc: channel %d dropped %.1f%% of its samples (reader too slow), buffer %.1f s\n",
+                    n, 100.0 * c->dropped / (c->total ? c->total : 1),
+                    c->decim ? c->rlen / (8.0 * fs / c->decim) : 0.0);
+        c->dropped = c->total = 0;
     }
 }
 
@@ -181,7 +238,7 @@ int main(int argc, char **argv)
     size_t bps = s16 ? 4 : 2;
     unsigned char *raw = malloc(BLOCK * bps);
     float complex *in = malloc(sizeof(float complex) * BLOCK);
-    struct timespec last = {0};
+    struct timespec last = {0}, lastrep = {0};
     for (;;) {
         size_t got = 0;
         while (got < BLOCK * bps) {
@@ -199,6 +256,7 @@ int main(int argc, char **argv)
         clock_gettime(CLOCK_MONOTONIC, &now);
         if (now.tv_sec != last.tv_sec || now.tv_nsec - last.tv_nsec > 200000000L) {
             read_config(cfg);
+            if (now.tv_sec - lastrep.tv_sec >= 5) { report(); lastrep = now; }
             last = now;
         }
         for (int n = 0; n < NCH; n++)

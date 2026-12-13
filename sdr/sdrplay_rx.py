@@ -124,12 +124,20 @@ def main():
     sys.stderr.write("sdrplay_rx: %.4f MHz, %.3f MS/s, bandwidth %.3f MHz, LNA state %d, IF %s\n" %
                      (a.f / 1e6, a.s / 1e6, bw / 1e6, a.lna_state,
                       "AGC" if a.if_gr is None else "%d dB reduction" % a.if_gr))
+    overflows, last = 0, time.time()
     try:
         while not stop:
             sr = dev.readStream(st, [buf], n, timeoutUs=1000000)
             if sr.ret > 0:
                 out.write(buf[:2 * sr.ret].tobytes())
-            # overflows and timeouts: carry on (ddc copes with a short gap)
+            elif sr.ret == -4:                    # SOAPY_SDR_OVERFLOW: samples lost before us
+                overflows += 1
+            now = time.time()
+            if now - last >= 5:
+                if overflows:
+                    sys.stderr.write("sdrplay_rx: %d overflows in 5 s (samples lost: this PC is "
+                                     "not reading fast enough)\n" % overflows)
+                overflows, last = 0, now
     except (BrokenPipeError, OSError):
         pass
     finally:

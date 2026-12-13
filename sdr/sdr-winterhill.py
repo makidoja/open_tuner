@@ -189,7 +189,8 @@ class Capture:
             src.append("-")
             src_err = subprocess.DEVNULL
         p1 = subprocess.Popen(src, stdout=subprocess.PIPE, stderr=src_err)
-        p2 = subprocess.Popen(ddc, stdin=p1.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p2 = subprocess.Popen(ddc, stdin=p1.stdout, stdout=subprocess.DEVNULL,
+                              stderr=None if self.args.debug else subprocess.DEVNULL)
         p1.stdout.close()
         self.procs = [p2, p1]
         log("SDR centre %.4f MHz (%.1f MHz wide)" % (centre / 1e6, self.fs / 1e6))
