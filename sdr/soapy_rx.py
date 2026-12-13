@@ -20,6 +20,22 @@ import argparse
 import signal
 import sys
 
+
+def release(dev):
+    """Release the device now (not at interpreter exit, when SoapySDR may already be unloaded
+    and the SDRplay service would keep the RSP "in use"). close() makes the later __del__ a no-op."""
+    if dev is None:
+        return
+    try:
+        dev.close()
+    except AttributeError:
+        try:
+            SoapySDR.Device.unmake(dev)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
 try:
     import numpy as np
     import SoapySDR
@@ -135,7 +151,7 @@ def main():
                 raise RuntimeError("starting the stream failed (%s)" % r)
             return dev, st, bw
         except Exception:
-            dev = None                           # SoapySDR releases the RSP when it is dropped
+            release(dev)
             raise
 
     # The SDRplay service needs a moment after the last user (this program, before a retune)
@@ -195,7 +211,9 @@ def main():
             dev.closeStream(st)
         except Exception:
             pass
-        dev = None                               # releases the RSP (SoapySDR closes it) for the next start
+        release(dev)
+        sys.stderr.write("soapy_rx: %s released\n" % a.driver)
+        sys.stderr.flush()
 
 
 if __name__ == "__main__":
