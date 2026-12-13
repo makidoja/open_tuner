@@ -54,6 +54,38 @@ namespace OpenTuner.Linux.UI
         private X11Keys _x11Keys;
         private DispatcherTimer _fullScreenKeyTimer;
         private bool _exitKeyWasDown;
+        /// <summary>Full screen quad turned into a normal, resizable window by W (still video only).</summary>
+        private bool _quadWindowed;
+        private string _titleBeforeQuadWindow;
+
+        /// <summary>
+        /// W in full screen quad: the four videos in a normal, resizable window, and back to full
+        /// screen. Esc leaves (the usual layout comes back); F11 or W goes full screen again.
+        /// </summary>
+        private void ToggleQuadWindowed()
+        {
+            if (_fullScreenRx != AllWindows) return;
+            _quadWindowed = !_quadWindowed;
+            if (_quadWindowed)
+            {
+                _fullScreenKeyTimer?.Stop();
+                for (int i = 0; i < _settings.ScreenWindows; i++) _panels[i].ShowExitStripFor5s(false);
+                _titleBeforeQuadWindow = Title;
+                Title = "DATV-OT - all receivers   (W or F11 full screen, Esc back)";
+                WindowState = WindowState.Normal;
+                Log.Information("Full screen quad -> window");
+            }
+            else
+            {
+                if (_titleBeforeQuadWindow != null) Title = _titleBeforeQuadWindow;
+                WindowState = WindowState.FullScreen;
+                for (int i = 0; i < _settings.ScreenWindows; i++) _panels[i].ShowExitStripFor5s(_settings.ShowFullScreenBar);
+                Log.Information("Quad window -> full screen");
+                StartFullScreenKeyWatch();
+            }
+            Activate();
+            Focus();
+        }
 
         /// <summary>
         /// In full screen, watch the keyboard state directly: the video window
@@ -71,7 +103,7 @@ namespace OpenTuner.Linux.UI
                 _fullScreenKeyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
                 _fullScreenKeyTimer.Tick += (s, e) =>
                 {
-                    if (_fullScreenRx < 0) { _fullScreenKeyTimer.Stop(); return; }
+                    if (_fullScreenRx < 0 || _quadWindowed) { _fullScreenKeyTimer.Stop(); return; }
                     bool down = _x11Keys.ExitKeyDown();
                     if (down && !_exitKeyWasDown)
                     {
@@ -1089,10 +1121,12 @@ namespace OpenTuner.Linux.UI
                     // Leaving full screen only: the X11 key watch also sees F11 there, and
                     // entering here could undo its exit.
                     if (_popOuts[rx] != null) _popOuts[rx].ToggleFull();
+                    else if (_quadWindowed) ToggleQuadWindowed();
                     else if (_fullScreenRx >= 0) ExitFullScreen();
                     break;
                 case "w":
                     if (_popOuts[rx] != null) _popOuts[rx].ToggleFull();
+                    else if (_fullScreenRx == AllWindows) ToggleQuadWindowed();
                     else { if (_fullScreenRx >= 0) ExitFullScreen(); PopOut(rx); }
                     break;
             }
@@ -1276,6 +1310,11 @@ namespace OpenTuner.Linux.UI
         {
             if (_fullScreenRx < 0) return;
             _fullScreenKeyTimer?.Stop();
+            if (_quadWindowed)
+            {
+                _quadWindowed = false;
+                if (_titleBeforeQuadWindow != null) Title = _titleBeforeQuadWindow;
+            }
             if (_fullScreenRx == AllWindows) foreach (var p in _panels) p.SetVideoOnly(false);
             else _panels[_fullScreenRx].SetVideoOnly(false);
             _fullScreenRx = -1;
@@ -1295,7 +1334,12 @@ namespace OpenTuner.Linux.UI
             if (e.KeyModifiers == KeyModifiers.None && MediaKey(e.Key)) { e.Handled = true; return; }
             if (e.Key == Key.Escape || e.Key == Key.F11)
                 Log.Information("Key {Key} (full screen RX {Rx})", e.Key, _fullScreenRx + 1);
-            if (_fullScreenRx >= 0 && _fullScreenRx != AllWindows && e.Key == Key.W)
+            if (_fullScreenRx == AllWindows && (e.Key == Key.W || (_quadWindowed && e.Key == Key.F11)))
+            {
+                ToggleQuadWindowed();
+                e.Handled = true;
+            }
+            else if (_fullScreenRx >= 0 && _fullScreenRx != AllWindows && e.Key == Key.W)
             {
                 int rxw = _fullScreenRx;
                 ExitFullScreen();

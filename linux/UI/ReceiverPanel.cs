@@ -1,4 +1,5 @@
 using System;
+using Avalonia.Threading;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -613,13 +614,32 @@ namespace OpenTuner.Linux.UI
         /// <summary>Show the "Exit full screen" bar in full screen (a setting).</summary>
         public bool ShowExitBar { get; set; } = true;
 
+        private DispatcherTimer _exitStripTimer;
+
+        /// <summary>
+        /// The "Exit full screen (Esc / F11)" strip: shown when full screen starts, gone after 5 s
+        /// so it doesn't sit over the picture. Esc, F11 and double-click still work without it.
+        /// </summary>
+        public void ShowExitStripFor5s(bool on)
+        {
+            _exitStripTimer?.Stop();
+            _exitStrip.IsVisible = on;
+            if (!on) return;
+            if (_exitStripTimer == null)
+            {
+                _exitStripTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                _exitStripTimer.Tick += (s, e) => { _exitStripTimer.Stop(); _exitStrip.IsVisible = false; };
+            }
+            _exitStripTimer.Start();
+        }
+
         public void SetVideoOnly(bool on)
         {
             _videoOnly = on;
             Header.IsVisible = !on;
             _bottom.IsVisible = !on && !_quad;
             _side.IsVisible = !on && _quad;
-            _exitStrip.IsVisible = on && ShowExitBar;
+            ShowExitStripFor5s(on && ShowExitBar);
             Padding = on ? new Thickness(0) : new Thickness(10, 8, 10, 10);
             CornerRadius = on ? new CornerRadius(0) : new CornerRadius(4);
         }
