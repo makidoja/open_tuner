@@ -49,7 +49,7 @@ namespace OpenTuner.Linux.UI
         private readonly Control[] _scanRow = new Control[4];
         private bool _syncingScan;
         private readonly TextBlock _hw, _statusText;
-        // QO-100 SPECTRUM: a button, green when the spectrum is open, red when closed (as on Windows).
+        // SPECTRUM: a button, green when the spectrum is open, red when closed (as on Windows).
         private readonly Button _spectrumButton;
         private static readonly Color SpectrumOn = Color.FromRgb(17, 91, 59), SpectrumOff = Color.FromRgb(112, 30, 38);
         private readonly DispatcherTimer _timer, _tsTimer;
@@ -142,7 +142,7 @@ namespace OpenTuner.Linux.UI
             _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
             _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
             if (_quadButton != null) _quadButton.Content = narrow ? "FULL" : "FULL SCREEN";
-            _spectrumButton.Content = narrow ? "QO-100" : "QO-100 SPECTRUM";
+            _spectrumButton.Content = "SPECTRUM";
             bool four = _settings.ScreenWindows == 4;
             bool fourLnbs = _settings.DualPico || _settings.CombinedMode;   // a BATC WinterHill has 4 receivers but 2 LNB supplies
             // Two PicoTuners: "1 LNB A: 18 V (H)" needs ~170 px; below 1900 px use the short form "1A: 18 V".
@@ -199,7 +199,7 @@ namespace OpenTuner.Linux.UI
             ToolTip.SetTip(_chatButton, "BATC Chat (key: C)");
             var snapshotsButton = TopButton("SNAPSHOTS");
             snapshotsButton.Click += (s, e) => OpenFolder(SnapshotFolder);
-            _spectrumButton = TopButton("QO-100 SPECTRUM");
+            _spectrumButton = TopButton("SPECTRUM");
             _spectrumButton.Foreground = LTheme.B(Colors.White);
             ToolTip.SetTip(_spectrumButton, "Show or hide the BATC wideband QO-100 spectrum (key: Q)");
             _spectrumButton.Click += (s, e) => ShowSpectrum(!_settings.ShowSpectrum);
