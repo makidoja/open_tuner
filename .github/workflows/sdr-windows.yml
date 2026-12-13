@@ -1,10 +1,13 @@
 # Feasibility of the SDR receiver on Windows: build leandvb.exe and ldpc_tool.exe with MSYS2
 # (they need fork/exec/pipes, which MSYS2's runtime provides), then decode a recorded DVB-S2
 # clip with them, started from an MSYS shell and from cmd.exe (as DATV-OT would start them).
-# Run by hand only; publishes nothing (the result is a build artifact).
+# Runs on pushes of this file to the sdr branch; publishes nothing (the result is a build artifact).
 name: SDR decoder for Windows (test)
 on:
   workflow_dispatch:
+  push:
+    branches: [ sdr ]
+    paths: [ '.github/workflows/sdr-windows.yml', 'sdr/patches/**' ]
 
 jobs:
   windows:
