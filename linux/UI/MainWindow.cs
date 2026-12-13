@@ -867,6 +867,22 @@ namespace OpenTuner.Linux.UI
                 {
                     _pico.Start(_settings);
                     _active = _pico;
+                    if (_settings.SdrMode)
+                    {
+                        // The SDR program starts with nothing tuned (a real Winter Hill remembers):
+                        // send each receiver its last station once the program is listening. D to A,
+                        // so if they do not all fit in the SDR's capture, A's station wins.
+                        var once = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                        once.Tick += (o, e) =>
+                        {
+                            once.Stop();
+                            if (!_settings.SdrMode || _active != _pico || !_pico.Running) return;
+                            for (int r = _settings.ActiveReceivers - 1; r >= 0; r--)
+                                if (!_settings.IsStreamWindow(r) && _settings.FrequencyKHz[r] > 0 && _settings.SymbolRate[r] > 0)
+                                    Tune(r, _settings.FrequencyKHz[r], _settings.SymbolRate[r]);
+                        };
+                        once.Start();
+                    }
                     if (_settings.DualPico)
                         Log.Information("Connected to two PicoTuners: {Host} base {Port} (RX A/B), {Host2} base {Port2} (RX C/D)",
                             _pico.Host, _settings.BasePort, _pico.HostOf(1), _settings.SecondBasePort);
