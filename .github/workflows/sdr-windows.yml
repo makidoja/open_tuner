@@ -49,7 +49,11 @@ jobs:
       - name: Decode the clip (MSYS shell)
         run: |
           ls -la clip.u8
+          set +e
           cd out
+          ldd ./leandvb.exe; ldd ./ldpc_tool.exe
+          cygcheck ./leandvb.exe 2>&1 | tail -15
+          ../leansdr/src/apps/leandvb.exe --help 2>&1 | head -3; echo "in build dir: exit $?"
           ./leandvb.exe --version; echo "version exit $?"
           ./ldpc_tool.exe --help 2>&1 | head -3; echo "ldpc_tool exit $?"
           LEANDVB_LDPC_BATCH=4 ./leandvb.exe --standard DVB-S2 --sr 300e3 -f 800e3 --u8 --fastlock --sampler rrc \
