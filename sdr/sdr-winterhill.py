@@ -403,6 +403,8 @@ class Receiver:
         with self.lock:
             self.last_ts = 0.0
         freqs = []
+        dbg = [0.0]
+        self.ts_bytes = 0
 
         def watchdog():
             # leandvb does not always pick a station up again after a dropout, and prints
@@ -422,6 +424,20 @@ class Receiver:
             if not line:
                 break                           # leandvb ended (capture restarted)
             self._status_line(line, freqs)
+            if self.args.debug:
+                now = time.time()
+                if now - dbg[0] >= 1.0:
+                    dbg[0] = now
+                    with self.lock:
+                        mer = self.mer[-1] if self.mer else 0.0
+                        gap = now - (self.last_ts or started)
+                        rate = self.ts_bytes * 8 / 1000.0
+                        self.ts_bytes = 0
+                    log("%s debug: MER %.1f  TS %.0f kb/s  last TS %.1f s ago  carrier %+.0f Hz" %
+                        (self.name, mer, rate, gap, self.carrier_hz or 0))
+                w = line.split()[:1]
+                if w and w[0] not in (b"MER", b"FREQ", b"SS", b"LOCK", b"CNR", b"MODCOD", b"FRAMELOCK", b"LOCKTIME", b"VBER", b"STANDARD", b"SR", b"PLS:"):
+                    log("%s leandvb: %s" % (self.name, line.decode(errors="replace").strip()))
             if b"partial read" in line or b"fatal" in line.lower():
                 log("%s leandvb: %s" % (self.name, line.decode(errors="replace").strip()))
         with self.lock:
@@ -465,6 +481,7 @@ class Receiver:
             with self.lock:
                 dest = self.controller
                 self.last_ts = time.time()
+                self.ts_bytes = getattr(self, "ts_bytes", 0) + len(chunk)
                 if self.state != "DVB-S2":
                     log("%s: picture" % self.name)
                 self.state = "DVB-S2"
@@ -573,6 +590,7 @@ def main():
                     help="LNB frequency error in kHz (learned automatically; e.g. -250)")
     ap.add_argument("--roll-off", type=float, default=0.35,
                     help="receive filter roll-off (default 0.35; 0.20 or 0.25 if stations use it)")
+    ap.add_argument("--debug", action="store_true", help="once a second: MER, TS rate, gap; leandvb's other messages")
     ap.add_argument("--builtin-ldpc", action="store_true", help="leandvb's own LDPC decoder (weaker)")
     ap.add_argument("--rtl-sdr", default="rtl_sdr", help="rtl_sdr program")
     args = ap.parse_args()
