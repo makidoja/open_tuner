@@ -9,6 +9,7 @@ on:
     paths:
       - 'linux/**'
       - 'ExtraFeatures/BATCSpectrum/signal.cs'
+      - 'ExtraFeatures/BATCSpectrum/SdrSpectrum.cs'
       - '.github/workflows/build-linux.yml'
       - 'sdr/**'
   workflow_dispatch:
