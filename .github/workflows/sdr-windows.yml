@@ -30,7 +30,9 @@ jobs:
           tr -d '\r' < sdr/patches/leansdr-datv-ot.patch > lf.patch
           git -C leansdr apply ../lf.patch
           cd leansdr/src/apps
-          g++ -O3 -march=x86-64-v2 -I.. -DVERSION='"datv-ot"' -DLEANSDR_EXTENSIONS -o leandvb.exe leandvb.cc -lm -lpthread
+          # MSYS2 has no exp10f and no F_SETPIPE_SZ (leandvb only warns when pipes cannot grow).
+          g++ -O3 -march=x86-64-v2 -I.. -DVERSION='"datv-ot"' -DLEANSDR_EXTENSIONS \
+            -DF_SETPIPE_SZ=1031 '-Dexp10f(x)=powf(10.0f,(x))' -o leandvb.exe leandvb.cc -lm -lpthread
       - name: Build ldpc_tool.exe
         run: |
           git -c core.autocrlf=false clone -q --depth 1 --filter=blob:none --sparse https://github.com/f4exb/sdrangel sdrangel
