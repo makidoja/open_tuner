@@ -174,7 +174,9 @@ class Capture:
         lines = []
         for n, (f, sr, s) in sorted(self.channels.items()):
             d = self.decimation(sr)
-            cutoff = min(0.78 * sr * 1000.0, 0.45 * self.fs / d)
+            # Passband edge for ddc: the signal's half-width with this roll-off, plus a little for
+            # a station slightly off frequency (the LNB search steps are 80 kHz).
+            cutoff = min(0.5 * (1 + self.args.roll_off) * sr * 1000.0 * 1.06 + 20e3, 0.4 * self.fs / d)
             offset = f + self.lnb_error_hz() + s * 1000.0 - self.centre_hz
             lines.append("%d %.0f %d %.0f\n" % (n, offset, d, cutoff))
         tmp = self.cfg + ".new"

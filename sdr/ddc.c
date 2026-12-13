@@ -4,7 +4,7 @@
  *   rtl_sdr -s 2400000 ... - | ddc -f 2400000 -c channels.txt -o /tmp/vwh/rx%d.iq [-i u8|s16]
  *
  * channels.txt (re-read whenever it changes), one line per active channel:
- *   <n 0..3> <offset Hz from capture centre> <decimation> <cutoff Hz>
+ *   <n 0..3> <offset Hz from capture centre> <decimation> <passband edge Hz>
  * A channel not listed is off.
  *
  * Each channel: mix by -offset, windowed-sinc low-pass, decimate, write complex float32 to the
@@ -64,14 +64,18 @@ static int blocking;                /* -b: wait for slow readers (tests with fil
 
 static void design(channel *c)
 {
-    /* Blackman-windowed sinc, transition about a quarter of the output rate. */
+    /* Blackman-windowed sinc. c->cutoff is the passband edge: the signal must pass flat up to it.
+       Anything above fo - edge folds into the band after decimation, so the transition can use
+       the room between: the wider it is, the fewer taps (the work) the filter needs. */
     double fo = fs / c->decim;
-    double trans = fo * 0.25;
+    double edge = c->cutoff;
+    double trans = (fo - 2 * edge) * 0.9;
+    if (trans < fo * 0.15) trans = fo * 0.15;
     if (trans < 10e3) trans = 10e3;
     int n = (int)(5.5 * fs / trans) | 1;
     if (n > MAXTAPS - 1) n = (MAXTAPS - 1) | 1;
-    if (c->decim == 1 && c->cutoff >= fs * 0.45) n = 1;
-    double fc = c->cutoff / fs, sum = 0;
+    if (c->decim == 1 && edge >= fs * 0.4) n = 1;
+    double fc = (edge + trans / 2) / fs, sum = 0;
     for (int i = 0; i < n; i++) {
         double m = i - (n - 1) / 2.0;
         double s = m == 0 ? 2 * fc : sin(2 * M_PI * fc * m) / (M_PI * m);
