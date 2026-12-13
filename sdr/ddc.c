@@ -34,9 +34,10 @@
 typedef struct {
     int on, decim, ntaps, fd, phase;
     double offset, cutoff;
-    double complex nco, step;     /* oscillator for mixing */
+    double ph, w;                 /* oscillator for mixing: phase, and step per input sample */
     float taps[MAXTAPS];
-    float complex hist[MAXTAPS + BLOCK];
+    /* Mixed input, real and imaginary parts apart so the filter runs on vector instructions. */
+    float hr[MAXTAPS + BLOCK], hi[MAXTAPS + BLOCK];
     int nhist;
     float complex out[BLOCK];
     /* Own buffer in front of the pipe: leandvb stops reading while its LDPC helper works
@@ -81,10 +82,11 @@ static void design(channel *c)
     for (int i = 0; i < n; i++) c->taps[i] /= (float)sum;
     c->ntaps = n;
     c->nhist = n - 1;
-    memset(c->hist, 0, sizeof(float complex) * (n - 1));
+    memset(c->hr, 0, sizeof(float) * (n - 1));
+    memset(c->hi, 0, sizeof(float) * (n - 1));
     c->phase = 0;
-    c->step = cexp(-I * 2 * M_PI * c->offset / fs);
-    c->nco = 1;
+    c->w = -2 * M_PI * c->offset / fs;
+    c->ph = 0;
 }
 
 static time_t cfg_mtime;
@@ -111,7 +113,7 @@ static void read_config(const char *path)
         if (c->on && c->decim == decim && c->cutoff == cut) {
             if (c->offset != off) {              /* retune: keep the filter, move the oscillator */
                 c->offset = off;
-                c->step = cexp(-I * 2 * M_PI * off / fs);
+                c->w = -2 * M_PI * off / fs;
                 ring_reset(c);                   /* samples of the old station: not wanted */
             }
             continue;
@@ -135,29 +137,55 @@ static void read_config(const char *path)
         }
 }
 
-static void process(channel *c, const float complex *in, int count)
+/* AVX2/FMA where the CPU has them (chosen when ddc starts), plain x86-64 otherwise. */
+#if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+#define FAST __attribute__((target_clones("arch=haswell", "default")))
+#else
+#define FAST
+#endif
+
+FAST static int mix_filter(channel *c, const float *inr, const float *ini, int count)
 {
-    /* Mix into the history buffer after the previous block's tail. */
-    float complex *h = c->hist + c->nhist;
-    double complex nco = c->nco, step = c->step;
-    for (int i = 0; i < count; i++) {
-        h[i] = in[i] * (float complex)nco;
-        nco *= step;
+    /* Mix into the history after the previous block's tail: 8 oscillators side by side, each
+       stepping 8 samples, so the loop vectorises; phases are recomputed exactly every block. */
+    float *hr = c->hr + c->nhist, *hi = c->hi + c->nhist;
+    float pr[8], pi[8];
+    for (int j = 0; j < 8; j++) { pr[j] = (float)cos(c->ph + c->w * j); pi[j] = (float)sin(c->ph + c->w * j); }
+    const float sr = (float)cos(8 * c->w), si = (float)sin(8 * c->w);
+    for (int i = 0; i + 8 <= count; i += 8) {
+        for (int j = 0; j < 8; j++) {
+            float xr = inr[i + j], xi = ini[i + j];
+            hr[i + j] = xr * pr[j] - xi * pi[j];
+            hi[i + j] = xr * pi[j] + xi * pr[j];
+        }
+        for (int j = 0; j < 8; j++) {
+            float t = pr[j] * sr - pi[j] * si;
+            pi[j] = pr[j] * si + pi[j] * sr;
+            pr[j] = t;
+        }
     }
-    /* Keep the oscillator on the unit circle. */
-    c->nco = nco / cabs(nco);
+    c->ph = fmod(c->ph + c->w * count, 2 * M_PI);
+
     int total = c->nhist + count, nout = 0;
     int n = c->ntaps, i = c->phase;
+    const float *t = c->taps;
     for (; i + n <= total; i += c->decim) {
-        float complex acc = 0;
-        const float complex *x = c->hist + i;
-        for (int k = 0; k < n; k++) acc += x[k] * c->taps[k];
-        c->out[nout++] = acc;
+        const float *xr = c->hr + i, *xi = c->hi + i;
+        float ar = 0, ai = 0;
+#pragma omp simd reduction(+:ar,ai)
+        for (int k = 0; k < n; k++) { ar += xr[k] * t[k]; ai += xi[k] * t[k]; }
+        c->out[nout++] = ar + I * ai;
     }
     c->phase = i - (total - (n - 1));
-    memmove(c->hist, c->hist + total - (n - 1), sizeof(float complex) * (n - 1));
+    memmove(c->hr, c->hr + total - (n - 1), sizeof(float) * (n - 1));
+    memmove(c->hi, c->hi + total - (n - 1), sizeof(float) * (n - 1));
     c->nhist = n - 1;
+    return nout;
+}
 
+static void process(channel *c, const float *inr, const float *ini, int count)
+{
+    int nout = mix_filter(c, inr, ini, count);
     if (nout == 0) return;
     if (c->fd < 0) {
         char path[512];
@@ -237,7 +265,7 @@ int main(int argc, char **argv)
     int s16 = !strcmp(fmt, "s16");
     size_t bps = s16 ? 4 : 2;
     unsigned char *raw = malloc(BLOCK * bps);
-    float complex *in = malloc(sizeof(float complex) * BLOCK);
+    float *inr = malloc(sizeof(float) * BLOCK), *ini = malloc(sizeof(float) * BLOCK);
     struct timespec last = {0}, lastrep = {0};
     for (;;) {
         size_t got = 0;
@@ -248,9 +276,9 @@ int main(int argc, char **argv)
         }
         if (s16) {
             const int16_t *p = (const int16_t *)raw;
-            for (int i = 0; i < BLOCK; i++) in[i] = (p[2 * i] + I * p[2 * i + 1]) / 256.0f;
+            for (int i = 0; i < BLOCK; i++) { inr[i] = p[2 * i] / 256.0f; ini[i] = p[2 * i + 1] / 256.0f; }
         } else {
-            for (int i = 0; i < BLOCK; i++) in[i] = (raw[2 * i] - 127.5f) + I * (raw[2 * i + 1] - 127.5f);
+            for (int i = 0; i < BLOCK; i++) { inr[i] = raw[2 * i] - 127.5f; ini[i] = raw[2 * i + 1] - 127.5f; }
         }
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
@@ -260,6 +288,6 @@ int main(int argc, char **argv)
             last = now;
         }
         for (int n = 0; n < NCH; n++)
-            if (ch[n].on) process(&ch[n], in, BLOCK);
+            if (ch[n].on) process(&ch[n], inr, ini, BLOCK);
     }
 }

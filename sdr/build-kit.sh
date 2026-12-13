@@ -28,7 +28,7 @@ git -C "$WORK/sdrangel" sparse-checkout set plugins/channelrx/demoddatv/ldpctool
   g++ $CFLAGS -std=c++17 -static -o ldpc_tool ldpc_tool.cpp tables_handler.cpp -lpthread )
 
 echo "== ddc"
-gcc $CFLAGS -ffast-math -static -o "$WORK/ddc" "$HERE/ddc.c" -lm
+gcc $CFLAGS -ffast-math -fopenmp-simd -static -o "$WORK/ddc" "$HERE/ddc.c" -lm
 
 echo "== kit"
 KIT="$WORK/datv-ot-sdr-kit"
