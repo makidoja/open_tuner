@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 
 namespace OpenTuner.Linux.Core
 {
@@ -227,6 +228,15 @@ namespace OpenTuner.Linux.Core
             Check("SDR: command line", sdrArgs == "--sdr sdrplay --receivers 3 --roll-off 0.20 --base 9900 --lna-state 2");
             Check("SDR: gain for other SDRs", string.Join(" ", SdrService.Arguments(new LinuxSettings { ReceiverType = 5, SdrDevice = 2, SdrGain = 30 }))
                 .EndsWith("--gain 30"));
+            {
+                string tmp = Path.Combine(Path.GetTempPath(), "datvot-sdr-settings-test.json");
+                var keep = new LinuxSettings { ReceiverType = 5, SdrDevice = 1, SdrReceivers = 4 };
+                File.WriteAllText(tmp, JsonSerializer.Serialize(keep));
+                var back = JsonSerializer.Deserialize<LinuxSettings>(File.ReadAllText(tmp));
+                back.Normalise();
+                Check("SDR: receiver type survives a restart", back.ReceiverType == 5 && back.SdrReceivers == 4 && back.ActiveReceivers == 4);
+                try { File.Delete(tmp); } catch { }
+            }
             Check("BATC WinterHill is not SDR", !whs.SdrMode && whs.IpHost == "192.168.1.50");
             Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&
                 netWh.IpHost == "192.168.1.50" && netWh.IpBasePort == 9900 && netWh.ActiveReceivers == 2);

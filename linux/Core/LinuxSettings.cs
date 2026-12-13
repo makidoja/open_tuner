@@ -294,7 +294,10 @@ namespace OpenTuner.Linux.Core
             if (ChatNick == null) ChatNick = "";
             UsbDefaultLoKHz = Fit(UsbDefaultLoKHz, 2, 9750000L);
             UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
-            if (ReceiverType < 0 || ReceiverType > 4) ReceiverType = 0;
+            if (ReceiverType < 0 || ReceiverType > 5) ReceiverType = 0;
+            if (SdrDevice < 0 || SdrDevice > 4) SdrDevice = 1;
+            if (SdrReceivers < 1 || SdrReceivers > 4) SdrReceivers = 2;
+            if (SdrRollOff < 0 || SdrRollOff > 2) SdrRollOff = 0;
             if (StreamWindows != 1 && StreamWindows != 2) StreamWindows = 4;
             if (StreamOverride == null || StreamOverride.Length != 4) StreamOverride = new bool[4];
             StreamExtraWindows = Math.Max(0, Math.Min(2, StreamExtraWindows));
