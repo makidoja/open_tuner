@@ -218,7 +218,7 @@ class Capture:
             # Let soapy_rx close the device properly (the SDRplay service dislikes a killed client).
             try:
                 self.procs[1].terminate()
-                self.procs[1].wait(timeout=3)
+                self.procs[1].wait(timeout=8)
             except Exception:
                 pass
         for p in self.procs:
