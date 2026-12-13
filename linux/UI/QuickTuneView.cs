@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -96,6 +96,7 @@ namespace OpenTuner.Linux.UI
                 {
                     _sdr = value;
                     _fft = null; _signals = new List<opentuner.signal.Sig>(); _lastFrame = DateTime.MinValue;
+                    lock (_sdrProcessor) _sdrProcessor.Reset();
                     if (!value) { _start = StartMHz; _span = SpanMHz; }
                     _status = value ? "SDR spectrum - waiting for the SDR (CONNECT with the SDR receiver type)..." : "BATC wideband spectrum - waiting for data...";
                 }
@@ -103,50 +104,19 @@ namespace OpenTuner.Linux.UI
             }
         }
 
+        // Averaged, scaled to the height, stations held from frame to frame (shared with Windows).
+        private readonly opentuner.SdrSpectrum _sdrProcessor = new opentuner.SdrSpectrum();
+
         /// <summary>A spectrum of the SDR's capture: centre and span in downlink MHz, levels scaled like BATC's.</summary>
         public void OnSdrFrame(double centreMHz, double spanMHz, ushort[] data)
         {
             if (!_sdr || data == null || data.Length < 16 || spanMHz <= 0) return;
             double start = centreMHz - spanMHz / 2;
-            var found = DetectSdrSignals(data, start, spanMHz);
-            lock (_sync) { _start = start; _span = spanMHz; _fft = data; _signals = found; _lastFrame = DateTime.Now; }
+            ushort[] shown;
+            List<opentuner.signal.Sig> found;
+            lock (_sdrProcessor) _sdrProcessor.Process(data, start, spanMHz, out shown, out found);
+            lock (_sync) { _start = start; _span = spanMHz; _fft = shown; _signals = found; _lastFrame = DateTime.Now; }
             Dispatcher.UIThread.Post(InvalidateVisual);
-        }
-
-        private static readonly double[] StandardSrMs = { 0.025, 0.033, 0.066, 0.125, 0.25, 0.333, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0 };
-
-        /// <summary>Stations in an SDR spectrum: runs well above the noise; the -3 dB width is about the
-        /// symbol rate, snapped to the usual DATV rates.</summary>
-        private static List<opentuner.signal.Sig> DetectSdrSignals(ushort[] d, double startMHz, double spanMHz)
-        {
-            var list = new List<opentuner.signal.Sig>();
-            var sorted = (ushort[])d.Clone();
-            Array.Sort(sorted);
-            double floor = sorted[sorted.Length / 3];
-            double dbStep = 38000.0 / 30.0;                 // levels per dB (as the SDR program scales them)
-            double threshold = floor + 6 * dbStep;
-            double binMHz = spanMHz / d.Length;
-            int i = 0;
-            while (i < d.Length)
-            {
-                if (d[i] < threshold) { i++; continue; }
-                int a = i;
-                while (i < d.Length && d[i] >= threshold) i++;
-                int b = i - 1;
-                if (b - a + 1 < 3) continue;
-                int peakAt = a; for (int k = a; k <= b; k++) if (d[k] > d[peakAt]) peakAt = k;
-                double half = d[peakAt] - 3 * dbStep;
-                int lo = peakAt, hi = peakAt;
-                while (lo > a && d[lo - 1] >= half) lo--;
-                while (hi < b && d[hi + 1] >= half) hi++;
-                double widthMHz = (hi - lo + 1) * binMHz;
-                double sr = StandardSrMs[0];
-                foreach (double c in StandardSrMs) if (Math.Abs(Math.Log(c / widthMHz)) < Math.Abs(Math.Log(sr / widthMHz))) sr = c;
-                double freq = startMHz + (lo + hi + 1) / 2.0 * binMHz;
-                list.Add(new opentuner.signal.Sig(lo, hi, (lo + hi) / 2, d[peakAt] / 255, freq, (float)sr, false,
-                    (float)((d[peakAt] - floor) / dbStep)));
-            }
-            return list;
         }
 
         /// <summary>Synthetic trace for screenshots.</summary>
