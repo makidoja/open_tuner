@@ -24,14 +24,16 @@ jobs:
           install: gcc git make xz
       - name: Build leandvb.exe
         run: |
-          git clone -q --branch work https://github.com/pabr/leansdr leansdr
+          git -c core.autocrlf=false clone -q --branch work https://github.com/pabr/leansdr leansdr
           git -C leansdr checkout -q 84c59e1
-          git -C leansdr apply ../sdr/patches/leansdr-datv-ot.patch || git -C leansdr apply "$GITHUB_WORKSPACE/sdr/patches/leansdr-datv-ot.patch"
+          # The checkout on Windows has CRLF line ends: the patch needs LF like leansdr's files.
+          tr -d '\r' < sdr/patches/leansdr-datv-ot.patch > lf.patch
+          git -C leansdr apply ../lf.patch
           cd leansdr/src/apps
           g++ -O3 -march=x86-64-v2 -I.. -DVERSION='"datv-ot"' -DLEANSDR_EXTENSIONS -o leandvb.exe leandvb.cc -lm -lpthread
       - name: Build ldpc_tool.exe
         run: |
-          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/f4exb/sdrangel sdrangel
+          git -c core.autocrlf=false clone -q --depth 1 --filter=blob:none --sparse https://github.com/f4exb/sdrangel sdrangel
           git -C sdrangel sparse-checkout set plugins/channelrx/demoddatv/ldpctool
           cd sdrangel/plugins/channelrx/demoddatv/ldpctool
           g++ -O3 -march=x86-64-v2 -std=c++17 -o ldpc_tool.exe ldpc_tool.cpp tables_handler.cpp -lpthread
