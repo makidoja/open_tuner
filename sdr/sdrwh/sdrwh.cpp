@@ -197,6 +197,7 @@ struct Receiver {
     std::deque<std::shared_ptr<const std::vector<cf32>>> queue;
     std::condition_variable cv;
     uint64_t queueDrops = 0;
+    double tChan = 0, tDec = 0;         // seconds spent in the channel filter and in the decoder (5 s window)
     bool wDirty = false;                // the LNB error moved: new oscillator step
 
     // output and status
@@ -220,6 +221,7 @@ static double g_fs = 0, g_centreIf = 0;
 static double g_lnbErrHz = 0;
 static std::string g_controller = "127.0.0.1";
 static std::atomic<bool> g_quit{false};
+static bool g_debug = false;
 
 static double usableHz(int srKs) { return std::max(g_fs * 0.42 - srKs * 1000.0 * 0.7, g_fs * 0.05); }
 
@@ -348,6 +350,7 @@ FAST static void runChannel(Receiver& r, const float* inr, const float* ini, int
     int total = r.nhist + count, i = r.phase;
     out.clear();
     const float* t = r.taps.data();
+    double t0 = seconds();
     for (; i + n <= total; i += r.decim) {
         const float* xr = r.hr.data() + i; const float* xi = r.hi.data() + i;
         float ar = 0, ai = 0;
@@ -359,7 +362,11 @@ FAST static void runChannel(Receiver& r, const float* inr, const float* ini, int
     std::memmove(r.hr.data(), r.hr.data() + total - (n - 1), sizeof(float) * (n - 1));
     std::memmove(r.hi.data(), r.hi.data() + total - (n - 1), sizeof(float) * (n - 1));
     r.hr.resize(n - 1); r.hi.resize(n - 1);
+    double t1 = seconds();
     if (!out.empty()) r.rx->feed(out.data(), out.size());
+    double t2 = seconds();
+    std::lock_guard<std::mutex> l(r.m);
+    r.tChan += t1 - t0; r.tDec += t2 - t1;
 }
 
 // One receiver's thread: its channel and decoder, from the blocks the capture thread queues.
@@ -588,7 +595,9 @@ static void captureLoop() {
             Receiver& r = *rp;
             std::lock_guard<std::mutex> l(r.m);
             if (!r.active) { r.queue.clear(); continue; }
-            if (r.queue.size() >= 64) { r.queueDrops++; continue; }     // ~100 ms at 10 MS/s: its core is too busy
+            // ~2 s at 10 MS/s (the blocks are shared, so ~160 MB at most): OnAir works a frame at a time,
+            // in bursts, so a short queue overflows even when the average keeps up
+            if (r.queue.size() >= 1200) { r.queueDrops++; continue; }
             r.queue.push_back(shared);
             r.cv.notify_one();
         }
@@ -615,8 +624,10 @@ static void statusLoop() {
             g_ring->resetDropped();
             for (auto& rp : g_rx) {
                 std::lock_guard<std::mutex> l(rp->m);
-                if (rp->queueDrops) logf("%s: %llu blocks dropped in 5 s (its decoder is not keeping up)", rp->name.c_str(), (unsigned long long)rp->queueDrops);
-                rp->queueDrops = 0;
+                if (rp->queueDrops || g_debug)
+                    logf("%s: %llu blocks dropped in 5 s; channel filter %.0f%%, decoder %.0f%% of a core (%.2f MS/s into the decoder)",
+                         rp->name.c_str(), (unsigned long long)rp->queueDrops, rp->tChan * 20, rp->tDec * 20, rp->rxRate / 1e6);
+                rp->queueDrops = 0; rp->tChan = rp->tDec = 0;
             }
             lastDrop = now;
         }
@@ -732,6 +743,7 @@ int main(int argc, char** argv) {
         else if (a == "--base") g_args.base = atoi(next("--base"));
         else if (a == "--lnb-error-khz") g_args.lnbErrorKhz = atof(next("--lnb-error-khz"));
         else if (a == "--list") g_args.list = true;
+        else if (a == "--debug") g_debug = true;
         else if (a == "--file") g_args.file = next("--file");
         else if (a == "--file-centre-mhz") g_args.fileCentreMhz = atof(next("--file-centre-mhz"));
         else { fprintf(stderr, "unknown option %s (--help)\n", a.c_str()); return 1; }
