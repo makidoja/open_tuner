@@ -134,11 +134,12 @@ namespace opentuner.MediaSources.WinterHill
             GroupBox g = new GroupBox
             {
                 Name = "groupSdr", Text = "SDR on this PC",
-                Location = new Point(12, 314), Size = new Size(471, 250)
+                Location = new Point(12, 314), Size = new Size(471, 276)
             };
+            const int fieldX = 262;
             int y = 26;
             g.Controls.Add(new Label { Text = "Radio:", AutoSize = true, Location = new Point(24, y + 3) });
-            comboSdrRadio = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(191, y), Size = new Size(206, 24) };
+            comboSdrRadio = new ComboBox { Name = "comboSdrRadio", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(180, 24) };
             int pick = 0;
             for (int i = 0; i < SdrRadios.GetLength(0); i++)
             {
@@ -149,21 +150,21 @@ namespace opentuner.MediaSources.WinterHill
             g.Controls.Add(comboSdrRadio);
             y += 30;
             g.Controls.Add(new Label { Text = "Receivers:", AutoSize = true, Location = new Point(24, y + 3) });
-            comboSdrReceivers = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(191, y), Size = new Size(60, 24) };
+            comboSdrReceivers = new ComboBox { Name = "comboSdrReceivers", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(60, 24) };
             comboSdrReceivers.Items.AddRange(new object[] { "1", "2", "3", "4" });
             comboSdrReceivers.SelectedIndex = Math.Max(0, Math.Min(3, _settings.SdrReceivers - 1));
             g.Controls.Add(comboSdrReceivers);
             y += 30;
             g.Controls.Add(new Label { Text = "Gain (dB, blank = automatic):", AutoSize = true, Location = new Point(24, y + 3) });
-            txtSdrGain = new TextBox { Location = new Point(191, y), Size = new Size(60, 22), Text = _settings.SdrGainDb >= 0 ? _settings.SdrGainDb.ToString() : "" };
+            txtSdrGain = new TextBox { Location = new Point(fieldX, y), Size = new Size(60, 22), Text = _settings.SdrGainDb >= 0 ? _settings.SdrGainDb.ToString() : "" };
             g.Controls.Add(txtSdrGain);
             y += 30;
             g.Controls.Add(new Label { Text = "Sample rate (kS/s, blank = radio's):", AutoSize = true, Location = new Point(24, y + 3) });
-            txtSdrRate = new TextBox { Location = new Point(250, y), Size = new Size(80, 22), Text = _settings.SdrRateKsps > 0 ? _settings.SdrRateKsps.ToString() : "" };
+            txtSdrRate = new TextBox { Location = new Point(fieldX, y), Size = new Size(80, 22), Text = _settings.SdrRateKsps > 0 ? _settings.SdrRateKsps.ToString() : "" };
             g.Controls.Add(txtSdrRate);
             y += 30;
             g.Controls.Add(new Label { Text = "UDP Base Port:", AutoSize = true, Location = new Point(24, y + 3) });
-            txtSdrBasePort = new TextBox { Location = new Point(191, y), Size = new Size(80, 22), Text = _settings.SdrBasePort.ToString() };
+            txtSdrBasePort = new TextBox { Location = new Point(fieldX, y), Size = new Size(80, 22), Text = _settings.SdrBasePort.ToString() };
             g.Controls.Add(txtSdrBasePort);
             y += 32;
             g.Controls.Add(new Label
@@ -171,7 +172,7 @@ namespace opentuner.MediaSources.WinterHill
                 Text = "Stations must sit within the SDR's bandwidth (about 8 MHz on an SDRplay at 10 MS/s). " +
                        "An LNB needs its own supply when the SDR has no bias-tee. " +
                        "Receiver based on OnAir by Kristijonas Adomaitis (on-air.dev); SDR-Tiouner by HB9IIU.",
-                Location = new Point(24, y), Size = new Size(430, 48),
+                Location = new Point(24, y), Size = new Size(430, 72),
                 ForeColor = Color.FromArgb(140, 160, 180)
             });
             Controls.Add(g);
@@ -297,7 +298,14 @@ namespace opentuner.MediaSources.WinterHill
 
             int mode = comboDefaultInterface.SelectedIndex;
             bool sdr = mode == 4;
-            if (sdrGroup != null) sdrGroup.Visible = sdr;
+            if (sdrGroup != null)
+            {
+                sdrGroup.Visible = sdr;
+                // The dark selectors are made for visible lists only: the SDR section's
+                // lists get theirs when it first shows (they keep their place in the rows).
+                if (sdr && IsHandleCreated)
+                    BeginInvoke((MethodInvoker)delegate { ModernSelectorFixPass.StyleDialogListSelectors(sdrGroup); });
+            }
             bool pico = mode == 2;
             bool ws = mode == 1;
             bool udp = mode == 3;
