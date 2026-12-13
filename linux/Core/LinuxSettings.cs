@@ -24,8 +24,26 @@ namespace OpenTuner.Linux.Core
         // ---- receiver type: 0 = PicoTuner (WinterHill mode) over IP, 1 = MiniTiouner on USB,
         //      2 = BATC WinterHill (Raspberry Pi, 4 receivers) over IP
         public int ReceiverType { get; set; } = 0;
+        /// <summary>A Winter Hill: the BATC one, or the SDR type's virtual Winter Hill on this PC.</summary>
         [JsonIgnore]
-        public bool WinterHillMode => ReceiverType == 2;
+        public bool WinterHillMode => ReceiverType == 2 || SdrMode;
+
+        // ---- 5 = an SDR (RTL-SDR, SDRplay, HackRF, Pluto, Lime) as a virtual Winter Hill on this
+        //      PC: DATV-OT starts the SDR kit's sdr-winterhill.py at CONNECT and tunes it on 127.0.0.1.
+        [JsonIgnore]
+        public bool SdrMode => ReceiverType == 5;
+        /// <summary>0 RTL-SDR, 1 SDRplay RSP, 2 HackRF, 3 PlutoSDR, 4 LimeSDR (SdrService.Devices).</summary>
+        public int SdrDevice { get; set; } = 1;
+        public int SdrReceivers { get; set; } = 2;
+        /// <summary>Receive filter roll-off: 0 = 0.35, 1 = 0.25, 2 = 0.20.</summary>
+        public int SdrRollOff { get; set; } = 0;
+        /// <summary>SDRplay LNA state (0 = most gain).</summary>
+        public int SdrLnaState { get; set; } = 2;
+        /// <summary>Gain in dB for RTL-SDR / HackRF / Pluto / Lime; -1 = the program's default (40).</summary>
+        public double SdrGain { get; set; } = -1;
+        /// <summary>The SDR kit's folder; empty = ~/datv-ot-sdr-kit.</summary>
+        public string SdrFolder { get; set; } = "";
+        public int SdrBasePort { get; set; } = 9900;
 
         // ---- 3 = MiniTiouner on USB (RX A / B) + a network receiver (RX C / D)
         [JsonIgnore]
@@ -43,9 +61,9 @@ namespace OpenTuner.Linux.Core
 
         /// <summary>Address / base port of the IP receiver in use (PicoTuner 1 or the WinterHill).</summary>
         [JsonIgnore]
-        public string IpHost => UsesWinterHill ? WinterHillHost : Host;
+        public string IpHost => SdrMode ? "127.0.0.1" : UsesWinterHill ? WinterHillHost : Host;
         [JsonIgnore]
-        public int IpBasePort => UsesWinterHill ? WinterHillBasePort : BasePort;
+        public int IpBasePort => SdrMode ? SdrBasePort : UsesWinterHill ? WinterHillBasePort : BasePort;
         /// <summary>Two PicoTuners (RX C/D on the second): only with the PicoTuner receiver type.</summary>
         [JsonIgnore]
         public bool DualPico => SecondPicoTuner && ReceiverType == 0;
@@ -99,7 +117,9 @@ namespace OpenTuner.Linux.Core
             get
             {
                 int n = StreamMode ? StreamWindows
-                      : UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers)) : WinterHillMode || DualPico || CombinedMode ? 4 : Receivers;
+                      : UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers))
+                      : SdrMode ? Math.Max(1, Math.Min(4, SdrReceivers))
+                      : WinterHillMode || DualPico || CombinedMode ? 4 : Receivers;
                 return ReceiverLimit > 0 ? Math.Min(n, ReceiverLimit) : n;
             }
         }

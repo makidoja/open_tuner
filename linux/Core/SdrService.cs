@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using Serilog;
+
+namespace OpenTuner.Linux.Core
+{
+    /// <summary>
+    /// The SDR receiver type: runs the virtual Winter Hill (sdr-winterhill.py from the SDR kit) on
+    /// this PC, which DATV-OT then tunes as a Winter Hill on 127.0.0.1. Started at CONNECT,
+    /// stopped at disconnect and when DATV-OT closes.
+    /// </summary>
+    public sealed class SdrService
+    {
+        public static readonly string[] Devices = { "rtl", "sdrplay", "hackrf", "pluto", "lime" };
+        public static readonly string[] DeviceNames = { "RTL-SDR", "SDRplay RSP", "HackRF", "PlutoSDR", "LimeSDR" };
+        public static readonly string[] RollOffs = { "0.35", "0.25", "0.20" };
+
+        private Process _proc;
+        private readonly object _lock = new object();
+        private readonly LinkedList<string> _recent = new LinkedList<string>();
+
+        /// <summary>A line from the SDR script (any thread).</summary>
+        public event Action<string> Line;
+
+        public bool Running { get { lock (_lock) return _proc != null && !_proc.HasExited; } }
+
+        /// <summary>The last lines the script printed (for a status line or a problem report).</summary>
+        public string[] Recent { get { lock (_lock) return new List<string>(_recent).ToArray(); } }
+
+        /// <summary>The kit folder to use: the setting, else ~/datv-ot-sdr-kit, else one next to DATV-OT.</summary>
+        public static string FindKit(LinuxSettings s)
+        {
+            var tries = new List<string>();
+            if (!string.IsNullOrWhiteSpace(s.SdrFolder)) tries.Add(ExpandHome(s.SdrFolder.Trim()));
+            tries.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "datv-ot-sdr-kit"));
+            tries.Add(Path.Combine(AppContext.BaseDirectory, "sdr"));
+            foreach (var t in tries)
+                if (File.Exists(Path.Combine(t, "sdr-winterhill.py"))) return t;
+            return null;
+        }
+
+        public static string ExpandHome(string p)
+        {
+            if (p == "~" || p.StartsWith("~/", StringComparison.Ordinal))
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), p.Length > 2 ? p.Substring(2) : "");
+            return p;
+        }
+
+        /// <summary>The command line for these settings (also shown in Settings).</summary>
+        public static List<string> Arguments(LinuxSettings s)
+        {
+            int dev = Math.Max(0, Math.Min(Devices.Length - 1, s.SdrDevice));
+            var a = new List<string>
+            {
+                "--sdr", Devices[dev],
+                "--receivers", Math.Max(1, Math.Min(4, s.SdrReceivers)).ToString(CultureInfo.InvariantCulture),
+                "--roll-off", RollOffs[Math.Max(0, Math.Min(RollOffs.Length - 1, s.SdrRollOff))],
+                "--base", s.SdrBasePort.ToString(CultureInfo.InvariantCulture),
+            };
+            if (Devices[dev] == "sdrplay") { a.Add("--lna-state"); a.Add(Math.Max(0, Math.Min(9, s.SdrLnaState)).ToString(CultureInfo.InvariantCulture)); }
+            else if (s.SdrGain >= 0) { a.Add("--gain"); a.Add(s.SdrGain.ToString(CultureInfo.InvariantCulture)); }
+            return a;
+        }
+
+        /// <summary>Start the script; false with a reason when it cannot.</summary>
+        public bool Start(LinuxSettings s, out string error)
+        {
+            error = null;
+            Stop();
+            string kit = FindKit(s);
+            if (kit == null)
+            {
+                error = "SDR kit not found: put it in ~/datv-ot-sdr-kit or set its folder in Settings";
+                return false;
+            }
+            var psi = new ProcessStartInfo
+            {
+                // setsid: its own process group, so Stop() can end it and everything it started.
+                FileName = File.Exists("/usr/bin/setsid") ? "/usr/bin/setsid" : "python3",
+                WorkingDirectory = kit,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            if (psi.FileName != "python3") psi.ArgumentList.Add("python3");
+            psi.ArgumentList.Add("-u");
+            psi.ArgumentList.Add(Path.Combine(kit, "sdr-winterhill.py"));
+            foreach (var x in Arguments(s)) psi.ArgumentList.Add(x);
+            try
+            {
+                var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                p.OutputDataReceived += (o, e) => { if (e.Data != null) OnLine(e.Data); };
+                p.ErrorDataReceived += (o, e) => { if (e.Data != null) OnLine(e.Data); };
+                p.Exited += (o, e) => OnLine("SDR program ended" + SafeExit(p));
+                p.Start();
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                lock (_lock) { _proc = p; _recent.Clear(); }
+                Log.Information("SDR: started {Kit}/sdr-winterhill.py {Args}", kit, string.Join(" ", Arguments(s)));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "Could not start the SDR program: " + ex.Message;
+                Log.Error(ex, "SDR: start failed");
+                return false;
+            }
+        }
+
+        private static string SafeExit(Process p)
+        {
+            try { return " (exit " + p.ExitCode + ")"; } catch { return ""; }
+        }
+
+        private void OnLine(string text)
+        {
+            lock (_lock)
+            {
+                _recent.AddLast(text);
+                while (_recent.Count > 40) _recent.RemoveFirst();
+            }
+            Log.Information("SDR: {Line}", text);
+            try { Line?.Invoke(text); } catch { }
+        }
+
+        [DllImport("libc", SetLastError = true)]
+        private static extern int kill(int pid, int sig);
+        private const int SIGTERM = 15, SIGKILL = 9;
+
+        /// <summary>Stop the script and its decoders (they release the SDR properly on SIGTERM).</summary>
+        public void Stop()
+        {
+            Process p;
+            lock (_lock) { p = _proc; _proc = null; }
+            if (p == null) return;
+            try
+            {
+                if (!p.HasExited)
+                {
+                    int pid = p.Id;
+                    try { kill(-pid, SIGTERM); } catch { }      // the whole group
+                    try { kill(pid, SIGTERM); } catch { }
+                    if (!p.WaitForExit(4000))
+                    {
+                        try { kill(-pid, SIGKILL); } catch { }
+                        try { p.Kill(true); } catch { }
+                    }
+                }
+                Log.Information("SDR: stopped");
+            }
+            catch (Exception ex) { Log.Warning(ex, "SDR: stop"); }
+            finally { try { p.Dispose(); } catch { } }
+        }
+    }
+}

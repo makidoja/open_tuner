@@ -33,6 +33,10 @@ namespace OpenTuner.Linux.UI
         private readonly Control[] _ipSections, _usbSections, _whSections, _secondSections, _combinedSections;
         private readonly ComboBox _combinedNet;
         private readonly TextBox _whHost, _whPort, _whLocalIp;
+        private readonly ComboBox _sdrDevice, _sdrReceivers, _sdrRollOff;
+        private readonly TextBox _sdrGain, _sdrFolder;
+        private readonly TextBlock _sdrGainLabelNote, _sdrKitFound;
+        private Control[] _sdrSections = new Control[0];
 
         public SettingsWindow(LinuxSettings settings, PicoTunerIp pico = null)
         {
@@ -61,6 +65,7 @@ namespace OpenTuner.Linux.UI
             _type.Items.Add("BATC WinterHill, 4 receivers (Raspberry Pi, network)");
             _type.Items.Add("Two receivers: USB (RX A/B) + network or second USB (RX C/D)");
             _type.Items.Add("Network streams: BATC streams and URLs (no tuner)");
+            _type.Items.Add("SDR on this PC: RTL-SDR, SDRplay, HackRF, Pluto, Lime (up to 4 receivers)");
             _type.SelectedIndex = _s.ReceiverType;
             typeGrid.Add("Receiver", _type);
 
@@ -152,6 +157,46 @@ namespace OpenTuner.Linux.UI
             combined.Add("", combinedNote, 46);
 
             // ---- BATC WinterHill (Raspberry Pi), 4 receivers: own address and base port
+            // ---- SDR (virtual Winter Hill on this PC)
+            var sdr = new LTheme.FieldGrid(220);
+            _sdrDevice = LTheme.Combo();
+            foreach (var n in SdrService.DeviceNames) _sdrDevice.Items.Add(n);
+            _sdrDevice.SelectedIndex = Math.Max(0, Math.Min(SdrService.DeviceNames.Length - 1, _s.SdrDevice));
+            sdr.Add("SDR", _sdrDevice);
+            _sdrReceivers = LTheme.Combo();
+            foreach (var n in new[] { "1", "2", "3", "4" }) _sdrReceivers.Items.Add(n);
+            _sdrReceivers.SelectedIndex = Math.Max(0, Math.Min(3, _s.SdrReceivers - 1));
+            sdr.Add("Receivers", _sdrReceivers);
+            _sdrRollOff = LTheme.Combo();
+            _sdrRollOff.Items.Add("0.35 (most stations)");
+            _sdrRollOff.Items.Add("0.25");
+            _sdrRollOff.Items.Add("0.20 (DATV TX default)");
+            _sdrRollOff.SelectedIndex = Math.Max(0, Math.Min(2, _s.SdrRollOff));
+            sdr.Add("Roll-off", _sdrRollOff);
+            _sdrGain = LTheme.TextBox();
+            sdr.Add("Gain", _sdrGain);
+            _sdrGainLabelNote = LTheme.Label("", 11);
+            _sdrGainLabelNote.TextWrapping = TextWrapping.Wrap;
+            _sdrGainLabelNote.MaxWidth = 370;
+            sdr.Add("", _sdrGainLabelNote, 40);
+            _sdrFolder = LTheme.TextBox(); _sdrFolder.Text = _s.SdrFolder;
+            _sdrFolder.Watermark = "~/datv-ot-sdr-kit";
+            sdr.Add("SDR kit folder", _sdrFolder);
+            _sdrKitFound = LTheme.Label("", 11);
+            _sdrKitFound.TextWrapping = TextWrapping.Wrap;
+            _sdrKitFound.MaxWidth = 370;
+            sdr.Add("", _sdrKitFound, 36);
+            var sdrNote = LTheme.Label("CONNECT starts the SDR kit's virtual Winter Hill (sdr-winterhill.py) and tunes it here; " +
+                "DISCONNECT stops it. One SDR captures 2.4 MHz (RTL-SDR) or 6 MHz (the others): receivers must be within that of " +
+                "each other. From an LNB put a 10 dB attenuator and a DC block in front of the SDR. Setup of each SDR: the kit's README.", 11);
+            sdrNote.TextWrapping = TextWrapping.Wrap;
+            sdrNote.MaxWidth = 370;
+            sdr.Add("", sdrNote, 92);
+            ShowSdrGain(true);
+            _sdrDevice.SelectionChanged += (o, e) => ShowSdrGain(false);
+            _sdrFolder.TextChanged += (o, e) => ShowSdrKit();
+            ShowSdrKit();
+
             var wh = new LTheme.FieldGrid(220);
             _whHost = LTheme.TextBox(); _whHost.Text = _s.WinterHillHost;
             _whHost.Watermark = "e.g. 192.168.1.50";
@@ -284,6 +329,9 @@ namespace OpenTuner.Linux.UI
             var defCard = LTheme.Card(defaults.Grid);
             var whHead = Section("BATC WINTERHILL  (Raspberry Pi)");
             var whCard = LTheme.Card(wh.Grid);
+            var sdrHead = Section("SDR  (virtual Winter Hill on this PC)");
+            var sdrCard = LTheme.Card(sdr.Grid);
+            _sdrSections = new Control[] { sdrHead, sdrCard };
             // ---- network streams
             var streams = new LTheme.FieldGrid(220);
             _streamWindows = LTheme.Combo();
@@ -322,7 +370,7 @@ namespace OpenTuner.Linux.UI
 
             var combinedHead = Section("TWO RECEIVERS  (RX A / B on USB, RX C / D on the second)");
             var combinedCard = LTheme.Card(combined.Grid);
-            foreach (var c in new Control[] { streamHead, streamCard, extraHead, extraCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
+            foreach (var c in new Control[] { streamHead, streamCard, extraHead, extraCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, sdrHead, sdrCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
             _ipSections = new Control[] { ipHead, ipCard };
             _secondSections = new Control[] { secondHead, secondCard };
             _whSections = new Control[] { whHead, whCard };
@@ -394,6 +442,31 @@ namespace OpenTuner.Linux.UI
 
         private static int Volts(ComboBox c) { return c.SelectedIndex == 1 ? 13 : c.SelectedIndex == 2 ? 18 : 0; }
 
+        /// <summary>SDRplay: LNA state; the others: gain in dB.</summary>
+        private void ShowSdrGain(bool fromSettings)
+        {
+            bool rsp = _sdrDevice.SelectedIndex == 1;
+            if (rsp)
+            {
+                _sdrGain.Text = _s.SdrLnaState.ToString(CultureInfo.InvariantCulture);
+                _sdrGainLabelNote.Text = "SDRplay: LNA state, 0 = most gain (RSP1 0-3, RSP1A 0-9). 2 with a 10 dB attenuator suits an LNB.";
+            }
+            else
+            {
+                _sdrGain.Text = _s.SdrGain >= 0 ? _s.SdrGain.ToString(CultureInfo.InvariantCulture) : "";
+                _sdrGain.Watermark = "40";
+                _sdrGainLabelNote.Text = "Gain in dB (empty = 40). From an LNB start low and raise it while the MER improves.";
+            }
+        }
+
+        private void ShowSdrKit()
+        {
+            var probe = new LinuxSettings { SdrFolder = (_sdrFolder.Text ?? "").Trim() };
+            string kit = SdrService.FindKit(probe);
+            _sdrKitFound.Text = kit != null ? "Found: " + kit : "Not found. Unpack datv-ot-sdr-kit-linux-x64.tar.gz in your home folder, or enter its folder.";
+            _sdrKitFound.Foreground = LTheme.B(kit != null ? LTheme.Green : LTheme.Amber);
+        }
+
         private void ShowType()
         {
             int type = _type.SelectedIndex;
@@ -408,6 +481,7 @@ namespace OpenTuner.Linux.UI
             foreach (var c in _secondSections) c.IsVisible = type == 0;   // two PicoTuners: PicoTuner type only
             foreach (var c in _usbSections) c.IsVisible = usb;
             foreach (var c in _whSections) c.IsVisible = winterHill;
+            foreach (var c in _sdrSections) c.IsVisible = type == 5;
             if (usb) RefreshUsb();
         }
 
@@ -515,6 +589,26 @@ namespace OpenTuner.Linux.UI
                 { _error.Text = "Enter the LNB LO in MHz, e.g. 9750 (0 for no LNB)."; _defaultLoA.Focus(); return false; }
                 _s.UsbDefaultFrequencyKHz = defaultKHz;
                 _s.UsbDefaultLoKHz = new[] { loA, loB };
+            }
+            if (_type.SelectedIndex == 5)
+            {
+                string g = (_sdrGain.Text ?? "").Trim();
+                double gain;
+                if (_sdrDevice.SelectedIndex == 1)
+                {
+                    int lna;
+                    if (!int.TryParse(g, NumberStyles.Integer, CultureInfo.InvariantCulture, out lna) || lna < 0 || lna > 9)
+                    { _error.Text = "Enter the SDRplay LNA state, 0 to 9 (2 suits an LNB with a 10 dB attenuator)."; _sdrGain.Focus(); return false; }
+                    _s.SdrLnaState = lna;
+                }
+                else if (g.Length == 0) _s.SdrGain = -1;
+                else if (double.TryParse(g, NumberStyles.Float, CultureInfo.InvariantCulture, out gain) && gain >= 0 && gain <= 120)
+                    _s.SdrGain = gain;
+                else { _error.Text = "Enter the SDR gain in dB, e.g. 40 (or leave it empty)."; _sdrGain.Focus(); return false; }
+                _s.SdrDevice = _sdrDevice.SelectedIndex;
+                _s.SdrReceivers = _sdrReceivers.SelectedIndex + 1;
+                _s.SdrRollOff = _sdrRollOff.SelectedIndex;
+                _s.SdrFolder = (_sdrFolder.Text ?? "").Trim();
             }
             _s.CheckUpdates = _checkUpdates.IsChecked == true;
             _s.ReceiverType = _type.SelectedIndex;

@@ -220,6 +220,14 @@ namespace OpenTuner.Linux.Core
                 streams.Stop();
             }
 
+            var sdrS = new LinuxSettings { ReceiverType = 5, SdrReceivers = 3, WinterHillHost = "192.168.1.50", SdrDevice = 1, SdrRollOff = 2 };
+            Check("SDR: a Winter Hill on this PC with its own receivers", sdrS.SdrMode && sdrS.WinterHillMode && sdrS.UsesWinterHill &&
+                sdrS.IpHost == "127.0.0.1" && sdrS.IpBasePort == 9900 && sdrS.ActiveReceivers == 3 && sdrS.WinterHillHost == "192.168.1.50");
+            var sdrArgs = string.Join(" ", SdrService.Arguments(sdrS));
+            Check("SDR: command line", sdrArgs == "--sdr sdrplay --receivers 3 --roll-off 0.20 --base 9900 --lna-state 2");
+            Check("SDR: gain for other SDRs", string.Join(" ", SdrService.Arguments(new LinuxSettings { ReceiverType = 5, SdrDevice = 2, SdrGain = 30 }))
+                .EndsWith("--gain 30"));
+            Check("BATC WinterHill is not SDR", !whs.SdrMode && whs.IpHost == "192.168.1.50");
             Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&
                 netWh.IpHost == "192.168.1.50" && netWh.IpBasePort == 9900 && netWh.ActiveReceivers == 2);
 

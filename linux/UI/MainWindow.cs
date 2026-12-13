@@ -29,6 +29,8 @@ namespace OpenTuner.Linux.UI
         // USB (RX A/B) + network receiver (RX C/D) at once.
         private readonly CombinedSource _combined;
         private readonly NetworkStreamSource _net = new NetworkStreamSource();
+        /// <summary>SDR receiver type: the virtual Winter Hill this PC runs.</summary>
+        private readonly SdrService _sdr = new SdrService();
         private IReceiverSource Current => _active ?? (_settings.StreamMode ? _net : _settings.CombinedMode ? _combined : _settings.UsbMode ? (IReceiverSource)_usb : _pico);
         private readonly ReceiverPanel[] _panels = new ReceiverPanel[4];
         private readonly IVideoPlayer[] _players = new IVideoPlayer[4];
@@ -341,9 +343,26 @@ namespace OpenTuner.Linux.UI
                 src.LockChanged += (rx, locked) => Dispatcher.UIThread.Post(() => { if (Routes(src, rx)) OnLock(rx, locked); });
             }
             _usb.Bind(_settings);
+            _sdr.Line += line =>
+            {
+                // What the SDR is doing, in the status bar: stations found, pictures, problems.
+                string l = System.Text.RegularExpressions.Regex.Replace(line, @"^\d\d:\d\d:\d\d ", "");
+                string low = l.ToLowerInvariant();
+                if (!(low.Contains("found") || low.Contains("picture") || low.Contains("lnb error") || low.Contains("overflow") ||
+                      low.Contains("dropped") || low.Contains("error") || low.Contains("could not") || low.Contains("ended") ||
+                      low.Contains("not found") || low.Contains("stopped") || low.Contains("outside"))) return;
+                if (low.Contains(" debug:")) return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_settings.SdrMode) return;
+                    _statusText.Text = "SDR: " + l;
+                    if (low.Contains("ended")) UpdateHardwareLabel();
+                });
+            };
             _pico.HostLearned += (unit, ip) => Dispatcher.UIThread.Post(() =>
             {
                 if (unit == 1) _settings.SecondHost = ip;
+                else if (_settings.SdrMode) { }
                 else if (_settings.UsesWinterHill) _settings.WinterHillHost = ip;
                 else _settings.Host = ip;
                 UpdateHardwareLabel();
@@ -388,7 +407,8 @@ namespace OpenTuner.Linux.UI
             RefreshConnectionState();
             for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
             _statusText.Text = "DATV-OT for Linux " + Updater.Version + "  •  Receiver: " + (_settings.CombinedMode ? "MiniTiouner (USB) + " + (_settings.CombinedNetType == 1 ? "second USB device" : (_settings.CombinedNetType == 2 ? "BATC WinterHill" : "PicoTuner") + " (IP)")
-                    : _settings.UsbMode ? "MiniTiouner (USB)" : _settings.WinterHillMode ? "BATC WinterHill (IP, 4 RX)" : "PicoTuner (IP)") + "  •  Player: " + _settings.Player +
+                    : _settings.UsbMode ? "MiniTiouner (USB)" : _settings.SdrMode ? "SDR (" + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrDevice))] + ")"
+                    : _settings.WinterHillMode ? "BATC WinterHill (IP, 4 RX)" : "PicoTuner (IP)") + "  •  Player: " + _settings.Player +
                 "  •  Log: " + Program.LogFolder;
         }
 
@@ -778,6 +798,12 @@ namespace OpenTuner.Linux.UI
                 return;
             }
             string first = string.IsNullOrWhiteSpace(_pico.Host) ? _settings.IpHost : _pico.Host;
+            if (_settings.SdrMode)
+            {
+                _hw.Text = "HW: SDR " + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrDevice))] +
+                           (_sdr.Running ? "" : " (not running)");
+                return;
+            }
             if (_settings.WinterHillMode)
             {
                 _hw.Text = "HW: WinterHill " + (string.IsNullOrWhiteSpace(first) ? "?" : first);
@@ -800,6 +826,7 @@ namespace OpenTuner.Linux.UI
                 for (int rx = 0; rx < 4; rx++) { _players[rx]?.Stop(); _lastStatus[rx] = null; }
                 Current.Stop();
                 if (_net.Running) _net.Stop();
+                _sdr.Stop();
                 _active = null;
                 _settings.Save();
                 UpdateHardwareLabel();
@@ -825,6 +852,17 @@ namespace OpenTuner.Linux.UI
                     RefreshConnectionState();
                     return;
                 }
+                if (_settings.SdrMode)
+                {
+                    string sdrError;
+                    if (!_sdr.Start(_settings, out sdrError))
+                    {
+                        _statusText.Text = sdrError;
+                        RefreshConnectionState();
+                        return;
+                    }
+                    _statusText.Text = "SDR starting: tune a receiver (the first lock can take up to 30 s while it finds your LNB's offset)";
+                }
                 try
                 {
                     _pico.Start(_settings);
@@ -833,7 +871,8 @@ namespace OpenTuner.Linux.UI
                         Log.Information("Connected to two PicoTuners: {Host} base {Port} (RX A/B), {Host2} base {Port2} (RX C/D)",
                             _pico.Host, _settings.BasePort, _pico.HostOf(1), _settings.SecondBasePort);
                     else
-                        Log.Information("Connected to {Kind} at {Host}, base port {Port}", _settings.WinterHillMode ? "BATC WinterHill (4 RX)" : "PicoTuner",
+                        Log.Information("Connected to {Kind} at {Host}, base port {Port}",
+                            _settings.SdrMode ? "SDR (virtual WinterHill)" : _settings.WinterHillMode ? "BATC WinterHill (4 RX)" : "PicoTuner",
                             _pico.Host, _settings.IpBasePort);
                 }
                 catch (Exception ex)
@@ -1039,7 +1078,7 @@ namespace OpenTuner.Linux.UI
             bool wasRunning = Current.Running;
             if (wasRunning) ToggleConnection();
             int type = _settings.TunerReceiverType;
-            _settings.ReceiverType = type >= 0 && type <= 3 ? type : 0;
+            _settings.ReceiverType = (type >= 0 && type <= 3) || type == 5 ? type : 0;
             Log.Information("Stream browser: receiver changed back to type {Type}", _settings.ReceiverType);
             _settings.Save();
             DetectUsbReceivers();
@@ -1396,6 +1435,7 @@ namespace OpenTuner.Linux.UI
             }
             if (!_settings.RememberMute) for (int i = 0; i < 4; i++) _settings.Muted[i] = false;
             try { _chat?.Shutdown(); } catch { }
+            try { _sdr.Stop(); } catch { }
             _settings.Save();
             _timer.Stop();
             _tsTimer.Stop();

@@ -522,7 +522,7 @@ namespace OpenTuner.Linux.Core
                 {
                     _host[unit] = sender;
                     if (unit == 1) _s.SecondHost = sender;
-                    else if (_s.WinterHillMode) _s.WinterHillHost = sender;
+                    else if (_s.WinterHillMode && !_s.SdrMode) _s.WinterHillHost = sender;
                     Log.Information("PicoTuner {Unit} control address learned from status packets: {Sender}", unit + 1, sender);
                     HostLearned?.Invoke(unit, sender);
                 }
