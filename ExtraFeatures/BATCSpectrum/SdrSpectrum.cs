@@ -82,11 +82,13 @@ namespace opentuner
                 .ToList();
         }
 
-        // Runs more than 5 dB above the noise; the station is its -3 dB width.
+        // Runs more than 3 dB above the noise (the trace is averaged in time and frequency). A station's width
+        // is measured from its plateau (the typical level across it), not its highest point: a weak wide station
+        // often has a narrow spike on top, which made a 500 kS station look like 33 kS.
         private static List<Station> Detect(double[] d, double floor, double startMHz, double spanMHz)
         {
             var list = new List<Station>();
-            double threshold = floor + 5 * LevelsPerDb;
+            double threshold = floor + 3 * LevelsPerDb;
             double binMHz = spanMHz / d.Length;
             int i = 0;
             while (i < d.Length)
@@ -95,13 +97,17 @@ namespace opentuner
                 int a = i;
                 while (i < d.Length && d[i] >= threshold) i++;
                 int b = i - 1;
-                if (b - a + 1 < 3) continue;
-                int peakAt = a;
-                for (int k = a; k <= b; k++) if (d[k] > d[peakAt]) peakAt = k;
-                double half = d[peakAt] - 3 * LevelsPerDb;
-                int lo = peakAt, hi = peakAt;
-                while (lo > a && d[lo - 1] >= half) lo--;
-                while (hi < b && d[hi + 1] >= half) hi++;
+                if (b - a + 1 < 2) continue;
+                double[] run = new double[b - a + 1];
+                Array.Copy(d, a, run, 0, run.Length);
+                Array.Sort(run);
+                double plateau = run[(int)(run.Length * 0.7)];
+                double peakLevel = run[run.Length - 1];
+                if (plateau - floor < 4 * LevelsPerDb) continue;   // a box only for a station 4 dB or more above the noise
+                double edge = Math.Max(threshold, plateau - 3 * LevelsPerDb);
+                int lo = a, hi = b;
+                while (lo < hi && d[lo] < edge) lo++;
+                while (hi > lo && d[hi] < edge) hi--;
                 double width = (hi - lo + 1) * binMHz;
                 double sr = StandardSrMs[0];
                 foreach (double c in StandardSrMs)
@@ -109,8 +115,8 @@ namespace opentuner
                 list.Add(new Station
                 {
                     FreqMHz = startMHz + (lo + hi + 1) / 2.0 * binMHz,
-                    SrMs = sr, Lo = lo, Hi = hi, Peak = (int)d[peakAt],
-                    Db = (d[peakAt] - floor) / LevelsPerDb
+                    SrMs = sr, Lo = lo, Hi = hi, Peak = (int)peakLevel,
+                    Db = (plateau - floor) / LevelsPerDb
                 });
             }
             return list;

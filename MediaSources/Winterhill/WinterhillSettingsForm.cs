@@ -134,11 +134,11 @@ namespace opentuner.MediaSources.WinterHill
             GroupBox g = new GroupBox
             {
                 Name = "groupSdr", Text = "SDR on this PC",
-                Location = new Point(12, 314), Size = new Size(471, 276)
+                Location = new Point(12, 314), Size = new Size(471, 296)
             };
             const int fieldX = 262;
             int y = 26;
-            g.Controls.Add(new Label { Text = "Radio:", AutoSize = true, Location = new Point(24, y + 3) });
+            g.Controls.Add(new Label { Text = "Radio:", AutoSize = true, Location = new Point(24, y + 6) });
             comboSdrRadio = new ComboBox { Name = "comboSdrRadio", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(180, 24) };
             int pick = 0;
             for (int i = 0; i < SdrRadios.GetLength(0); i++)
@@ -148,21 +148,21 @@ namespace opentuner.MediaSources.WinterHill
             }
             comboSdrRadio.SelectedIndex = pick;
             g.Controls.Add(comboSdrRadio);
-            y += 30;
-            g.Controls.Add(new Label { Text = "Receivers:", AutoSize = true, Location = new Point(24, y + 3) });
+            y += 34;
+            g.Controls.Add(new Label { Text = "Receivers:", AutoSize = true, Location = new Point(24, y + 6) });
             comboSdrReceivers = new ComboBox { Name = "comboSdrReceivers", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(60, 24) };
             comboSdrReceivers.Items.AddRange(new object[] { "1", "2", "3", "4" });
             comboSdrReceivers.SelectedIndex = Math.Max(0, Math.Min(3, _settings.SdrReceivers - 1));
             g.Controls.Add(comboSdrReceivers);
-            y += 30;
+            y += 34;
             g.Controls.Add(new Label { Text = "Gain (dB, blank = automatic):", AutoSize = true, Location = new Point(24, y + 3) });
             txtSdrGain = new TextBox { Location = new Point(fieldX, y), Size = new Size(60, 22), Text = _settings.SdrGainDb >= 0 ? _settings.SdrGainDb.ToString() : "" };
             g.Controls.Add(txtSdrGain);
-            y += 30;
+            y += 34;
             g.Controls.Add(new Label { Text = "Sample rate (kS/s, blank = radio's):", AutoSize = true, Location = new Point(24, y + 3) });
             txtSdrRate = new TextBox { Location = new Point(fieldX, y), Size = new Size(80, 22), Text = _settings.SdrRateKsps > 0 ? _settings.SdrRateKsps.ToString() : "" };
             g.Controls.Add(txtSdrRate);
-            y += 30;
+            y += 34;
             g.Controls.Add(new Label { Text = "UDP Base Port:", AutoSize = true, Location = new Point(24, y + 3) });
             txtSdrBasePort = new TextBox { Location = new Point(fieldX, y), Size = new Size(80, 22), Text = _settings.SdrBasePort.ToString() };
             g.Controls.Add(txtSdrBasePort);
