@@ -1,0 +1,68 @@
+# Feasibility of the SDR receiver on Windows: build leandvb.exe and ldpc_tool.exe with MSYS2
+# (they need fork/exec/pipes, which MSYS2's runtime provides), then decode a recorded DVB-S2
+# clip with them, started from an MSYS shell and from cmd.exe (as DATV-OT would start them).
+# Run by hand only; publishes nothing (the result is a build artifact).
+name: SDR decoder for Windows (test)
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: false
+          install: gcc git make xz
+      - name: Build leandvb.exe
+        run: |
+          git clone -q --branch work https://github.com/pabr/leansdr leansdr
+          git -C leansdr checkout -q 84c59e1
+          git -C leansdr apply ../sdr/patches/leansdr-datv-ot.patch || git -C leansdr apply "$GITHUB_WORKSPACE/sdr/patches/leansdr-datv-ot.patch"
+          cd leansdr/src/apps
+          g++ -O3 -march=x86-64-v2 -I.. -DVERSION='"datv-ot"' -DLEANSDR_EXTENSIONS -o leandvb.exe leandvb.cc -lm -lpthread
+      - name: Build ldpc_tool.exe
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/f4exb/sdrangel sdrangel
+          git -C sdrangel sparse-checkout set plugins/channelrx/demoddatv/ldpctool
+          cd sdrangel/plugins/channelrx/demoddatv/ldpctool
+          g++ -O3 -march=x86-64-v2 -std=c++17 -o ldpc_tool.exe ldpc_tool.cpp tables_handler.cpp -lpthread
+      - name: Collect with the MSYS runtime DLLs
+        run: |
+          mkdir -p out
+          cp leansdr/src/apps/leandvb.exe sdrangel/plugins/channelrx/demoddatv/ldpctool/ldpc_tool.exe out/
+          for f in out/*.exe; do ldd "$f"; done | grep -i "/usr/bin/" | awk '{print $3}' | sort -u | xargs -I{} cp {} out/
+          ls -la out
+          xz -dc sdr/test/qpsk23-300k-800k.u8.xz > clip.u8
+      - name: Decode the clip (MSYS shell)
+        run: |
+          cd out
+          LEANDVB_LDPC_BATCH=4 ./leandvb.exe --standard DVB-S2 --sr 300e3 -f 800e3 --u8 --fastlock --sampler rrc \
+            --modcods 64 --framesizes 1 --ldpc-helper ./ldpc_tool.exe --nhelpers 1 < ../clip.u8 > ../msys.ts 2> ../msys.err || true
+          cd ..
+          n=$(( $(stat -c %s msys.ts) / 188 ))
+          echo "MSYS shell: $n TS packets (Linux build: 456)"
+          grep -v -E "^(LOCK|MER|FREQ|SS|LOCKTIME|VBER|CNR|FRAMELOCK|MODCOD)" msys.err | tail -5 || true
+          test "$n" -ge 300
+      - name: Decode the clip (cmd.exe, as DATV-OT would start it)
+        shell: cmd
+        run: |
+          cd out
+          set LEANDVB_LDPC_BATCH=4
+          leandvb.exe --standard DVB-S2 --sr 300e3 -f 800e3 --u8 --fastlock --sampler rrc --modcods 64 --framesizes 1 --ldpc-helper "%CD%\ldpc_tool.exe" --nhelpers 1 < ..\clip.u8 > ..\cmd.ts 2> ..\cmd.err
+          cd ..
+          for %%A in (cmd.ts) do set /a N=%%~zA/188
+          echo cmd.exe: %N% TS packets (Linux build: 456)
+          if %N% LSS 300 exit /b 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sdr-decoder-windows
+          path: |
+            out/
+            *.err
