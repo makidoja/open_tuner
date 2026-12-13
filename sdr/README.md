@@ -7,6 +7,7 @@ program does the rest.
 | File | What it is |
 |---|---|
 | `soapy_rx.py` | Any SoapySDR receiver (SDRplay RSP, HackRF, PlutoSDR, LimeSDR) as a drop-in for `rtl_sdr`: signed 16-bit I/Q to stdout. Setup in KIT-README.txt. |
+| `s2rx/` | `s2rx`: OnAir's DVB-S/S2 receiver (`dect2::DvbsReceiver`, sources from HB9IIU's SDR-Tiouner @ 485ae9f) as a filter, cf32 IQ in, TS and STATUS lines out; `build.sh` builds it. The default decoder: about 4 dB more sensitive than leandvb. Based on OnAir by Kristijonas Adomaitis - https://on-air.dev; OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md |
 | `sdr-winterhill.py` | The virtual Winter Hill (Python 3, no extra modules). Captures 2.4 MHz with `rtl_sdr` (or 6 MHz from an SDRplay RSP, HackRF, PlutoSDR or LimeSDR with `--sdr sdrplay|hackrf|pluto|lime`), splits it into a channel per receiver with `ddc`, runs a leandvb per receiver, finds each station's MODCOD / frame size / pilots, learns the LNB's frequency error, forwards the TS and sends Winter Hill status (MER, MODCOD, margin, service). |
 | `ddc.c` | Channel splitter: mix, low-pass, decimate; up to 4 channels to FIFOs; retunes without restarting the capture. |
 | `rtl-dvbs2.sh` | One station by hand: `rtl_sdr` -> leandvb -> UDP. |
@@ -22,5 +23,8 @@ program does the rest.
 
 ## Credits
 
+s2rx: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev. OnAir contributors:
+https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md (F5OEO's 8-bit LDPC decoder and AVX2 resampler among
+them). The decoder sources come from Daniel HB9IIU's SDR-Tiouner. GPL-3.0-or-later with OnAir's attribution terms.
 leandvb: Pascal Brisset (F4DAV), leansdr, GPL v3. ldpc_tool: Ahmet Inan's LDPC decoder as used in
 SDRangel (Edouard Griffiths, F4EXB), GPL v3. DATV-OT SDR tools: M0CKE, GPL v3.

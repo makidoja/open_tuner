@@ -166,6 +166,9 @@ class Capture:
             self._write()
 
     def decimation(self, sr_ks):
+        if self.args.decoder == "onair":
+            # OnAir's receiver needs 2 MS/s or more at its input.
+            return max(1, int(self.fs // 2.0e6))
         # About 2.5 samples per symbol or more for leandvb: enough for its timing recovery, and
         # less work than more (several receivers on a laptop).
         return max(1, int(self.fs / (2.5 * sr_ks * 1000.0)))
@@ -177,6 +180,9 @@ class Capture:
             # Passband edge for ddc: the signal's half-width with this roll-off, plus a little for
             # a station slightly off frequency (the LNB search steps are 80 kHz).
             cutoff = min(0.5 * (1 + self.args.roll_off) * sr * 1000.0 * 1.06 + 20e3, 0.4 * self.fs / d)
+            if self.args.decoder == "onair":
+                # OnAir finds the carrier itself: leave it room for an LNB that is off frequency.
+                cutoff = min(0.5 * 1.35 * sr * 1000.0 + 300e3, 0.4 * self.fs / d)
             offset = f + self.lnb_error_hz() + s * 1000.0 - self.centre_hz
             lines.append("%d %.0f %d %.0f\n" % (n, offset, d, cutoff))
         tmp = self.cfg + ".new"
@@ -369,6 +375,8 @@ class Receiver:
 
     def _run_inner(self, gen):
         log("%s: %.3f MHz, %d kS" % (self.name, self.freq_khz / 1000.0, self.sr_ks))
+        if self.args.decoder == "onair":
+            return self._run_onair(gen)
         i = 0
         while self._alive(gen):
             scan = SEARCH_STEPS[i % len(SEARCH_STEPS)]
@@ -392,6 +400,108 @@ class Receiver:
             i = 0
             self._place(0)
             self._decode(gen)
+
+    # ---------------------------------------------------------------- OnAir decoder (s2rx)
+
+    def _run_onair(self, gen):
+        """OnAir's receiver finds the carrier (within the channel's +-300 kHz), the symbol rate,
+        MODCOD, frame size and pilots itself: no probe. A station further off frequency than
+        that is looked for 400 kHz either side; nothing found rests 20 s."""
+        steps = [0, -400, 400]
+        i = 0
+        while self._alive(gen):
+            scan = steps[i % len(steps)]
+            self._place(scan)
+            if scan:
+                log("%s: searching %+d kHz" % (self.name, scan))
+            had = self._decode_onair(gen, scan)
+            if not self._alive(gen):
+                return
+            if had:
+                i = 0
+                continue                        # it had the station: start again where it was
+            i += 1
+            if i % len(steps) == 0:
+                log("%s: no station found, looking again in 20 s" % self.name)
+                for _ in range(20):
+                    if not self._alive(gen):
+                        return
+                    time.sleep(1)
+
+    def _decode_onair(self, gen, scan_khz):
+        """Run s2rx until the picture has been gone 6 s (12 s before the first lock). True if it
+        locked at all."""
+        d = self.cap.decimation(self.sr_ks)
+        fs = self.cap.fs / d
+        cmd = [os.path.join(HERE, "s2rx"), "-f", "%.0f" % fs, "--sr", "%d" % (self.sr_ks * 1000)]
+        fd = os.open(self.cap.fifo % self.local, os.O_RDWR)
+        p = subprocess.Popen(cmd, stdin=fd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                             preexec_fn=lambda: os.nice(8))
+        os.close(fd)
+        with self.lock:
+            self.procs = [p]
+            self.last_ts = 0.0
+        self.ts_bytes = 0
+        threading.Thread(target=self._forward, args=(gen, p.stdout), daemon=True).start()
+        started = time.time()
+        locked = [False]
+        stat = re.compile(rb"STATUS state=(\d) mer=(-?[\d.]+) snr=\S+ std=(\d) modcod=(-?\d+) mod=\S* cr=\S* "
+                          rb"frame=(\d) pilots=(\d) sr=\S+ cfo=(-?[\d.]+)")
+
+        def watchdog():
+            while self._alive(gen) and p.poll() is None:
+                time.sleep(1)
+                with self.lock:
+                    quiet = time.time() - (self.last_ts or started)
+                    limit = 6 if self.last_ts else 12
+                if quiet > limit:
+                    if self.last_ts:
+                        log("%s: no picture for %d s: starting again" % (self.name, limit))
+                    p.kill()
+                    return
+
+        threading.Thread(target=watchdog, daemon=True).start()
+        dbg = 0.0
+        while self._alive(gen):
+            line = p.stderr.readline()
+            if not line:
+                break
+            m = stat.search(line)
+            if m:
+                st, mer, std, mc, frame, pil, cfo = (m.group(k) for k in range(1, 8))
+                st, mer, mc, frame, cfo = int(st), float(mer), int(mc), int(frame), float(cfo)
+                with self.lock:
+                    self.carrier_hz = cfo
+                    if st >= 1:
+                        self.mer.append(mer)
+                        if self.state == "Search":
+                            self.state = "Header"
+                    if 1 <= mc <= 28:
+                        self.modcod, self.sf, self.pilots = mc, 1 if frame == 2 else 0, int(pil)
+                if st == 2 and not locked[0]:
+                    locked[0] = True
+                    log("%s: found %s, %s frames, pilots %s (MER %.1f)" % (self.name, MODCODS.get(mc, str(mc)),
+                        "short" if frame == 2 else "normal", "on" if int(pil) else "off", mer))
+                    # The LNB's frequency error: the search step plus where the carrier was.
+                    off = scan_khz + cfo / 1000.0
+                    if abs(off) > 20:
+                        err = float(self.cap.st.get("lnb_error_khz", 0.0)) + off
+                        self.cap.st["lnb_error_khz"] = round(err, 1)
+                        save_state(self.cap.st)
+                        log("LNB error now %.1f kHz" % err)
+                if self.args.debug and time.time() - dbg >= 1.0:
+                    dbg = time.time()
+                    with self.lock:
+                        rate = self.ts_bytes * 8 / 1000.0
+                        self.ts_bytes = 0
+                    log("%s debug: state %d MER %.1f TS %.0f kb/s carrier %+.0f Hz" % (self.name, st, mer, rate, cfo))
+            elif self.args.debug or b"LOG" in line[:4]:
+                log("%s s2rx: %s" % (self.name, line.decode(errors="replace").strip()))
+        with self.lock:
+            if self._alive(gen):
+                self._stop_locked()
+                self.state = "Search"
+        return locked[0]
 
     def _probe(self, gen, scan_khz):
         """Read frame headers (every frame rejected) to find MODCOD, frame size and pilots."""
@@ -648,10 +758,18 @@ def main():
     ap.add_argument("--roll-off", type=float, default=0.35,
                     help="receive filter roll-off (default 0.35; 0.20 or 0.25 if stations use it)")
     ap.add_argument("--debug", action="store_true", help="once a second: MER, TS rate, gap; leandvb's other messages")
+    ap.add_argument("--decoder", choices=["auto", "onair", "leandvb"], default="auto",
+                    help="DVB-S2 decoder: onair (OnAir's receiver, s2rx; about 4 dB more sensitive), leandvb; "
+                         "auto = onair when s2rx is in the kit")
     ap.add_argument("--builtin-ldpc", action="store_true", help="leandvb's own LDPC decoder (weaker)")
     ap.add_argument("--rtl-sdr", default="rtl_sdr", help="rtl_sdr program")
     args = ap.parse_args()
 
+    if args.decoder == "auto":
+        args.decoder = "onair" if os.path.exists(os.path.join(HERE, "s2rx")) else "leandvb"
+    global DECODER_LOSS
+    if args.decoder == "onair":
+        DECODER_LOSS = 1.0                  # measured: QPSK 2/3 clean down to MER 4.2 (ideal 3.1)
     args.gain_set = args.gain is not None
     if args.gain is None:
         args.gain = "40"
@@ -673,6 +791,8 @@ def main():
     count = max(1, min(4, args.receivers))
     for n in range(count):
         RECEIVERS.append(Receiver(args, cap, args.base, n))
+    log("Decoder: %s" % ("OnAir (s2rx). Based on OnAir by Kristijonas Adomaitis - https://on-air.dev"
+                         if args.decoder == "onair" else "leandvb (leansdr by F4DAV) + ldpc_tool"))
     log("LNB error: %.1f kHz (learned; change with --lnb-error-khz)" % float(state.get("lnb_error_khz", 0)))
 
     socks = []

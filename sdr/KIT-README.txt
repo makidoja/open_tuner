@@ -16,6 +16,14 @@ Contents
   sdr-winterhill.py  The virtual Winter Hill (see below).
   ddc            Splits the capture into a channel per receiver (source in src/, GPL v3).
 
+  s2rx           OnAir's DVB-S/S2 receiver as a filter: the default decoder (about 4 dB more
+                 sensitive than leandvb: QPSK 2/3 clean down to MER 4.2). Needs an x86-64 CPU with
+                 AVX2. Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
+                 OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md
+                 Sources: HB9IIU's SDR-Tiouner (which carries OnAir's core), commit 485ae9f, and
+                 src/s2rx.cpp; licence and attribution terms in onair-licence/.
+                 sdr-winterhill.py uses it when it is in the kit (--decoder leandvb for the old one).
+
 Both programs are GPL v3; sources:
   https://github.com/pabr/leansdr/tree/work
   https://github.com/f4exb/sdrangel/tree/master/plugins/channelrx/demoddatv/ldpctool
