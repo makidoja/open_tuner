@@ -27,7 +27,7 @@ for f in $SRC; do
 done
 wait
 case "$(uname -s)" in
-  MINGW*|MSYS*) EXE=sdrwh.exe; LIBS="-lws2_32" ;;
+  MINGW*|MSYS*) EXE=sdrwh.exe; LIBS="-lws2_32 -liphlpapi" ;;
   *) EXE=sdrwh; LIBS="-lpthread -ldl" ;;
 esac
 g++ "$@" -o "$OUT/$EXE" "$WORK"/obj/*.o $LIBS

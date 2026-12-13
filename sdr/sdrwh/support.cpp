@@ -3,6 +3,7 @@
 // Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
 #include "dect2/source.h"
 #include "dect2/mode_tuning.h"
+#include "dect2/gpu_ldpc.h"
 #include <string>
 #include <vector>
 namespace dect2 {
@@ -43,4 +44,8 @@ RadioSetting choiceSetting(const std::string& key, const std::string& label, con
 std::string usbLinkNote(double, double, bool, bool) { return std::string(); }
 const ModeTuning* modeTuning(int) { return nullptr; }
 std::unique_ptr<IqSource> makeSource(const DeviceInfo& d) { return makeNativeSource(d); }
+#ifdef _WIN32
+// The CPU decoder only (gpu_ldpc_stub.cpp): Windows' code asks how much video memory there is.
+size_t GpuLdpc::dedicatedMemoryMb() const { return 0; }
+#endif
 } // namespace dect2
