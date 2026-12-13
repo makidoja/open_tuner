@@ -34,7 +34,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LAST_CONTROLLER = [None]                 # the PC that last sent us anything
+LAST_CONTROLLER = ["127.0.0.1"]          # the PC that last sent us anything (this PC until one does)
 SOAPY_DRIVERS = {"sdrplay": "sdrplay", "hackrf": "hackrf", "pluto": "plutosdr", "lime": "lime"}
 STATE_FILE = os.path.expanduser("~/.config/opentuner-sdr/state.json")
 
