@@ -41,9 +41,8 @@ namespace opentuner
 
         // SDR: frames averaged over about a second (steady trace and stations), and the display range
         // (noise near the bottom, the strongest station near the top), which moves slowly.
-        private double[] sdrAvg;
-        private double sdrRange = 15 * SdrLevelsPerDb;
-        private const double SdrLevelsPerDb = 38000.0 / 30.0;
+        private readonly SdrSpectrum sdrProcessor = new SdrSpectrum();
+        private readonly object sdrLock = new object();
 
         private static readonly Color Surface = Color.FromArgb(13, 28, 45);
         private static readonly Color Surface2 = Color.FromArgb(18, 38, 60);
@@ -137,8 +136,8 @@ namespace opentuner
                 connected = false;
                 lastFrame = DateTime.MinValue;
                 StartMHz = QoStartMHz; SpanMHz = QoSpanMHz;
-                sdrAvg = null;
             }
+            lock (sdrLock) sdrProcessor.Reset();
             if (on)
             {
                 try { fftSocket.stop(); } catch { }
@@ -185,38 +184,9 @@ namespace opentuner
                 Buffer.BlockCopy(p, 22, data, 0, 2 * n);
                 double start = centre - span / 2;
                 bool moved = Math.Abs(start - StartMHz) > 0.001 || Math.Abs(span - SpanMHz) > 0.001;
-                double[] avg = sdrAvg;   // (switching the source resets it from the UI thread)
-                if (avg == null || avg.Length != n || moved)
-                {
-                    avg = new double[n];
-                    for (int i = 0; i < n; i++) avg[i] = data[i];
-                    sdrAvg = avg;
-                }
-                else
-                {
-                    for (int i = 0; i < n; i++) avg[i] = 0.8 * avg[i] + 0.2 * data[i];
-                }
-                // Stations from the average, smoothed over 5 bins across frequency.
-                ushort[] smooth = new ushort[n];
-                for (int i = 0; i < n; i++)
-                {
-                    double sum = 0; int c = 0;
-                    for (int k = Math.Max(0, i - 2); k <= Math.Min(n - 1, i + 2); k++) { sum += avg[k]; c++; }
-                    smooth[i] = (ushort)Math.Max(0, Math.Min(65535, sum / c));
-                }
-                List<signal.Sig> found = DetectSdrSignals(smooth, start, span);
-                // Display: noise near the bottom, the strongest station near the top.
-                ushort[] sortedLevels = (ushort[])smooth.Clone();
-                Array.Sort(sortedLevels);
-                double floor = sortedLevels[n / 3], peak = sortedLevels[n - 1 - n / 200];
-                double want = Math.Max(10 * SdrLevelsPerDb, (peak - floor) * 1.15);
-                sdrRange = want > sdrRange ? want : 0.97 * sdrRange + 0.03 * want;
-                ushort[] shown = new ushort[n];
-                for (int i = 0; i < n; i++)
-                {
-                    double v = 0.06 + 0.9 * (avg[i] - floor) / sdrRange;       // fraction of the height
-                    shown[i] = (ushort)Math.Max(0, Math.Min(65535, v * 65535.0 / 1.55));
-                }
+                ushort[] shown;
+                List<signal.Sig> found;
+                lock (sdrLock) sdrProcessor.Process(data, start, span, out shown, out found);
                 lock (sync)
                 {
                     if (moved)
@@ -227,44 +197,6 @@ namespace opentuner
                 }
                 SafeInvalidate();
             }
-        }
-
-        private static readonly double[] StandardSrMs = { 0.025, 0.033, 0.066, 0.125, 0.25, 0.333, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0 };
-
-        // Stations in an SDR spectrum: runs well above the noise; the -3 dB width is about the
-        // symbol rate, snapped to the usual DATV rates.
-        private static List<signal.Sig> DetectSdrSignals(ushort[] d, double startMHz, double spanMHz)
-        {
-            List<signal.Sig> list = new List<signal.Sig>();
-            ushort[] sorted = (ushort[])d.Clone();
-            Array.Sort(sorted);
-            double floor = sorted[sorted.Length / 3];
-            double dbStep = 38000.0 / 30.0;   // levels per dB, as sdrwh scales them
-            double threshold = floor + 5 * dbStep;
-            double binMHz = spanMHz / d.Length;
-            int i = 0;
-            while (i < d.Length)
-            {
-                if (d[i] < threshold) { i++; continue; }
-                int a = i;
-                while (i < d.Length && d[i] >= threshold) i++;
-                int b = i - 1;
-                if (b - a + 1 < 3) continue;
-                int peakAt = a;
-                for (int k = a; k <= b; k++) if (d[k] > d[peakAt]) peakAt = k;
-                double half = d[peakAt] - 3 * dbStep;
-                int lo = peakAt, hi = peakAt;
-                while (lo > a && d[lo - 1] >= half) lo--;
-                while (hi < b && d[hi + 1] >= half) hi++;
-                double widthMHz = (hi - lo + 1) * binMHz;
-                double sr = StandardSrMs[0];
-                foreach (double c in StandardSrMs)
-                    if (Math.Abs(Math.Log(c / widthMHz)) < Math.Abs(Math.Log(sr / widthMHz))) sr = c;
-                double freq = startMHz + (lo + hi + 1) / 2.0 * binMHz;
-                list.Add(new signal.Sig(lo, hi, (lo + hi) / 2, d[peakAt] / 255, freq, (float)sr, false,
-                    (float)((d[peakAt] - floor) / dbStep)));
-            }
-            return list;
         }
 
         private void SafeInvalidate()
