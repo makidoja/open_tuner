@@ -85,6 +85,17 @@ class Capture:
         self.centre_hz = None
         self.procs = []
         self.channels = {}                  # n -> (if_hz, sr_ks, scan_khz)
+        threading.Thread(target=self._keepalive, daemon=True).start()
+
+    def _keepalive(self):
+        """If the SDR program stops by itself (unplugged, the SDRplay service refused), start
+        the capture again where it was."""
+        while True:
+            time.sleep(3)
+            with self.lock:
+                if len(self.procs) == 2 and self.procs[1].poll() is not None and self.centre_hz is not None:
+                    log("SDR stopped (exit %s): starting it again" % self.procs[1].returncode)
+                    self._restart(self.centre_hz)
 
     def lnb_error_hz(self):
         return float(self.st.get("lnb_error_khz", 0.0)) * 1000.0

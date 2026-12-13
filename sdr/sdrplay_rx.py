@@ -72,55 +72,80 @@ def main():
         out.append(args)
         return out
 
-    for attempt in range(10):
+    def open_rsp():
+        """Open, configure and start the RSP: (dev, st, bw), or raise."""
+        dev, err = None, None
         for c in candidates():
             try:
                 dev = SoapySDR.Device(c)
                 break
             except Exception as e:
                 err = e
-        if dev is not None or stop:
+        if dev is None:
+            raise RuntimeError("could not open the RSP (%s)" % err)
+        try:
+            dev.setSampleRate(SOAPY_SDR_RX, 0, a.s)
+            bw = max([b for b in BANDWIDTHS if b <= a.s * 0.9] or [BANDWIDTHS[0]])
+            try:
+                dev.setBandwidth(SOAPY_SDR_RX, 0, bw)
+            except Exception:
+                pass
+            dev.setFrequency(SOAPY_SDR_RX, 0, a.f)
+            try:
+                dev.writeSetting("biasT_ctrl", "true" if a.bias_t else "false")
+            except Exception:
+                pass
+            try:
+                dev.setGain(SOAPY_SDR_RX, 0, "RFGR", a.lna_state)
+            except Exception:
+                pass
+            if a.if_gr is None:
+                dev.setGainMode(SOAPY_SDR_RX, 0, True)
+            else:
+                dev.setGainMode(SOAPY_SDR_RX, 0, False)
+                dev.setGain(SOAPY_SDR_RX, 0, "IFGR", max(20, min(59, a.if_gr)))
+            st = dev.setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16)
+            r = dev.activateStream(st)
+            if r not in (0, None):
+                try:
+                    dev.closeStream(st)
+                except Exception:
+                    pass
+                raise RuntimeError("starting the stream failed (%s)" % r)
+            return dev, st, bw
+        except Exception:
+            try:
+                SoapySDR.Device.unmake(dev)
+            except Exception:
+                pass
+            raise
+
+    # The SDRplay service needs a moment after the last user (this program, before a retune)
+    # let go of the RSP: opening or Init() can fail meanwhile. Keep trying for up to 20 s.
+    dev = st = None
+    for attempt in range(10):
+        try:
+            dev, st, bw = open_rsp()
             break
-        time.sleep(1)
-    if dev is None:
+        except Exception as e:
+            err = e
         if stop:
             return
+        time.sleep(2)
+    if dev is None:
         try:
             found = [dict(d) for d in SoapySDR.Device.enumerate("driver=sdrplay")]
         except Exception as e:
             found = "enumerate failed: %s" % e
-        sys.exit("sdrplay_rx: could not open the RSP (%s); SoapySDR sees: %s\n"
-                 "  check with: SoapySDRUtil --find=\"driver=sdrplay\"" % (err, found))
+        sys.exit("sdrplay_rx: %s; SoapySDR sees: %s\n"
+                 "  if this keeps happening: sudo systemctl restart sdrplay" % (err, found))
     if attempt:
-        sys.stderr.write("sdrplay_rx: RSP opened after %d s\n" % attempt)
+        sys.stderr.write("sdrplay_rx: RSP started after %d tries\n" % (attempt + 1))
 
-    dev.setSampleRate(SOAPY_SDR_RX, 0, a.s)
-    bw = max([b for b in BANDWIDTHS if b <= a.s * 0.9] or [BANDWIDTHS[0]])
-    try:
-        dev.setBandwidth(SOAPY_SDR_RX, 0, bw)
-    except Exception:
-        pass
-    dev.setFrequency(SOAPY_SDR_RX, 0, a.f)
-    try:
-        dev.writeSetting("biasT_ctrl", "true" if a.bias_t else "false")
-    except Exception:
-        pass
-    try:
-        dev.setGain(SOAPY_SDR_RX, 0, "RFGR", a.lna_state)
-    except Exception:
-        pass
-    if a.if_gr is None:
-        dev.setGainMode(SOAPY_SDR_RX, 0, True)
-    else:
-        dev.setGainMode(SOAPY_SDR_RX, 0, False)
-        dev.setGain(SOAPY_SDR_RX, 0, "IFGR", max(20, min(59, a.if_gr)))
-
-    st = dev.setupStream(SOAPY_SDR_RX, SOAPY_SDR_CS16)
     mtu = dev.getStreamMTU(st)
     n = max(mtu, 16384)
     buf = np.empty(2 * n, dtype=np.int16)
     out = sys.stdout.buffer
-    dev.activateStream(st)
     sys.stderr.write("sdrplay_rx: %.4f MHz, %.3f MS/s, bandwidth %.3f MHz, LNA state %d, IF %s\n" %
                      (a.f / 1e6, a.s / 1e6, bw / 1e6, a.lna_state,
                       "AGC" if a.if_gr is None else "%d dB reduction" % a.if_gr))
@@ -144,6 +169,10 @@ def main():
         try:
             dev.deactivateStream(st)
             dev.closeStream(st)
+        except Exception:
+            pass
+        try:
+            SoapySDR.Device.unmake(dev)          # release the RSP for the next start
         except Exception:
             pass
 
