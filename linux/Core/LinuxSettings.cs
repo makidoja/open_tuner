@@ -44,6 +44,8 @@ namespace OpenTuner.Linux.Core
         /// <summary>The SDR kit's folder; empty = ~/datv-ot-sdr-kit.</summary>
         public string SdrFolder { get; set; } = "";
         public int SdrBasePort { get; set; } = 9900;
+        /// <summary>With the SDR receiver type: the spectrum strip shows the SDR's spectrum (else BATC's QO-100).</summary>
+        public bool SpectrumSdr { get; set; } = false;
 
         // ---- stream output (as the original OpenTuner's UDP Stream): each receiver's TS to an address
         public string[] UdpOutHost { get; set; } = { "127.0.0.1", "127.0.0.1", "127.0.0.1", "127.0.0.1" };

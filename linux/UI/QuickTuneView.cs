@@ -34,6 +34,10 @@ namespace OpenTuner.Linux.UI
         private readonly object _detectLock = new object();
         private readonly opentuner.signal _detector;
         private ushort[] _fft;
+        // What the trace shows: BATC's QO-100 wideband spectrum (fixed 10490.5-10499.5 MHz), or the
+        // SDR receiver's own capture (its span, wherever the SDR is tuned).
+        private bool _sdr;
+        private double _start = StartMHz, _span = SpanMHz;
         private List<opentuner.signal.Sig> _signals = new List<opentuner.signal.Sig>();
         private DateTime _lastFrame = DateTime.MinValue;
         private CancellationTokenSource _cts;
@@ -79,6 +83,70 @@ namespace OpenTuner.Linux.UI
             _rxLocked[rx] = locked;
             _rxName[rx] = name ?? "";
             InvalidateVisual();
+        }
+
+        /// <summary>Show the SDR's spectrum (true) or BATC's QO-100 wideband spectrum (false).</summary>
+        public bool SdrSource
+        {
+            get => _sdr;
+            set
+            {
+                if (_sdr == value) return;
+                lock (_sync)
+                {
+                    _sdr = value;
+                    _fft = null; _signals = new List<opentuner.signal.Sig>(); _lastFrame = DateTime.MinValue;
+                    if (!value) { _start = StartMHz; _span = SpanMHz; }
+                    _status = value ? "SDR spectrum - waiting for the SDR (CONNECT with the SDR receiver type)..." : "BATC wideband spectrum - waiting for data...";
+                }
+                InvalidateVisual();
+            }
+        }
+
+        /// <summary>A spectrum of the SDR's capture: centre and span in downlink MHz, levels scaled like BATC's.</summary>
+        public void OnSdrFrame(double centreMHz, double spanMHz, ushort[] data)
+        {
+            if (!_sdr || data == null || data.Length < 16 || spanMHz <= 0) return;
+            double start = centreMHz - spanMHz / 2;
+            var found = DetectSdrSignals(data, start, spanMHz);
+            lock (_sync) { _start = start; _span = spanMHz; _fft = data; _signals = found; _lastFrame = DateTime.Now; }
+            Dispatcher.UIThread.Post(InvalidateVisual);
+        }
+
+        private static readonly double[] StandardSrMs = { 0.025, 0.033, 0.066, 0.125, 0.25, 0.333, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0 };
+
+        /// <summary>Stations in an SDR spectrum: runs well above the noise; the -3 dB width is about the
+        /// symbol rate, snapped to the usual DATV rates.</summary>
+        private static List<opentuner.signal.Sig> DetectSdrSignals(ushort[] d, double startMHz, double spanMHz)
+        {
+            var list = new List<opentuner.signal.Sig>();
+            var sorted = (ushort[])d.Clone();
+            Array.Sort(sorted);
+            double floor = sorted[sorted.Length / 3];
+            double dbStep = 38000.0 / 30.0;                 // levels per dB (as the SDR program scales them)
+            double threshold = floor + 6 * dbStep;
+            double binMHz = spanMHz / d.Length;
+            int i = 0;
+            while (i < d.Length)
+            {
+                if (d[i] < threshold) { i++; continue; }
+                int a = i;
+                while (i < d.Length && d[i] >= threshold) i++;
+                int b = i - 1;
+                if (b - a + 1 < 3) continue;
+                int peakAt = a; for (int k = a; k <= b; k++) if (d[k] > d[peakAt]) peakAt = k;
+                double half = d[peakAt] - 3 * dbStep;
+                int lo = peakAt, hi = peakAt;
+                while (lo > a && d[lo - 1] >= half) lo--;
+                while (hi < b && d[hi + 1] >= half) hi++;
+                double widthMHz = (hi - lo + 1) * binMHz;
+                double sr = StandardSrMs[0];
+                foreach (double c in StandardSrMs) if (Math.Abs(Math.Log(c / widthMHz)) < Math.Abs(Math.Log(sr / widthMHz))) sr = c;
+                double freq = startMHz + (lo + hi + 1) / 2.0 * binMHz;
+                list.Add(new opentuner.signal.Sig(lo, hi, (lo + hi) / 2, d[peakAt] / 255, freq, (float)sr, false,
+                    (float)((d[peakAt] - floor) / dbStep)));
+            }
+            return list;
         }
 
         /// <summary>Synthetic trace for screenshots.</summary>
@@ -149,7 +217,7 @@ namespace OpenTuner.Linux.UI
                     catch (OperationCanceledException) { return; }
                     catch (Exception ex)
                     {
-                        _status = "BATC spectrum unavailable (" + ex.Message + ") - retrying...";
+                        if (!_sdr) _status = "BATC spectrum unavailable (" + ex.Message + ") - retrying...";
                         Dispatcher.UIThread.Post(InvalidateVisual);
                     }
                 }
@@ -159,6 +227,7 @@ namespace OpenTuner.Linux.UI
 
         private void OnFrame(ushort[] data)
         {
+            if (_sdr) return;                   // the SDR's own spectrum is showing
             List<opentuner.signal.Sig> found;
             try
             {
@@ -186,8 +255,8 @@ namespace OpenTuner.Linux.UI
             }
         }
 
-        private double X(double mhz) { var p = PlotRect; return p.Left + (mhz - StartMHz) / SpanMHz * p.Width; }
-        private double Mhz(double x) { var p = PlotRect; return StartMHz + (x - p.Left) / p.Width * SpanMHz; }
+        private double X(double mhz) { var p = PlotRect; return p.Left + (mhz - _start) / _span * p.Width; }
+        private double Mhz(double x) { var p = PlotRect; return _start + (x - p.Left) / p.Width * _span; }
 
         private static double LevelY(Rect plot, double level)
         {
@@ -251,6 +320,12 @@ namespace OpenTuner.Linux.UI
             int rx = ReceiverAt(pt);
             // Beacon (QO-100 WB, 10491.500 MHz 1500 kS): clicking anywhere on it
             // tunes to its standard settings, so you can always get back to it.
+            if (_sdr)
+            {
+                if (!sig.HasValue) return;
+                SignalPicked?.Invoke(rx, (long)Math.Round(sig.Value.frequency * 1000.0), (int)Math.Round(sig.Value.sr * 1000.0));
+                return;
+            }
             if ((!sig.HasValue || sig.Value.frequency < 10492.0) && IsOnBeacon(pt))
             {
                 SignalPicked?.Invoke(rx, BeaconKHz, BeaconSr);
@@ -277,11 +352,12 @@ namespace OpenTuner.Linux.UI
             lock (_sync) { fft = _fft; last = _lastFrame; sigs = _signals; }
 
             var grid = new Pen(new SolidColorBrush(Color.FromArgb(40, 142, 165, 190)), 1, DashStyle.Dot);
-            for (int m = 10491; m <= 10499; m++)
+            double step = _span > 6 ? 1 : _span > 2.5 ? 0.5 : _span > 1 ? 0.25 : 0.1;
+            for (double m = Math.Ceiling(_start / step) * step; m <= _start + _span + 1e-9; m += step)
             {
                 double x = X(m);
                 g.DrawLine(grid, new Point(x, plot.Top), new Point(x, plot.Bottom - BandPlanHeight));
-                var lbl = T(m.ToString(CultureInfo.InvariantCulture), 10, false, LTheme.Muted);
+                var lbl = T(m.ToString(step >= 1 ? "0" : step >= 0.5 ? "0.0" : "0.00", CultureInfo.InvariantCulture), 10, false, LTheme.Muted);
                 g.DrawText(lbl, new Point(x - lbl.Width / 2, Bounds.Height - 15));
             }
 
@@ -303,7 +379,7 @@ namespace OpenTuner.Linux.UI
                 }
             }
 
-            DrawBandPlan(g, plot);
+            if (!_sdr) DrawBandPlan(g, plot);
 
             if (live)
             {
@@ -311,7 +387,7 @@ namespace OpenTuner.Linux.UI
                 double lastLabelRight = double.MinValue;
                 foreach (var s in sigs.OrderBy(x => x.frequency))
                 {
-                    if (s.frequency < 10492.0) continue;
+                    if (!_sdr && s.frequency < 10492.0) continue;
                     double half = Math.Max(0.035, s.sr / 2.0);
                     double x0 = X(s.frequency - half), x1 = X(s.frequency + half);
                     double y = LevelY(plot, s.fft_strength * 255.0);   // detector stores raw / 255
@@ -343,7 +419,7 @@ namespace OpenTuner.Linux.UI
             // RX markers
             for (int rx = 0; rx < _receivers; rx++)
             {
-                if (double.IsNaN(_rxMHz[rx]) || _rxMHz[rx] < StartMHz || _rxMHz[rx] > StartMHz + SpanMHz) continue;
+                if (double.IsNaN(_rxMHz[rx]) || _rxMHz[rx] < _start || _rxMHz[rx] > _start + _span) continue;
                 double x = X(_rxMHz[rx]);
                 Color c = _rxLocked[rx] ? RxColour[rx] : Color.FromArgb(160, RxColour[rx].R, RxColour[rx].G, RxColour[rx].B);
                 // Each marker stays inside its own row (A top ... D bottom), as on Windows.

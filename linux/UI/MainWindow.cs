@@ -267,7 +267,21 @@ namespace OpenTuner.Linux.UI
             // ---- spectrum
             _spectrum.Height = 150;
             _spectrum.SignalPicked += (rx, khz, sr) => TuneFromSpectrum(rx, khz, sr);
-            var specTitle = _specTitle = new TextBlock { Text = "BATC WIDEBAND QUICK TUNE", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
+            _specTitle = new TextBlock { Text = "BATC WIDEBAND QUICK TUNE", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
+            // QO-100 | SDR: which spectrum the strip shows (the switch is there with the SDR receiver type).
+            _specQo = LTheme.Button("QO-100"); _specSdr = LTheme.Button("SDR");
+            foreach (var b in new[] { _specQo, _specSdr }) { b.FontSize = 10.5; b.Padding = new Thickness(8, 1); b.Height = 22; b.MinWidth = 54; }
+            ToolTip.SetTip(_specQo, "BATC's QO-100 wideband spectrum (10490.5-10499.5 MHz)");
+            ToolTip.SetTip(_specSdr, "The SDR's own spectrum: what it receives, wherever it is tuned (also away from QO-100)");
+            _specQo.Click += (o, e) => SetSpectrumSource(false);
+            _specSdr.Click += (o, e) => SetSpectrumSource(true);
+            _specSwitch = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 4) };
+            _specSwitch.Children.Add(_specQo); _specSwitch.Children.Add(_specSdr);
+            var specTitle = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            specTitle.Children.Add(_specTitle);
+            Grid.SetColumnSpan(_specTitle, 2);
+            Grid.SetColumn(_specSwitch, 1);
+            specTitle.Children.Add(_specSwitch);
             var specStack = new DockPanel();
             DockPanel.SetDock(specTitle, Dock.Top);
             specStack.Children.Add(specTitle);
@@ -754,10 +768,69 @@ namespace OpenTuner.Linux.UI
             _lnbC.IsVisible = _lnbD.IsVisible = _settings.DualPico || _settings.CombinedMode;
             LabelLnbs(_settings.DualPico || _settings.CombinedMode);
             ShowScanRows(tuners);
-            _specTitle.Text = tuners == 4 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
-                : tuners == 2 ? "BATC WIDEBAND QUICK TUNE  •  click a signal: top half tunes RX A, bottom half RX B"
-                : "BATC WIDEBAND QUICK TUNE  •  click a signal to tune";
+            ApplySpectrumSource();
             FitToWidth(Bounds.Width > 0 ? Bounds.Width : Width);
+        }
+
+        private Button _specQo, _specSdr;
+        private StackPanel _specSwitch;
+
+        private void SetSpectrumSource(bool sdr)
+        {
+            _settings.SpectrumSdr = sdr;
+            try { _settings.Save(); } catch { }
+            ApplySpectrumSource();
+        }
+
+        /// <summary>QO-100 (BATC) or SDR spectrum: the switch shows with the SDR receiver type.</summary>
+        private void ApplySpectrumSource()
+        {
+            bool sdr = _settings.SdrMode && _settings.SpectrumSdr;
+            _specSwitch.IsVisible = _settings.SdrMode;
+            _spectrum.SdrSource = sdr;
+            LTheme.Paint(_specQo, sdr ? LTheme.Surface2 : LTheme.Accent, sdr ? LTheme.Border : LTheme.Accent);
+            LTheme.Paint(_specSdr, sdr ? LTheme.Accent : LTheme.Surface2, sdr ? LTheme.Accent : LTheme.Border);
+            int tuners = _settings.ActiveReceivers;
+            string name = sdr ? "SDR SPECTRUM" : "BATC WIDEBAND QUICK TUNE";
+            _specTitle.Text = tuners == 4 ? name + "  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
+                : tuners == 2 ? name + "  •  click a signal: top half tunes RX A, bottom half RX B"
+                : name + "  •  click a signal to tune";
+        }
+
+        // ---- the SDR program's spectrum (UDP base+50 on this PC)
+        private System.Net.Sockets.UdpClient _sdrSpecSock;
+
+        private void StartSdrSpectrum()
+        {
+            StopSdrSpectrum();
+            try
+            {
+                var sock = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, _settings.SdrBasePort + 50));
+                _sdrSpecSock = sock;
+                new System.Threading.Thread(() =>
+                {
+                    var from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+                    while (true)
+                    {
+                        byte[] d;
+                        try { d = sock.Receive(ref from); } catch { return; }
+                        if (d.Length < 22 || d[0] != (byte)'S' || d[1] != (byte)'D' || d[2] != (byte)'R' || d[3] != (byte)'S') continue;
+                        double centre = BitConverter.ToDouble(d, 4), span = BitConverter.ToDouble(d, 12);
+                        int n = BitConverter.ToUInt16(d, 20);
+                        if (n < 16 || d.Length < 22 + 2 * n) continue;
+                        var levels = new ushort[n];
+                        for (int i = 0; i < n; i++) levels[i] = BitConverter.ToUInt16(d, 22 + 2 * i);
+                        _spectrum.OnSdrFrame(centre, span, levels);
+                    }
+                }) { IsBackground = true, Name = "SDR spectrum" }.Start();
+            }
+            catch (Exception ex) { Log.Warning("SDR spectrum: {Msg}", ex.Message); }
+        }
+
+        private void StopSdrSpectrum()
+        {
+            try { _sdrSpecSock?.Dispose(); } catch { }
+            _sdrSpecSock = null;
         }
 
         private void ShowSpectrum(bool on)
@@ -835,6 +908,7 @@ namespace OpenTuner.Linux.UI
                 Current.Stop();
                 if (_net.Running) _net.Stop();
                 _sdr.Stop();
+                StopSdrSpectrum();
                 _active = null;
                 _settings.Save();
                 UpdateHardwareLabel();
@@ -869,6 +943,7 @@ namespace OpenTuner.Linux.UI
                         RefreshConnectionState();
                         return;
                     }
+                    StartSdrSpectrum();
                     _statusText.Text = "SDR starting: tune a receiver (the first lock can take up to 30 s while it finds your LNB's offset)";
                 }
                 try
