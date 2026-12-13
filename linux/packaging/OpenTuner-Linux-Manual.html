@@ -98,6 +98,7 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <ul>
 <li>The speaker (click to mute; red when muted) and the volume slider.</li>
 <li><b>SNAP</b> saves a snapshot of the video (default <code>~/Pictures/OpenTuner/</code>; <b>SNAPSHOTS</b> in the top bar opens the folder).</li>
+<li><b>UDP</b> (stream output, as the original OpenTuner's <i>U</i> button) sends the receiver's transport stream, untouched, by UDP; green while it streams. Address and port of each receiver: <b>SETTINGS → Stream output (UDP)</b> (default 127.0.0.1, ports 5000–5003). VLC: <code>udp://@:5000</code>; OBS: Media Source <code>udp://127.0.0.1:5000</code>; or another PC's address, or a multicast group (239.x.x.x).</li>
 <li><b>Full screen</b>: the corner button, or <b>F11</b>. <b>Esc</b> or <b>F11</b> returns. <b>Shift+click</b> the corner button, or right-click it and choose <i>Pop-out window (resizable)</i>, to put the video in its own window you can resize and move to another monitor (each receiver remembers its window); <b>F11</b> or <b>W</b> switches it to full screen and back, <b>Esc</b> or closing it brings the video back. <b>FULL SCREEN</b> in the top bar shows all receivers full screen.</li>
 <li>The lock indicator (<b>LOCKED</b> in green) and the service name.</li>
 <li>The tune box: <b>FREQ</b> (MHz), <b>LO</b> (MHz), <b>SR</b> (kS: pick one, or type any rate), <b>RF INPUT</b> and <b>TUNE</b>.</li>
