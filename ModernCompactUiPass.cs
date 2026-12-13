@@ -175,7 +175,7 @@ namespace opentuner
             // A toggle button rather than a tick box: green when the spectrum is open, red when closed.
             CheckBox qo100 = new CheckBox
             {
-                Text = "QO-100 SPECTRUM",
+                Text = "SPECTRUM",
                 Appearance = Appearance.Button,
                 FlatStyle = FlatStyle.Flat,
                 // Same height, top and spacing as the other toolbar buttons.
@@ -275,7 +275,6 @@ namespace opentuner
             { "BATC CHAT", "CHAT" },
             { "FULL SCREEN", "FULL" },
             { "RECORDINGS", "RECORDS" },
-            { "QO-100 SPECTRUM", "QO-100" },
         };
         private static int topBarStage = -1;
         private static bool fittingTopBar;

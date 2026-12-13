@@ -209,7 +209,7 @@ namespace opentuner
 
         /// <summary>
         /// Rounded filled shape with centred text, for controls that paint themselves
-        /// (CONNECT, the lock badge, the QO-100 SPECTRUM toggle).
+        /// (CONNECT, the lock badge, the SPECTRUM toggle).
         /// </summary>
         public static void PaintPill(Graphics g, Control c, Color fill, Color border, string text, Color fore, Font font)
         {
