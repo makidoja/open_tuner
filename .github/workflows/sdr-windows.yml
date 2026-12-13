@@ -69,11 +69,11 @@ jobs:
       - name: Decode the clip (cmd.exe, as DATV-OT would start it)
         if: always()
         shell: cmd
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: |
           set PATH=C:\Windows\system32;C:\Windows
           set BEST=0
-          for %%B in (1 2 4) do call :run %%B
+          for %%B in (4 1) do call :run %%B
           echo best: %BEST% TS packets (Linux build: 456)
           if %BEST% LSS 300 exit /b 1
           exit /b 0

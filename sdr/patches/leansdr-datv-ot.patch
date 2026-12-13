@@ -1,5 +1,5 @@
 diff --git a/src/leansdr/dvbs2.h b/src/leansdr/dvbs2.h
-index 3ee059a..309e959 100644
+index 3ee059a..4fe5509 100644
 --- a/src/leansdr/dvbs2.h
 +++ b/src/leansdr/dvbs2.h
 @@ -2212,7 +2212,7 @@ namespace leansdr {
@@ -35,10 +35,11 @@ index 3ee059a..309e959 100644
  	sprintf(mc_arg, "%d", pls->modcod);
 -	const char *sf_arg = pls->sf ? "--shortframes" : NULL;
 -	const char *argv[] = { command, "--modcod", mc_arg, sf_arg, NULL };
+-	execve(command, (char *const*)argv, NULL);
 +	sprintf(bs_arg, "%d", batch_size);
 +	const char *argv[] = { command, "--modcod", mc_arg, "--batch-size", bs_arg,
 +			       pls->sf ? "--shortframes" : NULL, NULL };
- 	execve(command, (char *const*)argv, NULL);
++	execv(command, (char *const*)argv);   // DATV-OT: keep the environment (Windows needs SYSTEMROOT)
  	fatal(command);
        }
        h->fd_tx = tx[1];  close(tx[0]);
