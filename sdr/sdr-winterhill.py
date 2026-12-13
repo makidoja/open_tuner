@@ -171,19 +171,37 @@ class Capture:
         self._stop()
         self.centre_hz = centre
         self._write()
-        rtl = [self.args.rtl_sdr, "-f", "%d" % round(centre), "-s", str(self.fs), "-g", str(self.args.gain),
-               "-p", str(self.args.ppm)]
-        if self.args.device is not None:
-            rtl += ["-d", str(self.args.device)]
-        rtl.append("-")
         ddc = [os.path.join(HERE, "ddc"), "-f", str(self.fs), "-c", self.cfg, "-o", self.fifo]
-        p1 = subprocess.Popen(rtl, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if self.args.sdr == "sdrplay":
+            src = [sys.executable, os.path.join(HERE, "sdrplay_rx.py"), "-f", "%d" % round(centre),
+                   "-s", str(self.fs), "--lna-state", str(self.args.lna_state)]
+            if self.args.if_gr is not None:
+                src += ["--if-gr", str(self.args.if_gr)]
+            if self.args.device is not None:
+                src += ["-d", str(self.args.device)]
+            ddc += ["-i", "s16"]
+            src_err = None                      # its messages (no device, settings) go to the terminal
+        else:
+            src = [self.args.rtl_sdr, "-f", "%d" % round(centre), "-s", str(self.fs), "-g", str(self.args.gain),
+                   "-p", str(self.args.ppm)]
+            if self.args.device is not None:
+                src += ["-d", str(self.args.device)]
+            src.append("-")
+            src_err = subprocess.DEVNULL
+        p1 = subprocess.Popen(src, stdout=subprocess.PIPE, stderr=src_err)
         p2 = subprocess.Popen(ddc, stdin=p1.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         p1.stdout.close()
         self.procs = [p2, p1]
         log("SDR centre %.4f MHz (%.1f MHz wide)" % (centre / 1e6, self.fs / 1e6))
 
     def _stop(self):
+        if self.args.sdr == "sdrplay" and len(self.procs) == 2:
+            # Let sdrplay_rx close the RSP properly (the SDRplay service dislikes a killed client).
+            try:
+                self.procs[1].terminate()
+                self.procs[1].wait(timeout=3)
+            except Exception:
+                pass
         for p in self.procs:
             try:
                 p.kill()
@@ -582,10 +600,15 @@ def main():
     ap = argparse.ArgumentParser(description="One SDR as a Winter Hill with up to 4 receivers, for DATV-OT")
     ap.add_argument("--receivers", type=int, default=4, help="receivers to offer, 1-4 (default 4)")
     ap.add_argument("--base", type=int, default=9900, help="Winter Hill base port (default 9900)")
+    ap.add_argument("--sdr", choices=["rtl", "sdrplay"], default="rtl",
+                    help="rtl (RTL-SDR, default) or sdrplay (RSP1A etc.: SDRplay API + SoapySDR)")
     ap.add_argument("--gain", default="40", help="RTL-SDR gain in dB (default 40)")
+    ap.add_argument("--lna-state", type=int, default=4, help="SDRplay RF gain reduction step, 0 = most gain (default 4)")
+    ap.add_argument("--if-gr", type=int, default=None, help="SDRplay IF gain reduction 20-59 dB (default AGC)")
     ap.add_argument("--ppm", type=int, default=0, help="RTL-SDR frequency correction (default 0)")
-    ap.add_argument("--device", type=int, default=None, help="RTL-SDR device index")
-    ap.add_argument("--sample-rate", type=int, default=2400000, help="capture width in Hz (default 2400000)")
+    ap.add_argument("--device", default=None, help="RTL-SDR device index / SDRplay serial number")
+    ap.add_argument("--sample-rate", type=int, default=None,
+                    help="capture width in Hz (default 2400000 RTL-SDR, 6000000 SDRplay)")
     ap.add_argument("--lnb-error-khz", type=float, default=None,
                     help="LNB frequency error in kHz (learned automatically; e.g. -250)")
     ap.add_argument("--roll-off", type=float, default=0.35,
@@ -595,7 +618,15 @@ def main():
     ap.add_argument("--rtl-sdr", default="rtl_sdr", help="rtl_sdr program")
     args = ap.parse_args()
 
-    if subprocess.call(["sh", "-c", "command -v %s >/dev/null" % args.rtl_sdr]) != 0:
+    if args.sample_rate is None:
+        args.sample_rate = 6000000 if args.sdr == "sdrplay" else 2400000
+    if args.sdr == "sdrplay":
+        chk = subprocess.run([sys.executable, "-c", "import numpy, SoapySDR"], capture_output=True)
+        if chk.returncode != 0:
+            sys.exit("SoapySDR for Python not found:\n"
+                     "  sudo apt install python3-numpy python3-soapysdr soapysdr-tools\n"
+                     "plus the SDRplay API and SoapySDRPlay3 (see README.txt, 'SDRplay RSP')")
+    elif subprocess.call(["sh", "-c", "command -v %s >/dev/null" % args.rtl_sdr]) != 0:
         sys.exit("rtl_sdr not found: sudo apt install rtl-sdr")
     state = load_state()
     if args.lnb_error_khz is not None:

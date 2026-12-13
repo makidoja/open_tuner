@@ -34,7 +34,7 @@ Trying it on the QO-100 beacon
   MODCOD numbers: QPSK 1/4=1 1/3=2 2/5=3 1/2=4 3/5=5 2/3=6 3/4=7 4/5=8 5/6=9 8/9=10 9/10=11
                   8PSK 3/5=12 2/3=13 3/4=14 5/6=15 8/9=16 9/10=17
 
-THE VIRTUAL WINTER HILL (sdr-winterhill.py): one RTL-SDR, up to 4 receivers in DATV-OT
+THE VIRTUAL WINTER HILL (sdr-winterhill.py): one RTL-SDR or SDRplay RSP, up to 4 receivers in DATV-OT
   DATV-OT tunes it like a Winter Hill: no MODCOD numbers or IF sums.
 
   1. Start it:   ./sdr-winterhill.py
@@ -53,7 +53,23 @@ THE VIRTUAL WINTER HILL (sdr-winterhill.py): one RTL-SDR, up to 4 receivers in D
   If a picture goes (fade, dropout) DATV-OT sees the lock go; after 6 s that receiver starts
   again by itself and the picture comes back when the signal does.
   D (margin) is measured against what this decoder needs (about 2 dB more than a PicoTuner).
-  Options: --receivers 1..4, --gain, --ppm, --lnb-error-khz, --device. Ctrl+C stops it.
+  Options: --receivers 1..4, --gain, --ppm, --lnb-error-khz, --device, --debug (MER, TS rate
+  and gaps once a second). Ctrl+C stops it.
+
+SDRPLAY RSP (RSP1A, RSP1B, RSPdx ...) instead of an RTL-SDR
+  The RSP captures 6 MHz (more stations at once) with better sensitivity. One-time setup:
+  1. SDRplay API 3.15 for Linux from https://www.sdrplay.com/api/ :
+       chmod +x SDRplay_RSP_API-Linux-3.15.2.run
+       sudo ./SDRplay_RSP_API-Linux-3.15.2.run          (accept the licence; installs a service)
+  2. SoapySDR and its SDRplay module:
+       sudo apt install build-essential cmake git libsoapysdr-dev soapysdr-tools python3-soapysdr python3-numpy
+       git clone https://github.com/pothosware/SoapySDRPlay3
+       cd SoapySDRPlay3 && mkdir build && cd build && cmake .. && make && sudo make install && sudo ldconfig
+  3. Check:  SoapySDRUtil --find="driver=sdrplay"     (should list the RSP)
+  Then:   ./sdr-winterhill.py --sdr sdrplay --roll-off 0.20
+  Options: --lna-state 0..9 (RF gain reduction, 0 = most gain, default 4; lower it if MER is poor,
+  raise it if strong stations overload), --if-gr 20..59 (fixed IF gain reduction; default AGC),
+  --sample-rate (default 6000000). The RSP's bias-T stays off: power the LNB as before.
 
 What to report
   - Did it lock (LOCK 1) and is there a picture?
