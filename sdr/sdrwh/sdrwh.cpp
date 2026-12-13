@@ -160,7 +160,7 @@ static const double DECODER_LOSS = 1.0;
 struct Args {
     std::string radio;             // part of the radio's name or board ("sdrplay", "rtl", ...); empty = the first
     double rate = 0;               // capture rate; 0 = the radio's choice (10 MS/s SDRplay, 2.4 RTL-SDR, else 6)
-    double gainDb = 30;
+    double gainDb = NAN;           // NAN: automatic (aims the radio's input at about -35 dBFS)
     int receivers = 4;
     int base = 9900;
     double lnbErrorKhz = NAN;
@@ -172,6 +172,8 @@ struct Args {
 };
 static std::mutex g_levelLock;
 static double g_inPow = 0, g_inPeak = 0; static long g_inN = 0;   // the radio's level (5 s window)
+static double g_agcPow = 0, g_agcPeak = 0; static long g_agcN = 0; // the same, for the gain control (1 s window)
+static double g_gainDb = 40;                                       // the gain in use
 
 // ---------------------------------------------------------------- one receiver
 
@@ -518,7 +520,9 @@ static bool openRadio(double centreIf) {
     TuneSettings ts;
     ts.centerHz = centreIf;
     ts.sampleRate = rate;
-    ts.gainDb = g_args.gainDb;
+    if (!std::isnan(g_args.gainDb)) g_gainDb = g_args.gainDb;
+    else g_gainDb = g_dev.gainMaxDb > g_dev.gainMinDb ? g_dev.gainMinDb + 0.7 * (g_dev.gainMaxDb - g_dev.gainMinDb) : 40;
+    ts.gainDb = g_gainDb;
     ts.bandwidthMhz = rate * 0.8 / 1e6;
     g_src = makeNativeSource(g_dev);
     if (!g_src) { logf("%s: not supported", g_dev.name.c_str()); return false; }
@@ -532,9 +536,35 @@ static bool openRadio(double centreIf) {
     return true;
 }
 
+// Automatic gain, once a second: the average input about -35 dBFS (well above the ADC's own noise), the peaks below -3 dBFS.
+static void gainControl() {
+    if (!g_src || !g_args.file.empty() || !std::isnan(g_args.gainDb)) return;
+    double avg, peak;
+    {
+        std::lock_guard<std::mutex> l(g_levelLock);
+        if (g_agcN < 1000) return;
+        avg = 10 * std::log10(g_agcPow / g_agcN + 1e-20); peak = 10 * std::log10(g_agcPeak + 1e-20);
+        g_agcPow = 0; g_agcN = 0; g_agcPeak = 0;
+    }
+    double lo = g_dev.gainMaxDb > g_dev.gainMinDb ? g_dev.gainMinDb : 0, hi = g_dev.gainMaxDb > g_dev.gainMinDb ? g_dev.gainMaxDb : 60;
+    double step = 0;
+    if (peak > -3 || avg > -25) step = -std::max(3.0, std::min(10.0, avg + 35));
+    else if (avg < -42) step = std::min(10.0, -35 - avg);
+    if (step == 0) return;
+    double g = std::max(lo, std::min(hi, g_gainDb + step));
+    if (std::fabs(g - g_gainDb) < 1) return;
+    g_gainDb = g;
+    TuneSettings ts;
+    ts.centerHz = g_centreIf; ts.sampleRate = g_fs; ts.gainDb = g_gainDb; ts.bandwidthMhz = g_fs * 0.8 / 1e6;
+    std::string err;
+    if (!g_src->retune(ts, err)) { logf("gain: %s", err.c_str()); return; }
+    logf("SDR gain %.0f dB (input was %.1f dBFS average, %.1f peak)%s%s", g_gainDb, avg, peak,
+         g_src->gainDescription().empty() ? "" : ": ", g_src->gainDescription().c_str());
+}
+
 static bool retuneRadio(double centreIf) {
     TuneSettings ts;
-    ts.centerHz = centreIf; ts.sampleRate = g_fs; ts.gainDb = g_args.gainDb; ts.bandwidthMhz = g_fs * 0.8 / 1e6;
+    ts.centerHz = centreIf; ts.sampleRate = g_fs; ts.gainDb = g_gainDb; ts.bandwidthMhz = g_fs * 0.8 / 1e6;
     std::string err;
     if (!g_src->retune(ts, err)) { logf("retune: %s", err.c_str()); return false; }
     g_centreIf = centreIf;
@@ -616,6 +646,7 @@ static void captureLoop() {
             for (int i = 0; i < BLOCK; i += 4) { double v = std::norm((*blk)[i]); pw += v; if (v > pk) pk = v; }
             std::lock_guard<std::mutex> l(g_levelLock);
             g_inPow += pw; g_inN += BLOCK / 4; if (pk > g_inPeak) g_inPeak = pk;
+            g_agcPow += pw; g_agcN += BLOCK / 4; if (pk > g_agcPeak) g_agcPeak = pk;
         }
         static FILE* rec = nullptr; static long recLeft = -1; static double recScale = 0;
         if (!g_args.record.empty() && recLeft != 0) {
@@ -666,6 +697,10 @@ static void statusLoop() {
     double lastDrop = seconds();
     while (!g_quit) {
         std::this_thread::sleep_for(std::chrono::seconds(1));
+        {
+            std::lock_guard<std::mutex> cl(g_capLock);
+            gainControl();
+        }
         double now = seconds();
         if (g_ring && now - lastDrop > 5) {
             uint64_t d = g_ring->dropped();
@@ -794,7 +829,7 @@ int main(int argc, char** argv) {
         std::string a = argv[i];
         auto next = [&](const char* what) -> const char* { if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", what); exit(1); } return argv[++i]; };
         if (a == "--version" || a == "--help") {
-            printf("%s\n  sdrwh [--radio sdrplay|rtl|airspy|pluto|lime|<name>] [--rate Hz] [--gain dB] [--receivers 1-4]\n"
+            printf("%s\n  sdrwh [--radio sdrplay|rtl|airspy|pluto|lime|<name>] [--rate Hz] [--gain dB (default: automatic)] [--receivers 1-4]\n"
                    "        [--base 9900] [--lnb-error-khz k] [--list]\n", VERSION_TEXT);
             return 0;
         }
