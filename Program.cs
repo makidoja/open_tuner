@@ -56,7 +56,8 @@ namespace opentuner
             Log.Logger = new LoggerConfiguration()
                 .MinimumLevel.ControlledBy(levelSwitch)
                 .WriteTo.Console()
-                .WriteTo.File(logPath, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 10)
+                .WriteTo.File(logPath, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 10,
+                    fileSizeLimitBytes: 50L * 1024 * 1024, rollOnFileSizeLimit: true)   // a new file every 50 MB (at 1 GB logging stopped)
                 .CreateLogger();
 
             LogEventLevel lastMinimumLevel = levelSwitch.MinimumLevel;
