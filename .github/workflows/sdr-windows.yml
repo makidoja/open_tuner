@@ -46,7 +46,8 @@ jobs:
           for f in out/*.exe; do ldd "$f"; done | grep -i "/usr/bin/" | awk '{print $3}' | sort -u | xargs -I{} cp {} out/
           ls -la out
           xz -dc sdr/test/qpsk23-300k-800k.u8.xz > clip.u8
-      - name: Decode the clip (MSYS shell)
+      - name: Decode the clip (MSYS shell; fails if out/ has its own msys-2.0.dll, which is expected)
+        continue-on-error: true
         run: |
           ls -la clip.u8
           set +e
@@ -65,12 +66,16 @@ jobs:
           grep -v -E "^(LOCK|MER|FREQ|SS|LOCKTIME|VBER|CNR|FRAMELOCK|MODCOD)" msys.err | tail -5 || true
           test "$n" -ge 300
       - name: Decode the clip (cmd.exe, as DATV-OT would start it)
+        if: always()
         shell: cmd
         run: |
           cd out
           set LEANDVB_LDPC_BATCH=4
+          set PATH=C:\Windows\system32;C:\Windows
           leandvb.exe --standard DVB-S2 --sr 300e3 -f 800e3 --u8 --fastlock --sampler rrc --modcods 64 --framesizes 1 --ldpc-helper "%CD%\ldpc_tool.exe" --nhelpers 1 < ..\clip.u8 > ..\cmd.ts 2> ..\cmd.err
+          echo leandvb exit %ERRORLEVEL%
           cd ..
+          powershell -command "Get-Content cmd.err -TotalCount 15; (Get-Content cmd.err | Select-String -NotMatch '^(LOCK|MER|FREQ|SS|LOCKTIME|VBER|CNR|FRAMELOCK|MODCOD)') | Select-Object -Last 8"
           for %%A in (cmd.ts) do set /a N=%%~zA/188
           echo cmd.exe: %N% TS packets (Linux build: 456)
           if %N% LSS 300 exit /b 1
