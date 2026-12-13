@@ -65,7 +65,7 @@ THE VIRTUAL WINTER HILL (sdr-winterhill.py): one RTL-SDR or SDRplay RSP, up to 4
   and gaps once a second). Ctrl+C stops it.
 
 SDRPLAY RSP (RSP1A, RSP1B, RSPdx ...) instead of an RTL-SDR
-  The RSP captures 6 MHz (more stations at once) with better sensitivity. One-time setup:
+  The RSP captures 10 MS/s, about 9 MHz (10491-10499 MHz on QO-100 at once) with better sensitivity. One-time setup:
   1. SDRplay API 3.15 for Linux from https://www.sdrplay.com/api/ :
        chmod +x SDRplay_RSP_API-Linux-3.15.2.run
        sudo ./SDRplay_RSP_API-Linux-3.15.2.run          (accept the licence; installs a service)
@@ -80,7 +80,7 @@ SDRPLAY RSP (RSP1A, RSP1B, RSPdx ...) instead of an RTL-SDR
   10 dB plus --lna-state 2 gave the best MER.
   Options: --lna-state (RF gain reduction, 0 = most gain; RSP1 0-3, RSP1A 0-9; default 2; step it
   and watch the MER with --debug), --if-gr 20..59 (fixed IF gain reduction; default AGC),
-  --sample-rate (default 6000000). The RSP's bias-T stays off: power the LNB as before.
+  --sample-rate (default 10000000 for the RSP). The RSP's bias-T stays off: power the LNB as before.
 
 HACKRF, PLUTOSDR, LIMESDR (Mini)
   Through SoapySDR too, 6 MHz capture like the RSP:

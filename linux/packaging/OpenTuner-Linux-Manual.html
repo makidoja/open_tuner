@@ -161,7 +161,23 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 </ol>
 <p>libusb is needed (installed on Ubuntu by default; otherwise <code>sudo apt install libusb-1.0-0</code>). The kernel serial driver is detached from the MiniTiouner while DATV-OT uses it.</p>
 
-<h2 id="chat">12. BATC Chat</h2>
+<h2 id="sdr">12. SDR on this PC (RTL-SDR, SDRplay, HackRF, Pluto, Lime)</h2>
+<p>An ordinary SDR can be DATV-OT's receiver: one SDR captures a slice of the band (2.4 MHz with an RTL-SDR, about 9 MHz with an SDRplay RSP at 10 MS/s, 6 MHz with the others) and up to four receivers decode stations inside it at the same time. It comes with DATV-OT; nothing else to download.</p>
+<ol>
+<li><b>SETTINGS → Receiver type → SDR on this PC.</b> Choose the <b>SDR</b>, the number of <b>Receivers</b> (1–4) and the <b>Roll-off</b> (0.35 for most stations, 0.20 for DATV TX's default). <b>Gain</b>: SDRplay LNA state (0 = most gain; 2 suits an LNB with a 10 dB attenuator), or the gain in dB for the others (empty = 40).</li>
+<li><b>CONNECT</b> starts the SDR program; every receiver gets its last station. Tune as with any receiver. The first time, the LNB's frequency error is found and remembered. The status bar shows what the SDR is doing.</li>
+<li>Keep the receivers within the SDR's window (within about 8 MHz with an SDRplay, about 5 MHz with the others): tuning one outside it moves the window and the others wait until they are tuned again.</li>
+</ol>
+<table>
+<tr><th>SDR</th><th>Set up once (Ubuntu)</th></tr>
+<tr><td>RTL-SDR</td><td><code>sudo apt install rtl-sdr</code></td></tr>
+<tr><td>SDRplay RSP</td><td>SDRplay API 3.15 from sdrplay.com/api, then <code>sudo apt install python3-soapysdr python3-numpy soapysdr-tools</code> and SoapySDRPlay3 built from github.com/pothosware/SoapySDRPlay3. If the RSP is not found, block the kernel's Mirics driver: <code>blacklist msi001</code>, <code>blacklist msi2500</code> in <code>/etc/modprobe.d/</code>.</td></tr>
+<tr><td>HackRF, PlutoSDR, LimeSDR</td><td><code>sudo apt install python3-soapysdr python3-numpy soapysdr-module-hackrf soapysdr-module-plutosdr soapysdr-module-lms7</code></td></tr>
+</table>
+<p><b>From an LNB</b> put a DC block and about 10 dB of attenuation in front of the SDR: the LNB's gain overloads it otherwise (low MER on every station). Never feed the LNB supply into the SDR.</p>
+<p><b>Decoder:</b> the DVB-S2 decoder is OnAir's receiver (about 4 dB more sensitive than leandvb: QPSK 2/3 decodes down to MER ≈ 4). It needs a CPU with AVX2 (most PCs since 2013). Each receiver uses about 10–15 % of one core. Based on OnAir by Kristijonas Adomaitis — <a href="https://on-air.dev">on-air.dev</a>; OnAir contributors: <a href="https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md">github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md</a>. The decoder sources come from Daniel HB9IIU's <a href="https://github.com/HB9IIU/SDR-Tiouner">SDR-Tiouner</a>.</p>
+
+<h2 id="chat">13. BATC Chat</h2>
 <p><b>BATC CHAT</b> opens the BATC chat. Along the top: <b>NICK</b> and <b>SET NICK</b>, <b>Auto log on</b> and <b>Stay on top</b>; on the right, <b>DISH (m)</b>, the <b>SIG REPORT</b> buttons <b>RX A</b>–<b>RX D</b> (each puts a signal report for that receiver, with your dish size, into the message line and the clipboard) and the connection indicator. Type in the message line and press Enter or <b>SEND</b>. Select text and right-click for <b>Copy</b>; right-click the message line to <b>Paste</b>.</p>
 
 <h2 id="updates">13. Updates</h2>

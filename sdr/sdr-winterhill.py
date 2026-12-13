@@ -168,8 +168,10 @@ class Capture:
 
     def decimation(self, sr_ks):
         if self.args.decoder == "onair":
-            # OnAir's receiver needs 2 MS/s or more at its input.
-            return max(1, int(self.fs // 2.0e6))
+            # OnAir's receiver needs 2 MS/s or more at its input, and about 1.3 samples per symbol
+            # times (1 + roll-off): 2 MS/s for narrow stations, more for the 1500 kS beacon (as sdrwh).
+            need = max(2.0e6, 1.35 * 1.35 * sr_ks * 1000.0)
+            return max(1, int(self.fs // need))
         # About 2.5 samples per symbol or more for leandvb: enough for its timing recovery, and
         # less work than more (several receivers on a laptop).
         return max(1, int(self.fs / (2.5 * sr_ks * 1000.0)))
@@ -754,7 +756,7 @@ def main():
     ap.add_argument("--ppm", type=int, default=0, help="RTL-SDR frequency correction (default 0)")
     ap.add_argument("--device", default=None, help="RTL-SDR device index / SDRplay serial number")
     ap.add_argument("--sample-rate", type=int, default=None,
-                    help="capture width in Hz (default 2400000 RTL-SDR, 6000000 SDRplay)")
+                    help="capture width in Hz (default 2400000 RTL-SDR, 10000000 SDRplay, 6000000 others)")
     ap.add_argument("--lnb-error-khz", type=float, default=None,
                     help="LNB frequency error in kHz (learned automatically; e.g. -250)")
     ap.add_argument("--roll-off", type=float, default=0.35,
@@ -776,7 +778,8 @@ def main():
     if args.gain is None:
         args.gain = "40"
     if args.sample_rate is None:
-        args.sample_rate = 2400000 if args.sdr == "rtl" else 6000000
+        # SDRplay: 10 MS/s, as on Windows: about 9 MHz shown, 10491-10499 MHz at once on QO-100.
+        args.sample_rate = 2400000 if args.sdr == "rtl" else 10000000 if args.sdr == "sdrplay" else 6000000
     if args.sdr != "rtl":
         chk = subprocess.run([sys.executable, "-c", "import numpy, SoapySDR"], capture_output=True)
         if chk.returncode != 0:

@@ -152,6 +152,47 @@ namespace OpenTuner.Linux.UI
             combined.Add("", combinedNote, 46);
 
             // ---- BATC WinterHill (Raspberry Pi), 4 receivers: own address and base port
+            // ---- SDR (virtual Winter Hill on this PC)
+            var sdr = new LTheme.FieldGrid(220);
+            _sdrDevice = LTheme.Combo();
+            foreach (var n in SdrService.DeviceNames) _sdrDevice.Items.Add(n);
+            _sdrDevice.SelectedIndex = Math.Max(0, Math.Min(SdrService.DeviceNames.Length - 1, _s.SdrDevice));
+            sdr.Add("SDR", _sdrDevice);
+            _sdrReceivers = LTheme.Combo();
+            foreach (var n in new[] { "1", "2", "3", "4" }) _sdrReceivers.Items.Add(n);
+            _sdrReceivers.SelectedIndex = Math.Max(0, Math.Min(3, _s.SdrReceivers - 1));
+            sdr.Add("Receivers", _sdrReceivers);
+            _sdrRollOff = LTheme.Combo();
+            _sdrRollOff.Items.Add("0.35 (most stations)");
+            _sdrRollOff.Items.Add("0.25");
+            _sdrRollOff.Items.Add("0.20 (DATV TX default)");
+            _sdrRollOff.SelectedIndex = Math.Max(0, Math.Min(2, _s.SdrRollOff));
+            sdr.Add("Roll-off", _sdrRollOff);
+            _sdrGain = LTheme.TextBox();
+            sdr.Add("Gain", _sdrGain);
+            _sdrGainLabelNote = LTheme.Label("", 11);
+            _sdrGainLabelNote.TextWrapping = TextWrapping.Wrap;
+            _sdrGainLabelNote.MaxWidth = 370;
+            sdr.Add("", _sdrGainLabelNote, 40);
+            _sdrFolder = LTheme.TextBox(); _sdrFolder.Text = _s.SdrFolder;
+            _sdrFolder.Watermark = "the one that comes with DATV-OT";
+            sdr.Add("SDR kit folder (optional)", _sdrFolder);
+            _sdrKitFound = LTheme.Label("", 11);
+            _sdrKitFound.TextWrapping = TextWrapping.Wrap;
+            _sdrKitFound.MaxWidth = 370;
+            sdr.Add("", _sdrKitFound, 36);
+            var sdrNote = LTheme.Label("CONNECT starts the SDR kit's virtual Winter Hill (sdr-winterhill.py) and tunes it here; " +
+                "DISCONNECT stops it. One SDR captures 2.4 MHz (RTL-SDR), about 9 MHz (SDRplay) or 6 MHz (the others): receivers must be within that of " +
+                "each other. From an LNB put a 10 dB attenuator and a DC block in front of the SDR. Setup of each SDR: HELP, section 12. " +
+                "DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev (via HB9IIU's SDR-Tiouner).", 11);
+            sdrNote.TextWrapping = TextWrapping.Wrap;
+            sdrNote.MaxWidth = 370;
+            sdr.Add("", sdrNote, 120);
+            ShowSdrGain(true);
+            _sdrDevice.SelectionChanged += (o, e) => ShowSdrGain(false);
+            _sdrFolder.TextChanged += (o, e) => ShowSdrKit();
+            ShowSdrKit();
+
             var wh = new LTheme.FieldGrid(220);
             _whHost = LTheme.TextBox(); _whHost.Text = _s.WinterHillHost;
             _whHost.Watermark = "e.g. 192.168.1.50";
