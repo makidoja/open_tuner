@@ -244,17 +244,17 @@ namespace OpenTuner.Linux.Core
                 var outp = new UdpTsOutput();
                 string err;
                 bool ok = outp.Start("127.0.0.1", port, out err);
-                var ts = new byte[3000];
-                for (int i = 0; i < ts.Length; i++) ts[i] = (byte)i;
+                var tsData = new byte[3000];
+                for (int i = 0; i < tsData.Length; i++) tsData[i] = (byte)i;
                 var tapped = new TsPipe(10000);
                 tapped.Tap = (pp, d, o, n) => outp.Write(d, o, n);
-                tapped.Write(ts, 0, 1000); tapped.Write(ts, 1000, 1700); tapped.Write(ts, 2700, 300);
+                tapped.Write(tsData, 0, 1000); tapped.Write(tsData, 1000, 1700); tapped.Write(tsData, 2700, 300);
                 rxSock.Client.ReceiveTimeout = 2000;
                 var from = new IPEndPoint(IPAddress.Any, 0);
                 byte[] d1 = null, d2 = null;
                 try { d1 = rxSock.Receive(ref from); d2 = rxSock.Receive(ref from); } catch { }
                 Check("Stream output: TS by UDP in 1316-byte datagrams, in order", ok && d1 != null && d2 != null &&
-                    d1.Length == 1316 && d2.Length == 1316 && d1[0] == 0 && d2[0] == (byte)1316 && outp.BytesSent == 2632);
+                    d1.Length == 1316 && d2.Length == 1316 && d1[0] == 0 && d2[0] == (byte)(1316 & 0xFF) && outp.BytesSent == 2632);
                 outp.Stop(); rxSock.Dispose();
                 Check("Stream output: a bad address is refused", !outp.Start("not-an-ip", 5000, out err) && err != null);
             }
