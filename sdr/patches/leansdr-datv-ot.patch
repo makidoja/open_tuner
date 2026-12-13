@@ -1,5 +1,5 @@
 diff --git a/src/leansdr/dvbs2.h b/src/leansdr/dvbs2.h
-index 3ee059a..9c3187c 100644
+index 3ee059a..309e959 100644
 --- a/src/leansdr/dvbs2.h
 +++ b/src/leansdr/dvbs2.h
 @@ -2212,7 +2212,7 @@ namespace leansdr {
@@ -11,7 +11,22 @@ index 3ee059a..9c3187c 100644
  	nhelpers(1),
  	must_buffer(false),
  	in(_in), out(_out),
-@@ -2319,17 +2319,18 @@ namespace leansdr {
+@@ -2270,7 +2270,13 @@ namespace leansdr {
+ 	int nw = write(h->fd_tx, pin->bytes, iosize);
+ 	if ( nw<0 && errno==EWOULDBLOCK ) continue;
+ 	if ( nw < 0 ) fatal("write(LDPC helper");
+-	if ( nw != iosize ) fatal("partial write(LDPC helper)");
++	// Pipes on Windows (MSYS2) take a frame in pieces: finish it (DATV-OT).
++	for ( size_t done=nw; done<iosize; ) {
++	  ssize_t r = write(h->fd_tx, (const char*)pin->bytes+done, iosize-done);
++	  if ( r > 0 ) done += r;
++	  else if ( r<0 && (errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR) ) usleep(200);
++	  else fatal("write(LDPC helper)");
++	}
+ 	helper_job *job = jobs.put();
+ 	job->pls = pin->pls;
+ 	job->h = h;
+@@ -2319,17 +2325,18 @@ namespace leansdr {
  	// Child process
  	close(tx[1]); dup2(tx[0], 0);
  	close(rx[0]); dup2(rx[1], 1);
@@ -34,6 +49,24 @@ index 3ee059a..9c3187c 100644
  #else
        fprintf(stderr, "DEBUG: Assuming LDPC helper with no latency\n");
        h->batch_size = 1;  // TBD
+@@ -2344,9 +2351,14 @@ namespace leansdr {
+       // Read corrected frame from helper
+       const s2_pls *pls = &job->pls;
+       size_t iosize = (pls->framebits()/8) * sizeof(ldpc_buf[0]);
+-      int nr = read(job->h->fd_rx, ldpc_buf, iosize);
+-      if ( nr < 0 ) fatal("read(LDPC helper)");
+-      if ( nr != iosize ) fatal("partial read(LDPC helper)");
++      // Read the whole frame, also when the pipe hands it over in pieces (Windows; DATV-OT).
++      for ( size_t done=0; done<iosize; ) {
++	ssize_t nr = read(job->h->fd_rx, (char*)ldpc_buf+done, iosize-done);
++	if ( nr > 0 ) done += nr;
++	else if ( nr<0 && errno==EINTR ) continue;
++	else if ( nr == 0 ) fatal("LDPC helper ended");
++	else fatal("read(LDPC helper)");
++      }
+       --job->h->b_out;
+       // Decode BCH.
+       const modcod_info *mcinfo = check_modcod(job->pls.modcod);
 diff --git a/src/leansdr/dvbs2_data.h b/src/leansdr/dvbs2_data.h
 index 7c61dbf..88944ab 100644
 --- a/src/leansdr/dvbs2_data.h
