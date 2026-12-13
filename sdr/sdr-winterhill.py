@@ -91,13 +91,19 @@ class Capture:
 
     def usable_hz(self, sr_ks):
         """Largest |offset| from the capture centre a station of this SR may have."""
-        return self.fs * 0.42 - sr_ks * 1000.0 * 0.7
+        # A wide station (the 1500 kS beacon) nearly fills the capture: it still gets a little room.
+        return max(self.fs * 0.42 - sr_ks * 1000.0 * 0.7, self.fs * 0.05)
 
     def _place(self, wanted):
         """Capture centre for these stations {n: (if_hz, sr_ks)}, or None if they cannot all fit."""
         if not wanted:
             return None
         err = self.lnb_error_hz()
+        if len(wanted) == 1:
+            # One station always fits, however wide (the beacon is 1500 kS in a 2.4 MHz capture).
+            (f, sr), = wanted.values()
+            if sr * 1400.0 > self.fs * 0.84:
+                return f + err
         lo = min(f + err - sr * 700.0 for f, sr in wanted.values())
         hi = max(f + err + sr * 700.0 for f, sr in wanted.values())
         if hi - lo > self.fs * 0.84:
@@ -310,6 +316,15 @@ class Receiver:
             RECEIVERS[k].park("its station is outside the SDR's range now that %s moved: tune it again" % self.name)
 
     def _run(self, gen):
+        try:
+            self._run_inner(gen)
+        except Exception as e:
+            # Never let a receiver's thread die silently: say so and wait for the next tune.
+            import traceback
+            traceback.print_exc()
+            self.park("stopped after an error (%s): tune it again" % e)
+
+    def _run_inner(self, gen):
         log("%s: %.3f MHz, %d kS" % (self.name, self.freq_khz / 1000.0, self.sr_ks))
         i = 0
         while self._alive(gen):
