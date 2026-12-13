@@ -1,0 +1,39 @@
+# sdrwh.exe (one SDR as a Winter Hill with OnAir's receiver) for DATV-OT on Windows: build with
+# MSYS2 UCRT64 (native Windows, static), check it runs. Publishes nothing (a build artifact).
+name: sdrwh for Windows
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [ sdr ]
+    paths: [ '.github/workflows/sdrwh-windows.yml', 'sdr/sdrwh/**' ]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: git mingw-w64-ucrt-x86_64-gcc
+      - name: Build sdrwh.exe
+        run: |
+          tr -d '\r' < sdr/sdrwh/build.sh > build.sh
+          sh build.sh "$PWD/out" -static
+          ls -la out
+          ./out/sdrwh.exe --version
+      - name: Runs from cmd.exe and finds the radio libraries
+        shell: cmd
+        run: |
+          out\sdrwh.exe --list
+          out\sdrwh.exe --version | findstr /c:"Based on OnAir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdrwh-windows
+          path: out/

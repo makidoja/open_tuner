@@ -1,0 +1,735 @@
+// sdrwh: one SDR as a BATC Winter Hill with up to 4 receivers, for DATV-OT (Windows and Linux).
+//
+// One process: the radio (SDR-Tiouner's native drivers: SDRplay, RTL-SDR, Airspy, Pluto, Lime ...,
+// each loading the radio's own library at run time), a channel per receiver (mix, low-pass,
+// decimate to about 2 MS/s), OnAir's DVB-S/S2 receiver per channel, and the Winter Hill UDP
+// protocol: tune commands on base+21+n, status to base+1, the TS to base+41+n of the PC that tunes
+// it, and the capture's spectrum to base+50 (DATV-OT's QO-100 / SDR spectrum switch).
+//
+// GPL-3.0-or-later. DATV-OT by M0CKE.
+// Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
+// OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md
+// (the receiver and radio drivers are OnAir's core as carried by Daniel HB9IIU's SDR-Tiouner)
+
+#include "dect2/dvbs_rx.h"
+#include "dect2/ring.h"
+#include "dect2/source.h"
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <complex>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+typedef SOCKET sock_t;
+#define CLOSESOCK closesocket
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <unistd.h>
+typedef int sock_t;
+#define INVALID_SOCKET (-1)
+#define CLOSESOCK close
+#endif
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+using namespace dect2;
+using Clock = std::chrono::steady_clock;
+
+static const char* VERSION_TEXT =
+    "sdrwh (DATV-OT): one SDR as a Winter Hill with up to 4 receivers\n"
+    "Based on OnAir by Kristijonas Adomaitis - https://on-air.dev\n"
+    "OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md\n"
+    "Radio drivers and receiver via Daniel HB9IIU's SDR-Tiouner. GPL-3.0-or-later.\n";
+
+// ---------------------------------------------------------------- log
+
+static std::mutex g_logLock;
+static void logf(const char* fmt, ...) {
+    char text[1024];
+    va_list ap; va_start(ap, fmt); vsnprintf(text, sizeof text, fmt, ap); va_end(ap);
+    time_t t = time(nullptr);
+    struct tm tmv;
+#ifdef _WIN32
+    localtime_s(&tmv, &t);
+#else
+    localtime_r(&t, &tmv);
+#endif
+    std::lock_guard<std::mutex> l(g_logLock);
+    printf("%02d:%02d:%02d %s\n", tmv.tm_hour, tmv.tm_min, tmv.tm_sec, text);
+    fflush(stdout);
+}
+
+static double seconds() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
+
+// ---------------------------------------------------------------- UDP
+
+static sock_t udpSocket(int bindPort, bool loopbackOnly = false) {
+    sock_t s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) return s;
+    if (bindPort > 0) {
+        sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((unsigned short)bindPort);
+        a.sin_addr.s_addr = htonl(loopbackOnly ? INADDR_LOOPBACK : INADDR_ANY);
+        if (bind(s, (sockaddr*)&a, sizeof a) != 0) { CLOSESOCK(s); return INVALID_SOCKET; }
+    }
+    return s;
+}
+
+static void udpSend(sock_t s, const std::string& host, int port, const void* data, size_t n) {
+    sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons((unsigned short)port);
+    if (inet_pton(AF_INET, host.c_str(), &a.sin_addr) != 1) return;
+    sendto(s, (const char*)data, (int)n, 0, (sockaddr*)&a, sizeof a);
+}
+
+// ---------------------------------------------------------------- state (the LNB's frequency error)
+
+static std::string statePath() {
+#ifdef _WIN32
+    const char* base = getenv("APPDATA");
+    std::string dir = std::string(base ? base : ".") + "\\DATV-OT";
+    CreateDirectoryA(dir.c_str(), nullptr);
+    return dir + "\\sdrwh-state.txt";
+#else
+    const char* home = getenv("HOME");
+    std::string dir = std::string(home ? home : ".") + "/.config/opentuner-sdr";
+    std::string cmd = "mkdir -p '" + dir + "'";
+    (void)!system(cmd.c_str());
+    return dir + "/sdrwh-state.txt";
+#endif
+}
+
+static double loadLnbErrorKhz() {
+    FILE* f = fopen(statePath().c_str(), "r");
+    if (!f) return 0;
+    double v = 0;
+    if (fscanf(f, "lnb_error_khz=%lf", &v) != 1) v = 0;
+    fclose(f);
+    return v;
+}
+
+static void saveLnbErrorKhz(double v) {
+    FILE* f = fopen(statePath().c_str(), "w");
+    if (!f) return;
+    fprintf(f, "lnb_error_khz=%.1f\n", v);
+    fclose(f);
+}
+
+// ---------------------------------------------------------------- DVB-S2 tables
+
+static const char* modcodName(int mc) {
+    static const char* n[] = { "", "QPSK 1/4", "QPSK 1/3", "QPSK 2/5", "QPSK 1/2", "QPSK 3/5", "QPSK 2/3", "QPSK 3/4",
+        "QPSK 4/5", "QPSK 5/6", "QPSK 8/9", "QPSK 9/10", "8PSK 3/5", "8PSK 2/3", "8PSK 3/4", "8PSK 5/6", "8PSK 8/9",
+        "8PSK 9/10", "16APSK 2/3", "16APSK 3/4", "16APSK 4/5", "16APSK 5/6", "16APSK 8/9", "16APSK 9/10",
+        "32APSK 3/4", "32APSK 4/5", "32APSK 5/6", "32APSK 8/9", "32APSK 9/10" };
+    return mc >= 1 && mc <= 28 ? n[mc] : "";
+}
+// Ideal Es/N0 (dB) for quasi-error-free decoding, EN 302 307-1 table 13; the margin shown is against
+// ideal + what this decoder needs more (measured: QPSK 2/3 clean down to MER 4.2).
+static const double IDEAL[29] = { 0, -2.35, -1.24, -0.30, 1.00, 2.23, 3.10, 4.03, 4.68, 5.18, 6.20, 6.42, 5.50, 6.62,
+    7.91, 9.35, 10.69, 10.98, 8.97, 10.21, 11.03, 11.61, 12.89, 13.13, 12.73, 13.64, 14.28, 15.69, 16.05 };
+static const double DECODER_LOSS = 1.0;
+
+// ---------------------------------------------------------------- settings
+
+struct Args {
+    std::string radio;             // part of the radio's name or board ("sdrplay", "rtl", ...); empty = the first
+    double rate = 0;               // capture rate; 0 = the radio's choice (10 MS/s SDRplay, 2.4 RTL-SDR, else 6)
+    double gainDb = 30;
+    int receivers = 4;
+    int base = 9900;
+    double lnbErrorKhz = NAN;
+    bool list = false;
+    std::string file;              // tests: a recording (8-bit unsigned I/Q, as rtl_sdr writes) instead of a radio
+    double fileCentreMhz = 0;      // the recording's centre (IF MHz)
+};
+
+// ---------------------------------------------------------------- one receiver
+
+struct Receiver {
+    int n = 0;                     // 0..3
+    std::string name;              // "RXA"
+    std::mutex m;
+
+    // what is tuned (under m)
+    bool active = false;
+    long long freqKhz = 0, loKhz = 9750000;
+    int srKs = 0;
+    std::string controller;
+    double offsetHz = 0;           // the station from the capture centre (LNB error included)
+    double tunedAt = 0;
+
+    // channel filter (capture thread only, rebuilt under m when tuned)
+    int decim = 1;
+    std::vector<float> taps, hr, hi;
+    int nhist = 0, phase = 0;
+    double ph = 0, w = 0;
+    bool rebuild = false;
+    std::unique_ptr<DvbsReceiver> rx;
+    double rxRate = 0;
+
+    // output and status
+    sock_t ts = INVALID_SOCKET;
+    std::vector<uint8_t> tsBuf;
+    double lastTs = 0;
+    long tsPackets = 0, nulls = 0;
+    std::string service, provider;
+    bool picture = false, locked = false;
+    DvbsTelemetry tel;
+    uint64_t telSeq = 0;
+};
+
+static Args g_args;
+static std::vector<std::unique_ptr<Receiver>> g_rx;
+static std::mutex g_capLock;
+static std::unique_ptr<IqSource> g_src;
+static DeviceInfo g_dev;
+static IqRing* g_ring = nullptr;
+static double g_fs = 0, g_centreIf = 0;
+static double g_lnbErrHz = 0;
+static std::string g_controller = "127.0.0.1";
+static std::atomic<bool> g_quit{false};
+
+static double usableHz(int srKs) { return std::max(g_fs * 0.42 - srKs * 1000.0 * 0.7, g_fs * 0.05); }
+
+// Read the SDT for the service and provider names; count nulls.
+static void inspect(Receiver& r, const uint8_t* p) {
+    if (p[0] != 0x47) return;
+    int pid = ((p[1] & 0x1F) << 8) | p[2];
+    r.tsPackets++;
+    if (pid == 0x1FFF) { r.nulls++; return; }
+    if (pid != 0x11 || !(p[1] & 0x40)) return;
+    int q = 4;
+    if (p[3] & 0x20) q += 1 + p[4];
+    if (q >= 188) return;
+    q += 1 + p[q];
+    if (q + 11 >= 188 || p[q] != 0x42) return;
+    int secLen = ((p[q + 1] & 0x0F) << 8) | p[q + 2];
+    int end = std::min(q + 3 + secLen - 4, 188), s = q + 11;
+    while (s + 5 <= end) {
+        int dl = ((p[s + 3] & 0x0F) << 8) | p[s + 4];
+        int d = s + 5, dend = std::min(d + dl, end);
+        while (d + 2 <= dend) {
+            int tag = p[d], ln = p[d + 1];
+            if (tag == 0x48 && d + 4 < dend) {
+                int pl = p[d + 3];
+                if (d + 4 + pl >= dend) return;
+                int sl = p[d + 4 + pl];
+                if (d + 5 + pl + sl > dend) return;
+                r.provider.assign((const char*)p + d + 4, pl);
+                r.service.assign((const char*)p + d + 5 + pl, sl);
+                return;
+            }
+            d += 2 + ln;
+        }
+        s = dend;
+    }
+}
+
+// The decoded TS: to the controller, 7 packets per datagram; also service names and timing.
+static void onPackets(Receiver& r, const uint8_t* pk, size_t count) {
+    std::string dest;
+    {
+        std::lock_guard<std::mutex> l(r.m);
+        for (size_t i = 0; i < count; i++) inspect(r, pk + 188 * i);
+        r.lastTs = seconds();
+        if (!r.picture) { r.picture = true; logf("%s: picture", r.name.c_str()); }
+        dest = r.controller.empty() ? g_controller : r.controller;
+        r.tsBuf.insert(r.tsBuf.end(), pk, pk + 188 * count);
+    }
+    std::vector<uint8_t> send;
+    {
+        std::lock_guard<std::mutex> l(r.m);
+        size_t whole = r.tsBuf.size() / 1316 * 1316;
+        send.assign(r.tsBuf.begin(), r.tsBuf.begin() + whole);
+        r.tsBuf.erase(r.tsBuf.begin(), r.tsBuf.begin() + whole);
+    }
+    for (size_t i = 0; i < send.size(); i += 1316)
+        udpSend(r.ts, dest, g_args.base + 41 + r.n, send.data() + i, 1316);
+}
+
+// Channel filter: Blackman-windowed sinc, flat up to the edge, the transition using the room before
+// what folds into the band after decimation (as ddc.c).
+static void designChannel(Receiver& r) {
+    int d = std::max(1, (int)(g_fs / 2.0e6));
+    double fo = g_fs / d;
+    double edge = std::min(0.5 * 1.35 * r.srKs * 1000.0 + 300e3, 0.4 * fo);
+    double trans = std::max((fo - 2 * edge) * 0.9, std::max(fo * 0.15, 10e3));
+    int n = ((int)(5.5 * g_fs / trans)) | 1;
+    n = std::min(n, 1023);
+    double fc = (edge + trans / 2) / g_fs, sum = 0;
+    r.taps.assign(n, 0.0f);
+    for (int i = 0; i < n; i++) {
+        double mm = i - (n - 1) / 2.0;
+        double sv = mm == 0 ? 2 * fc : sin(2 * M_PI * fc * mm) / (M_PI * mm);
+        double wv = n == 1 ? 1 : 0.42 - 0.5 * cos(2 * M_PI * i / (n - 1)) + 0.08 * cos(4 * M_PI * i / (n - 1));
+        r.taps[i] = (float)(sv * wv); sum += sv * wv;
+    }
+    for (auto& t : r.taps) t = (float)(t / sum);
+    r.decim = d;
+    r.nhist = n - 1;
+    r.hr.assign(n - 1, 0.0f); r.hi.assign(n - 1, 0.0f);
+    r.phase = 0;
+    r.ph = 0;
+    r.w = -2 * M_PI * r.offsetHz / g_fs;
+    if (!r.rx || std::fabs(r.rxRate - fo) > 1) {
+        r.rx = std::make_unique<DvbsReceiver>();
+        r.rx->configure(fo);
+        r.rxRate = fo;
+        Receiver* rp = &r;
+        r.rx->setPacketCallback([rp](const uint8_t* p, size_t np, double) { onPackets(*rp, p, np); });
+    } else {
+        r.rx->reset();
+    }
+    r.rx->setSymbolRate(r.srKs * 1000.0);
+    r.rx->setStandardHint(0);
+}
+
+// Mix, filter and decimate one block into the receiver.
+static void runChannel(Receiver& r, const float* inr, const float* ini, int count, std::vector<cf32>& out) {
+    int n = (int)r.taps.size();
+    r.hr.resize(r.nhist + count); r.hi.resize(r.nhist + count);
+    float* hr = r.hr.data() + r.nhist; float* hi = r.hi.data() + r.nhist;
+    double c0 = cos(r.ph), s0 = sin(r.ph), cw = cos(r.w), sw = sin(r.w);
+    float pr = (float)c0, pi = (float)s0;
+    const float sr = (float)cw, si = (float)sw;
+    for (int i = 0; i < count; i++) {
+        float xr = inr[i], xi = ini[i];
+        hr[i] = xr * pr - xi * pi;
+        hi[i] = xr * pi + xi * pr;
+        float t = pr * sr - pi * si; pi = pr * si + pi * sr; pr = t;
+        if ((i & 1023) == 1023) { float mg = 1.0f / std::sqrt(pr * pr + pi * pi); pr *= mg; pi *= mg; }
+    }
+    r.ph = fmod(r.ph + r.w * count, 2 * M_PI);
+    int total = r.nhist + count, i = r.phase;
+    out.clear();
+    const float* t = r.taps.data();
+    for (; i + n <= total; i += r.decim) {
+        const float* xr = r.hr.data() + i; const float* xi = r.hi.data() + i;
+        float ar = 0, ai = 0;
+        for (int k = 0; k < n; k++) { ar += xr[k] * t[k]; ai += xi[k] * t[k]; }
+        out.emplace_back(ar, ai);
+    }
+    r.phase = i - (total - (n - 1));
+    std::memmove(r.hr.data(), r.hr.data() + total - (n - 1), sizeof(float) * (n - 1));
+    std::memmove(r.hi.data(), r.hi.data() + total - (n - 1), sizeof(float) * (n - 1));
+    r.hr.resize(n - 1); r.hi.resize(n - 1);
+    if (!out.empty()) r.rx->feed(out.data(), out.size());
+}
+
+// ---------------------------------------------------------------- spectrum
+
+static const int SPEC_N = 2048;
+static float g_specAcc[SPEC_N];
+static int g_specCount = 0;
+
+static void fft(std::complex<float>* x, int n) {
+    for (int i = 1, j = 0; i < n; i++) {
+        int bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) std::swap(x[i], x[j]);
+    }
+    for (int len = 2; len <= n; len <<= 1) {
+        double ang = -2 * M_PI / len;
+        std::complex<float> wl((float)cos(ang), (float)sin(ang));
+        for (int i = 0; i < n; i += len) {
+            std::complex<float> wv(1, 0);
+            for (int k = 0; k < len / 2; k++) {
+                std::complex<float> u = x[i + k], v = x[i + k + len / 2] * wv;
+                x[i + k] = u + v; x[i + k + len / 2] = u - v;
+                wv *= wl;
+            }
+        }
+    }
+}
+
+static void specAdd(const float* inr, const float* ini) {
+    static std::vector<std::complex<float>> x(SPEC_N);
+    for (int i = 0; i < SPEC_N; i++) {
+        float wv = 0.5f - 0.5f * cosf(2 * (float)M_PI * i / (SPEC_N - 1));
+        x[i] = std::complex<float>(inr[i] * wv, ini[i] * wv);
+    }
+    fft(x.data(), SPEC_N);
+    for (int i = 0; i < SPEC_N; i++) g_specAcc[i] += std::norm(x[(i + SPEC_N / 2) % SPEC_N]);
+    g_specCount++;
+}
+
+// "SDRS", centre and span (downlink MHz, doubles), point count, 16-bit levels (as BATC's spectrum:
+// noise near the bottom, +30 dB near the top). DATV-OT draws it for its SDR spectrum.
+static void specSend(sock_t s) {
+    if (!g_specCount) return;
+    std::vector<float> db(SPEC_N);
+    for (int i = 0; i < SPEC_N; i++) { db[i] = 10.0f * log10f(g_specAcc[i] / g_specCount + 1e-12f); g_specAcc[i] = 0; }
+    g_specCount = 0;
+    db[SPEC_N / 2] = db[SPEC_N / 2 - 1] = db[SPEC_N / 2 + 1] = 0.5f * (db[SPEC_N / 2 - 3] + db[SPEC_N / 2 + 3]);
+    int cut = SPEC_N / 20;
+    std::vector<float> pairs;
+    for (int i = cut; i + 1 < SPEC_N - cut; i += 2) pairs.push_back(std::max(db[i], db[i + 1]));
+    std::vector<float> sorted = pairs;
+    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 3, sorted.end());
+    float floor = sorted[sorted.size() / 3];
+    long long lo = 9750000;
+    for (auto& r : g_rx) { std::lock_guard<std::mutex> l(r->m); if (r->active) { lo = r->loKhz; break; } }
+    double span = g_fs * (SPEC_N - 2 * cut) / SPEC_N / 1e6;
+    double centre = (g_centreIf - g_lnbErrHz) / 1e6 + lo / 1000.0;
+    std::vector<uint8_t> pkt(22 + 2 * pairs.size());
+    memcpy(pkt.data(), "SDRS", 4);
+    memcpy(pkt.data() + 4, &centre, 8);
+    memcpy(pkt.data() + 12, &span, 8);
+    uint16_t np = (uint16_t)pairs.size();
+    memcpy(pkt.data() + 20, &np, 2);
+    for (size_t i = 0; i < pairs.size(); i++) {
+        int v = (int)(4000 + (pairs[i] - floor) / 30.0f * 38000);
+        uint16_t lv = (uint16_t)std::max(0, std::min(65535, v));
+        memcpy(pkt.data() + 22 + 2 * i, &lv, 2);
+    }
+    udpSend(s, g_controller, g_args.base + 50, pkt.data(), pkt.size());
+}
+
+// ---------------------------------------------------------------- the radio
+
+// Tests: play a recording in real time, looped, as if a radio delivered it.
+static bool openFile(double) {
+    FILE* f = fopen(g_args.file.c_str(), "rb");
+    if (!f) { logf("cannot open %s", g_args.file.c_str()); return false; }
+    g_fs = g_args.rate > 0 ? g_args.rate : 2.4e6;
+    g_centreIf = g_args.fileCentreMhz * 1e6;
+    g_ring = new IqRing(1u << 22);
+    logf("SDR file %s: %.4f MHz, %.2f MS/s", g_args.file.c_str(), g_centreIf / 1e6, g_fs / 1e6);
+    std::thread([f]() {
+        const int C = 24000;
+        std::vector<uint8_t> raw(2 * C);
+        std::vector<cf32> x(C);
+        double t0 = seconds(); long long sent = 0;
+        while (!g_quit) {
+            if (fread(raw.data(), 1, raw.size(), f) != raw.size()) { rewind(f); continue; }
+            for (int i = 0; i < C; i++) x[i] = cf32((raw[2 * i] - 127.5f) / 128.0f, (raw[2 * i + 1] - 127.5f) / 128.0f);
+            g_ring->write(x.data(), C);
+            sent += C;
+            double ahead = t0 + sent / g_fs - seconds();
+            if (ahead > 0) std::this_thread::sleep_for(std::chrono::duration<double>(ahead));
+        }
+    }).detach();
+    return true;
+}
+
+static bool openRadio(double centreIf) {
+    if (!g_args.file.empty()) return openFile(centreIf);
+    std::string err;
+    auto devs = listNativeDevices(err);
+    if (devs.empty()) { logf("no SDR found%s%s", err.empty() ? "" : ": ", err.c_str()); return false; }
+    const DeviceInfo* pick = nullptr;
+    for (auto& d : devs) {
+        std::string hay = d.board + " " + d.name;
+        for (auto& c : hay) c = (char)tolower(c);
+        std::string want = g_args.radio;
+        for (auto& c : want) c = (char)tolower(c);
+        if (want.empty() || hay.find(want) != std::string::npos) { pick = &d; break; }
+    }
+    if (!pick) { logf("no SDR matching \"%s\" (found: %s ...)", g_args.radio.c_str(), devs[0].name.c_str()); return false; }
+    g_dev = *pick;
+    double rate = g_args.rate;
+    if (rate <= 0) rate = g_dev.board == "sdrplay" ? 10e6 : g_dev.board == "rtlsdr" ? 2.4e6 : 6e6;
+    if (g_dev.maxRateHz > 0) rate = std::min(rate, g_dev.maxRateHz);
+    TuneSettings ts;
+    ts.centerHz = centreIf;
+    ts.sampleRate = rate;
+    ts.gainDb = g_args.gainDb;
+    ts.bandwidthMhz = rate * 0.8 / 1e6;
+    g_src = makeNativeSource(g_dev);
+    if (!g_src) { logf("%s: not supported", g_dev.name.c_str()); return false; }
+    auto* ring = new IqRing(1u << 22);
+    if (!g_src->start(ts, *ring, err)) { logf("%s: %s", g_dev.name.c_str(), err.c_str()); g_src.reset(); delete ring; return false; }
+    g_fs = g_src->sampleRate() > 0 ? g_src->sampleRate() : rate;
+    g_centreIf = centreIf;
+    g_ring = ring;                      // the capture thread starts reading now
+    logf("SDR %s: %.4f MHz, %.2f MS/s%s%s", g_dev.name.c_str(), centreIf / 1e6, g_fs / 1e6,
+         g_src->gainDescription().empty() ? "" : ", ", g_src->gainDescription().c_str());
+    return true;
+}
+
+static bool retuneRadio(double centreIf) {
+    TuneSettings ts;
+    ts.centerHz = centreIf; ts.sampleRate = g_fs; ts.gainDb = g_args.gainDb; ts.bandwidthMhz = g_fs * 0.8 / 1e6;
+    std::string err;
+    if (!g_src->retune(ts, err)) { logf("retune: %s", err.c_str()); return false; }
+    g_centreIf = centreIf;
+    logf("SDR centre %.4f MHz (%.1f MHz wide)", centreIf / 1e6, g_fs / 1e6);
+    return true;
+}
+
+// A tune from the controller: place the channel; move the radio only when the station is outside it.
+static void tune(int n, const std::string& from, long long freqKhz, long long loKhz, int srKs) {
+    Receiver& r = *g_rx[n];
+    double ifHz = (freqKhz - loKhz) * 1000.0;
+    std::lock_guard<std::mutex> cl(g_capLock);
+    {
+        std::lock_guard<std::mutex> l(r.m);
+        if (r.active && r.freqKhz == freqKhz && r.loKhz == loKhz && r.srKs == srKs) { r.controller = from; return; }
+    }
+    logf("%s: %.3f MHz, %d kS", r.name.c_str(), freqKhz / 1000.0, srKs);
+    if (!g_ring) {
+        // The first tune: the radio starts on the middle of QO-100's narrowband transponder when it is
+        // wide enough to take it all in (10495 MHz), else on this station.
+        double band = (10495000 - loKhz) * 1000.0 + g_lnbErrHz;
+        if (!openRadio(band)) return;
+        if (!g_src) { /* a recording: it is where it is */ }
+        else
+        if (std::fabs(ifHz + g_lnbErrHz - g_centreIf) > usableHz(srKs)) retuneRadio(ifHz + g_lnbErrHz);
+    } else if (g_src && std::fabs(ifHz + g_lnbErrHz - g_centreIf) > usableHz(srKs)) {
+        double band = (10495000 - loKhz) * 1000.0 + g_lnbErrHz;
+        double c = std::fabs(ifHz + g_lnbErrHz - band) <= usableHz(srKs) ? band : ifHz + g_lnbErrHz;
+        if (!retuneRadio(c)) return;
+        for (auto& o : g_rx) {
+            if (o.get() == &r) continue;
+            std::lock_guard<std::mutex> l(o->m);
+            if (o->active && std::fabs((o->freqKhz - o->loKhz) * 1000.0 + g_lnbErrHz - g_centreIf) > usableHz(o->srKs)) {
+                o->active = false;
+                logf("%s: its station is outside the SDR's range now that %s moved: tune it again", o->name.c_str(), r.name.c_str());
+            }
+        }
+        for (auto& o : g_rx) {
+            std::lock_guard<std::mutex> l(o->m);
+            if (o->active) { o->offsetHz = (o->freqKhz - o->loKhz) * 1000.0 + g_lnbErrHz - g_centreIf; o->rebuild = true; }
+        }
+    }
+    std::lock_guard<std::mutex> l(r.m);
+    r.freqKhz = freqKhz; r.loKhz = loKhz; r.srKs = srKs; r.controller = from;
+    r.offsetHz = ifHz + g_lnbErrHz - g_centreIf;
+    r.active = true; r.rebuild = true; r.tunedAt = seconds();
+    r.picture = false; r.locked = false; r.service.clear(); r.provider.clear(); r.lastTs = 0;
+    r.tel = DvbsTelemetry(); r.telSeq = 0;
+}
+
+// ---------------------------------------------------------------- threads
+
+static void captureLoop() {
+    const int BLOCK = 16384;
+    std::vector<cf32> in(BLOCK);
+    std::vector<float> inr(BLOCK), ini(BLOCK);
+    std::vector<cf32> out;
+    sock_t spec = udpSocket(0);
+    double lastSpec = 0;
+    long block = 0;
+    while (!g_quit) {
+        if (!g_ring) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
+        if (g_ring->available() < (size_t)BLOCK) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); continue; }
+        g_ring->read(in.data(), BLOCK);
+        for (int i = 0; i < BLOCK; i++) { inr[i] = in[i].real(); ini[i] = in[i].imag(); }
+        std::lock_guard<std::mutex> cl(g_capLock);
+        for (auto& rp : g_rx) {
+            Receiver& r = *rp;
+            bool active, rebuild;
+            { std::lock_guard<std::mutex> l(r.m); active = r.active; rebuild = r.rebuild; r.rebuild = false; }
+            if (!active) continue;
+            if (rebuild) designChannel(r);
+            runChannel(r, inr.data(), ini.data(), BLOCK, out);
+        }
+        if (block++ % 4 == 0) specAdd(inr.data(), ini.data());
+        double now = seconds();
+        if (now - lastSpec > 0.25) { specSend(spec); lastSpec = now; }
+    }
+}
+
+// Once a second: each receiver's state to the controller (Winter Hill status lines), lock and LNB
+// error learning, and a restart when a picture has been gone a while.
+static void statusLoop() {
+    sock_t s = udpSocket(0);
+    double lastDrop = seconds();
+    while (!g_quit) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        double now = seconds();
+        if (g_ring && now - lastDrop > 5) {
+            uint64_t d = g_ring->dropped();
+            if (d) logf("SDR: %llu samples dropped in 5 s (this PC is not keeping up)", (unsigned long long)d);
+            g_ring->resetDropped();
+            lastDrop = now;
+        }
+        for (auto& rp : g_rx) {
+            Receiver& r = *rp;
+            char line[160];
+            std::string text;
+            std::string dest;
+            double learn = 0;
+            {
+                std::lock_guard<std::mutex> l(r.m);
+                if (r.active && r.rx) {
+                    DvbsTelemetry t;
+                    if (r.rx->telemetry(t, r.telSeq)) { r.tel = t; r.telSeq = t.seq; }
+                }
+                const DvbsTelemetry& t = r.tel;
+                bool tsFlow = r.lastTs > 0 && now - r.lastTs < 2.0;
+                if (r.picture && !tsFlow) { r.picture = false; logf("%s: picture lost", r.name.c_str()); }
+                if (r.active && t.state == 2 && !r.locked) {
+                    r.locked = true;
+                    logf("%s: found %s, %s frames, pilots %s (MER %.1f)", r.name.c_str(), modcodName(t.modcod),
+                         t.frameSize == 2 ? "short" : "normal", t.pilots ? "on" : "off", t.merDb);
+                    if (std::fabs(t.cfoHz) > 20e3) learn = t.cfoHz;
+                }
+                if (t.state < 1) r.locked = false;
+                // Gone for 6 s (12 s before the first picture): start the receiver again.
+                if (r.active && r.rx && now - std::max(r.lastTs, r.tunedAt) > (r.lastTs > 0 ? 6 : 12)) {
+                    if (r.lastTs > 0) logf("%s: no picture for 6 s: starting again", r.name.c_str());
+                    r.rebuild = true; r.tunedAt = now; r.lastTs = 0;
+                }
+                const char* state = r.active && tsFlow && t.state == 2 ? "DVB-S2" : r.active && t.state >= 1 ? "Header" : "Search";
+                snprintf(line, sizeof line, "$0,%d\n$1,%s\n", g_args.base % 100 + 1 + r.n, state); text += line;
+                if (r.freqKhz) { snprintf(line, sizeof line, "$6,%.3f\n", r.freqKhz / 1000.0); text += line; }
+                if (r.srKs) { snprintf(line, sizeof line, "$9,%d\n", r.srKs); text += line; }
+                if (strcmp(state, "Search") != 0) {
+                    snprintf(line, sizeof line, "$12,%.1f\n", t.merDb); text += line;
+                    if (t.modcod >= 1 && t.modcod <= 28) {
+                        snprintf(line, sizeof line, "$18,%s\n$19,%s\n$20,%s\n$30,%.1f\n", modcodName(t.modcod),
+                                 t.frameSize == 2 ? "Short" : "Long", t.pilots ? "On" : "Off", t.merDb - IDEAL[t.modcod] - DECODER_LOSS);
+                        text += line;
+                    }
+                }
+                if (strcmp(state, "DVB-S2") == 0) {
+                    if (!r.service.empty()) text += "$13," + r.service + "\n";
+                    if (!r.provider.empty()) text += "$14," + r.provider + "\n";
+                    if (r.tsPackets) { snprintf(line, sizeof line, "$15,%ld\n", (long)std::lround(100.0 * r.nulls / r.tsPackets)); text += line; r.tsPackets = r.nulls = 0; }
+                }
+                snprintf(line, sizeof line, "$33,TOP\n$45,%.1f\n", t.cfoHz / 1000.0); text += line;
+                dest = r.controller.empty() ? g_controller : r.controller;
+                snprintf(line, sizeof line, "$92,%s:%d\n", dest.c_str(), g_args.base + 41 + r.n); text += line;
+            }
+            udpSend(s, dest, g_args.base + 1, text.data(), text.size());
+            if (learn != 0) {
+                // The carrier was this far off: the LNB's error. Every channel moves with it.
+                std::lock_guard<std::mutex> cl(g_capLock);
+                g_lnbErrHz += learn;
+                saveLnbErrorKhz(g_lnbErrHz / 1000.0);
+                logf("LNB error now %.1f kHz", g_lnbErrHz / 1000.0);
+                for (auto& o : g_rx) {
+                    std::lock_guard<std::mutex> l(o->m);
+                    if (!o->active) continue;
+                    o->offsetHz += learn;
+                    o->w = -2 * M_PI * o->offsetHz / g_fs;   // the oscillator only: the receiver keeps its lock
+                }
+            }
+        }
+    }
+}
+
+static void listenLoop(int n, sock_t s) {
+    char buf[2048];
+    while (!g_quit) {
+        sockaddr_in from{}; socklen_t fl = sizeof from;
+        int got = recvfrom(s, buf, sizeof buf - 1, 0, (sockaddr*)&from, &fl);
+        if (got <= 0) { if (g_quit) return; std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
+        buf[got] = 0;
+        char ip[64]; inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
+        g_controller = ip;
+        if (strstr(buf, "quit")) { logf("quit from %s", ip); g_quit = true; return; }
+        const char* pr = strstr(buf, "rcv="), *pf = strstr(buf, "freq="), *po = strstr(buf, "offset="), *ps = strstr(buf, "srate=");
+        if (!pr || !pf || !po || !ps) continue;            // LNB supply etc.: nothing to do
+        int rcv = atoi(pr + 4);
+        long long freq = atoll(pf + 5), off = atoll(po + 7);
+        int sr = atoi(ps + 6);
+        int idx = rcv - (g_args.base % 100) - 1;
+        if (idx != n || sr <= 0 || freq <= 0) continue;
+        std::string line(buf);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+        logf("tune from %s: %s", ip, line.c_str());
+        tune(n, ip, freq, off, sr);
+    }
+}
+
+#ifdef _WIN32
+static BOOL WINAPI onConsole(DWORD) { g_quit = true; Sleep(4000); return TRUE; }
+#else
+static void onSignal(int) { g_quit = true; }
+#endif
+
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        auto next = [&](const char* what) -> const char* { if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", what); exit(1); } return argv[++i]; };
+        if (a == "--version" || a == "--help") {
+            printf("%s\n  sdrwh [--radio sdrplay|rtl|airspy|pluto|lime|<name>] [--rate Hz] [--gain dB] [--receivers 1-4]\n"
+                   "        [--base 9900] [--lnb-error-khz k] [--list]\n", VERSION_TEXT);
+            return 0;
+        }
+        else if (a == "--radio") g_args.radio = next("--radio");
+        else if (a == "--rate") g_args.rate = atof(next("--rate"));
+        else if (a == "--gain") g_args.gainDb = atof(next("--gain"));
+        else if (a == "--receivers") g_args.receivers = std::max(1, std::min(4, atoi(next("--receivers"))));
+        else if (a == "--base") g_args.base = atoi(next("--base"));
+        else if (a == "--lnb-error-khz") g_args.lnbErrorKhz = atof(next("--lnb-error-khz"));
+        else if (a == "--list") g_args.list = true;
+        else if (a == "--file") g_args.file = next("--file");
+        else if (a == "--file-centre-mhz") g_args.fileCentreMhz = atof(next("--file-centre-mhz"));
+        else { fprintf(stderr, "unknown option %s (--help)\n", a.c_str()); return 1; }
+    }
+#ifdef _WIN32
+    WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
+    SetConsoleCtrlHandler(onConsole, TRUE);
+#else
+    signal(SIGINT, onSignal); signal(SIGTERM, onSignal); signal(SIGPIPE, SIG_IGN);
+#endif
+    if (g_args.list) {
+        std::string err;
+        auto devs = listNativeDevices(err);
+        printf("%zu SDR(s)%s%s\n", devs.size(), err.empty() ? "" : ": ", err.c_str());
+        for (auto& d : devs) printf("  %s  [%s]  up to %.2f MS/s\n", d.name.c_str(), d.board.c_str(), d.maxRateHz / 1e6);
+        return 0;
+    }
+    logf("Decoder: OnAir. Based on OnAir by Kristijonas Adomaitis - https://on-air.dev");
+    if (!std::isnan(g_args.lnbErrorKhz)) saveLnbErrorKhz(g_args.lnbErrorKhz);
+    g_lnbErrHz = loadLnbErrorKhz() * 1000.0;
+    logf("LNB error: %.1f kHz (learned; change with --lnb-error-khz)", g_lnbErrHz / 1000.0);
+
+    std::vector<sock_t> socks;
+    for (int n = 0; n < g_args.receivers; n++) {
+        sock_t s = udpSocket(g_args.base + 21 + n);
+        if (s == INVALID_SOCKET) {
+            logf("UDP port %d is in use: another sdrwh, or a Winter Hill program, is already running on this PC", g_args.base + 21 + n);
+            return 2;
+        }
+        socks.push_back(s);
+        auto r = std::make_unique<Receiver>();
+        r->n = n;
+        r->name = std::string("RX") + (char)('A' + n);
+        r->ts = udpSocket(0);
+        g_rx.push_back(std::move(r));
+    }
+    logf("Winter Hill with %d receiver%s, listening on UDP %d-%d", g_args.receivers, g_args.receivers == 1 ? "" : "s",
+         g_args.base + 21, g_args.base + 20 + g_args.receivers);
+
+    std::thread cap(captureLoop), st(statusLoop);
+    std::vector<std::thread> listeners;
+    for (int n = 0; n < g_args.receivers; n++) listeners.emplace_back(listenLoop, n, socks[n]);
+    while (!g_quit) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+    // Close the radio properly (the SDRplay service otherwise keeps it "in use").
+    for (auto s : socks) CLOSESOCK(s);
+    cap.join(); st.join();
+    if (g_src) { g_src->stop(); logf("SDR released"); }
+    for (auto& t : listeners) t.detach();
+    fflush(stdout);
+    std::_Exit(0);
+}

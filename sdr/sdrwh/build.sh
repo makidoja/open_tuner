@@ -1,0 +1,36 @@
+#!/bin/sh
+# Build sdrwh (one SDR as a Winter Hill, OnAir's receiver) from SDR-Tiouner's core at a fixed commit.
+# Linux: sh build.sh OUTDIR        Windows (MSYS2 UCRT64): sh build.sh OUTDIR -static
+# Needs g++ with C++20 and git; runs on x86-64 CPUs with AVX2.
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+OUT=$1; shift || true
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+COMMIT=485ae9f469c4101073bbd53124950554a9cd122e
+git -c core.autocrlf=false clone -q --filter=blob:none --no-checkout https://github.com/HB9IIU/SDR-Tiouner "$WORK/st"
+git -C "$WORK/st" sparse-checkout set core LICENSE ADDITIONAL-TERMS.md
+git -C "$WORK/st" checkout -q "$COMMIT"
+S="$WORK/st/core/src"
+SRC=""
+for f in "$S"/dvbs_*.cpp; do SRC="$SRC $f"; done
+for f in ldpc dsp_compat gpu_ldpc_stub gpu_viterbi_stub t2fec t2fec_tables dvbt \
+         source_native source_rtlsdr source_airspy source_bladerf source_limesdr source_plutosdr source_usrp \
+         source_sdrplay source_airspyhf source_rtltcp source_spyserver source_hermeslite2; do SRC="$SRC $S/$f.cpp"; done
+SRC="$SRC $HERE/demo_stub.cpp $HERE/support.cpp $HERE/sdrwh.cpp"
+mkdir -p "$WORK/obj" "$OUT"
+n=0
+for f in $SRC; do
+  n=$((n + 1))
+  g++ -std=c++20 -O2 -mavx2 -mfma -fcx-limited-range -I"$WORK/st/core/include" -I"$S" "$@" -c "$f" -o "$WORK/obj/$(basename "$f" .cpp).o" &
+  if [ $((n % 4)) -eq 0 ]; then wait; fi
+done
+wait
+case "$(uname -s)" in
+  MINGW*|MSYS*) EXE=sdrwh.exe; LIBS="-lws2_32" ;;
+  *) EXE=sdrwh; LIBS="-lpthread -ldl" ;;
+esac
+g++ "$@" -o "$OUT/$EXE" "$WORK"/obj/*.o $LIBS
+mkdir -p "$OUT/onair-licence"
+cp "$WORK/st/LICENSE" "$WORK/st/ADDITIONAL-TERMS.md" "$OUT/onair-licence/"
+echo "built $OUT/$EXE"
