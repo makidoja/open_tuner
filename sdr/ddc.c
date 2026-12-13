@@ -8,7 +8,8 @@
  * A channel not listed is off.
  *
  * Each channel: mix by -offset, windowed-sinc low-pass, decimate, write complex float32 to the
- * FIFO (path with %d = n). Writes never block: a channel whose reader is missing or slow drops
+ * FIFO (path with %d = n). -s: also the capture's spectrum (2048 float dB, lowest frequency first)
+ * to that file about 4 times a second. Writes never block: a channel whose reader is missing or slow drops
  * samples instead of holding up the others.
  *
  * GPL v3, M0CKE (DATV-OT).
@@ -250,6 +251,70 @@ static void report(void)
     }
 }
 
+/* ---- spectrum of the whole capture (for DATV-OT's SDR spectrum), written a few times a second */
+
+#define SPEC_N 2048
+static const char *specpath;
+static float spec_acc[SPEC_N], spec_win[SPEC_N];
+static int spec_count;
+static float complex spec_tw[SPEC_N / 2];
+
+static void spec_init(void)
+{
+    for (int i = 0; i < SPEC_N; i++) spec_win[i] = 0.5f - 0.5f * cosf(2 * (float)M_PI * i / (SPEC_N - 1));
+    for (int i = 0; i < SPEC_N / 2; i++) spec_tw[i] = cexpf(-I * 2 * (float)M_PI * i / SPEC_N);
+}
+
+static void fft(float complex *x)
+{
+    for (int i = 1, j = 0; i < SPEC_N; i++) {
+        int bit = SPEC_N >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { float complex t = x[i]; x[i] = x[j]; x[j] = t; }
+    }
+    for (int len = 2; len <= SPEC_N; len <<= 1) {
+        int step = SPEC_N / len;
+        for (int i = 0; i < SPEC_N; i += len)
+            for (int k = 0; k < len / 2; k++) {
+                float complex u = x[i + k], v = x[i + k + len / 2] * spec_tw[k * step];
+                x[i + k] = u + v;
+                x[i + k + len / 2] = u - v;
+            }
+    }
+}
+
+/* One FFT from the start of a block (one in a few blocks is plenty for a display). */
+static void spec_add(const float *inr, const float *ini)
+{
+    static float complex x[SPEC_N];
+    for (int i = 0; i < SPEC_N; i++) x[i] = (inr[i] + I * ini[i]) * spec_win[i];
+    fft(x);
+    for (int i = 0; i < SPEC_N; i++) {
+        int k = (i + SPEC_N / 2) % SPEC_N;              /* lowest frequency first */
+        spec_acc[i] += crealf(x[k]) * crealf(x[k]) + cimagf(x[k]) * cimagf(x[k]);
+    }
+    spec_count++;
+}
+
+/* Average to dB, write atomically (the reader never sees half a file). */
+static void spec_write(void)
+{
+    if (!spec_count) return;
+    char tmp[600];
+    snprintf(tmp, sizeof tmp, "%s.new", specpath);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return;
+    float db[SPEC_N];
+    for (int i = 0; i < SPEC_N; i++) { db[i] = 10.0f * log10f(spec_acc[i] / spec_count + 1e-12f); spec_acc[i] = 0; }
+    /* The zero-IF SDRs' spike at the centre: not a station. */
+    db[SPEC_N / 2] = db[SPEC_N / 2 - 1] = db[SPEC_N / 2 + 1] = 0.5f * (db[SPEC_N / 2 - 3] + db[SPEC_N / 2 + 3]);
+    fwrite(db, sizeof db[0], SPEC_N, f);
+    fclose(f);
+    rename(tmp, specpath);
+    spec_count = 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *cfg = NULL, *fmt = "u8";
@@ -261,8 +326,12 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) outfmt = argv[++i];
         else if (!strcmp(argv[i], "-i") && i + 1 < argc) fmt = argv[++i];
         else if (!strcmp(argv[i], "-b")) blocking = 1;
-        else { fprintf(stderr, "usage: ddc -f HZ -c channels.txt -o /path/rx%%d.iq [-i u8|s16]\n"); return 1; }
+        else if (!strcmp(argv[i], "-s") && i + 1 < argc) specpath = argv[++i];
+        else { fprintf(stderr, "usage: ddc -f HZ -c channels.txt -o /path/rx%%d.iq [-i u8|s16] [-s spectrum.bin]\n"); return 1; }
     }
+    if (specpath) spec_init();
+    struct timespec lastspec = {0};
+    long nblock = 0;
     if (!cfg) { fprintf(stderr, "ddc: -c channels.txt needed\n"); return 1; }
     signal(SIGPIPE, SIG_IGN);
     for (int n = 0; n < NCH; n++) ch[n].fd = -1;
@@ -293,5 +362,12 @@ int main(int argc, char **argv)
         }
         for (int n = 0; n < NCH; n++)
             if (ch[n].on) process(&ch[n], inr, ini, BLOCK);
+        if (specpath) {
+            if (nblock++ % 4 == 0) spec_add(inr, ini);
+            if (now.tv_sec * 1000000000L + now.tv_nsec - (lastspec.tv_sec * 1000000000L + lastspec.tv_nsec) > 250000000L) {
+                spec_write();
+                lastspec = now;
+            }
+        }
     }
 }

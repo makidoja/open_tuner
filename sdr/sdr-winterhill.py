@@ -87,6 +87,7 @@ class Capture:
         self.centre_hz = None
         self.procs = []
         self.channels = {}                  # n -> (if_hz, sr_ks, scan_khz)
+        self.specfile = os.path.join(self.dir, "spectrum.bin")   # ddc writes the capture's spectrum here
         threading.Thread(target=self._keepalive, daemon=True).start()
 
     def _keepalive(self):
@@ -194,7 +195,8 @@ class Capture:
         self._stop()
         self.centre_hz = centre
         self._write()
-        ddc = [os.path.join(HERE, "ddc"), "-f", str(self.fs), "-c", self.cfg, "-o", self.fifo]
+        ddc = [os.path.join(HERE, "ddc"), "-f", str(self.fs), "-c", self.cfg, "-o", self.fifo,
+               "-s", self.specfile]
         if self.args.sdr != "rtl":
             src = [sys.executable, os.path.join(HERE, "soapy_rx.py"), "--driver", SOAPY_DRIVERS[self.args.sdr],
                    "-f", "%d" % round(centre), "-s", str(self.fs)]
@@ -824,6 +826,52 @@ def main():
             time.sleep(1)
 
     threading.Thread(target=status_loop, daemon=True).start()
+
+    def spectrum_loop():
+        """The capture's spectrum to DATV-OT (UDP base+50), 4 times a second, with real downlink
+        frequencies: "SDRS", centre MHz and span MHz (doubles), point count, then 16-bit levels
+        scaled like BATC's wideband spectrum (noise near the bottom, +30 dB near the top)."""
+        import struct
+        out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        last_mtime = 0
+        while True:
+            time.sleep(0.25)
+            try:
+                st = os.stat(cap.specfile)
+                if st.st_mtime_ns == last_mtime or cap.centre_hz is None:
+                    continue
+                last_mtime = st.st_mtime_ns
+                with open(cap.specfile, "rb") as f:
+                    raw = f.read()
+            except OSError:
+                continue
+            n = len(raw) // 4
+            if n < 64:
+                continue
+            db = struct.unpack("<%df" % n, raw[:4 * n])
+            # The outer edges are the SDR's own filter roll-off: show the middle 90 %.
+            cut = n // 20
+            db = db[cut:n - cut]
+            pairs = [max(db[i], db[i + 1]) for i in range(0, len(db) - 1, 2)]
+            floor = sorted(pairs)[len(pairs) // 3]
+            levels = [max(0, min(65535, int(4000 + (v - floor) / 30.0 * 38000))) for v in pairs]
+            lo_khz = 9750000
+            for rx in RECEIVERS:
+                if rx.offset_khz:
+                    lo_khz = rx.offset_khz
+                    break
+            span_mhz = cap.fs * (n - 2 * cut) / n / 1e6
+            centre_mhz = (cap.centre_hz - cap.lnb_error_hz()) / 1e6 + lo_khz / 1000.0
+            dest = LAST_CONTROLLER[0]
+            if not dest:
+                continue
+            try:
+                out.sendto(b"SDRS" + struct.pack("<ddH", centre_mhz, span_mhz, len(levels)) +
+                           struct.pack("<%dH" % len(levels), *levels), (dest, args.base + 50))
+            except OSError:
+                pass
+
+    threading.Thread(target=spectrum_loop, daemon=True).start()
 
     def quit_(*_):
         for rx in RECEIVERS:
