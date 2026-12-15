@@ -9,8 +9,43 @@
 
         public byte DefaultInterface = 1;
 
+        // The address and base port in use (PicoTuner Ethernet or BATC Winter Hill UDP: whichever is selected).
         public string WinterHillUdpHost = "192.168.1.91";
         public int WinterHillUdpBasePort = 9900;
+
+        // Each type's own address and port, kept when switching between them (a PicoTuner for the
+        // repeater, a Winter Hill for the satellite): empty / 0 = not set yet.
+        public string SavedPicoTunerUdpHost = "";
+        public int SavedPicoTunerUdpBasePort = 0;
+        public string SavedWinterHillUdpHost = "";
+        public int SavedWinterHillUdpBasePort = 0;
+
+        // The address in use, kept as that type's own.
+        public void StoreUdpProfile(int iface)
+        {
+            if (iface == 2) { SavedPicoTunerUdpHost = WinterHillUdpHost; SavedPicoTunerUdpBasePort = WinterHillUdpBasePort; }
+            if (iface == 3) { SavedWinterHillUdpHost = WinterHillUdpHost; SavedWinterHillUdpBasePort = WinterHillUdpBasePort; }
+        }
+
+        // Another receiver type: its own address and port come back (if it has them yet).
+        public void SwitchInterface(byte iface)
+        {
+            StoreUdpProfile(DefaultInterface);
+            DefaultInterface = iface;
+            string host; int port;
+            if (SavedUdpProfile(iface, out host, out port))
+            {
+                WinterHillUdpHost = host;
+                WinterHillUdpBasePort = port;
+            }
+        }
+
+        public bool SavedUdpProfile(int iface, out string host, out int port)
+        {
+            host = iface == 2 ? SavedPicoTunerUdpHost : iface == 3 ? SavedWinterHillUdpHost : "";
+            port = iface == 2 ? SavedPicoTunerUdpBasePort : iface == 3 ? SavedWinterHillUdpBasePort : 0;
+            return !string.IsNullOrWhiteSpace(host) && port > 0;
+        }
 
         // Optional second device. Existing single-PicoTuner operation is unchanged.
         public bool SecondPicoTunerEnabled = false;

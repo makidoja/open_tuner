@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -422,6 +422,7 @@ namespace opentuner
                 menu.Items.Add(item);
             }
 
+            AddReceiverTypeItems(menu, backend);
             AddTsRedirectItems(menu, backend);
 
             ModernWindowTheme.ThemeContextMenu(menu);
@@ -431,6 +432,35 @@ namespace opentuner
             // ObjectDisposedException seen when selecting a source.
             if (sourceSettingsButton != null)
                 menu.Show(sourceSettingsButton, new Point(0, sourceSettingsButton.Height));
+        }
+
+        // WinterHill: switch receiver type in one click (PicoTuner for the repeater, Winter Hill for the
+        // satellite, ...); each type keeps its own address and port.
+        private static void AddReceiverTypeItems(ContextMenuStrip menu, MainForm backend)
+        {
+            var wh = backend.BackendSelectedSource as opentuner.MediaSources.WinterHill.WinterHillSource;
+            if (wh == null) return;
+            Color fore = Color.FromArgb(242, 247, 252);
+            Color back = Color.FromArgb(13, 28, 45);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem(backend.BackendSourceInitialised ?
+                "RECEIVER TYPE (switching disconnects)" : "RECEIVER TYPE") { Enabled = false, ForeColor = Color.FromArgb(140, 160, 180), BackColor = back });
+            foreach (byte iface in new byte[] { 2, 3, 4 })
+            {
+                byte chosen = iface;
+                ToolStripMenuItem item = new ToolStripMenuItem("   " + wh.InterfaceMenuText(iface))
+                {
+                    ForeColor = fore,
+                    BackColor = back,
+                    Checked = wh.SelectedInterface == iface
+                };
+                item.Click += delegate
+                {
+                    ModernConceptForm modern = Application.OpenForms.OfType<ModernConceptForm>().FirstOrDefault();
+                    if (modern != null) modern.QuickSwitchWinterHill(chosen);
+                };
+                menu.Items.Add(item);
+            }
         }
 
         // Winter Hill / PicoTuner over IP: send a receiver's TS to this PC, and

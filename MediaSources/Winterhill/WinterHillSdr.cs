@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -41,6 +41,41 @@ namespace opentuner.MediaSources.WinterHill
         public int SdrReceiverCount
         {
             get { return Math.Max(1, Math.Min(4, _settings.SdrReceivers)); }
+        }
+
+        // Quick switch between the receiver types (SOURCE SETTINGS menu), each keeping its own address and port.
+        public byte SelectedInterface { get { return _settings.DefaultInterface; } }
+
+        public string InterfaceMenuText(byte iface)
+        {
+            string host; int port;
+            switch (iface)
+            {
+                case 2:
+                    if (_settings.DefaultInterface != 2 && !_settings.SavedUdpProfile(2, out host, out port))
+                    { host = _settings.WinterHillUdpHost; port = _settings.WinterHillUdpBasePort; }
+                    else if (_settings.DefaultInterface == 2) { host = _settings.WinterHillUdpHost; port = _settings.WinterHillUdpBasePort; }
+                    return "PicoTuner Ethernet — " + host + ":" + port;
+                case 3:
+                    if (_settings.DefaultInterface != 3 && !_settings.SavedUdpProfile(3, out host, out port))
+                    { host = _settings.WinterHillUdpHost; port = _settings.WinterHillUdpBasePort; }
+                    else if (_settings.DefaultInterface == 3) { host = _settings.WinterHillUdpHost; port = _settings.WinterHillUdpBasePort; }
+                    return "Winter Hill UDP (BATC 4 RX) — " + host + ":" + port;
+                case 4:
+                    return "SDR on this PC (" + (string.IsNullOrWhiteSpace(_settings.SdrRadio) ? "first SDR found" : _settings.SdrRadio) + ")";
+                default:
+                    return "Interface " + iface;
+            }
+        }
+
+        public void QuickSwitchInterface(byte iface)
+        {
+            if (iface == _settings.DefaultInterface) return;
+            byte from = _settings.DefaultInterface;
+            _settings.SwitchInterface(iface);
+            _settingsManager.SaveSettings(_settings);
+            Log.Information("WinterHill receiver type {From} -> {To}: {Host}:{Port}", from, iface,
+                _settings.WinterHillUdpHost, _settings.WinterHillUdpBasePort);
         }
 
         public static string DefaultSdrExe

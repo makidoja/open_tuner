@@ -40,6 +40,15 @@ namespace opentuner.MediaSources.WinterHill
 
             txtUDPBasePort.Text = _settings.WinterHillUdpBasePort.ToString();
             txtUDPIP.Text = _settings.WinterHillUdpHost.ToString();
+            // Each UDP type's own address: the one in use for the selected type, the saved one for the other.
+            _udpShownInterface = _settings.DefaultInterface;
+            for (int t = 2; t <= 3; t++)
+            {
+                string h; int p;
+                if (t == _settings.DefaultInterface) { _udpHost[t] = _settings.WinterHillUdpHost; _udpPort[t] = _settings.WinterHillUdpBasePort.ToString(); }
+                else if (_settings.SavedUdpProfile(t, out h, out p)) { _udpHost[t] = h; _udpPort[t] = p.ToString(); }
+                else { _udpHost[t] = _settings.WinterHillUdpHost; _udpPort[t] = _settings.WinterHillUdpBasePort.ToString(); }
+            }
             BuildSecondPicoSettings();
             BuildSdrSettings();
             // Wide enough for "Winter Hill UDP (BATC 4 RX)  ▼" (it was cut off, hiding the
@@ -282,6 +291,18 @@ namespace opentuner.MediaSources.WinterHill
                 _settings.SdrRateKsps = rate;
                 _settings.SdrBasePort = sdrBase;
             }
+            // Keep each UDP type's address and port (the other type's as edited here, if it was shown).
+            {
+                int sel = comboDefaultInterface.SelectedIndex;
+                if (sel >= 2 && sel <= 3) { _udpHost[sel] = txtUDPIP.Text; _udpPort[sel] = txtUDPBasePort.Text; }
+                for (int t = 2; t <= 3; t++)
+                {
+                    int p;
+                    if (_udpHost[t] == null || !int.TryParse(_udpPort[t], out p) || p < 1024 || p > 65400) continue;
+                    if (t == 2) { _settings.SavedPicoTunerUdpHost = _udpHost[t].Trim(); _settings.SavedPicoTunerUdpBasePort = p; }
+                    else { _settings.SavedWinterHillUdpHost = _udpHost[t].Trim(); _settings.SavedWinterHillUdpBasePort = p; }
+                }
+            }
             _settings.DefaultInterface = (byte)comboDefaultInterface.SelectedIndex;
             
             DialogResult = DialogResult.OK;
@@ -349,8 +370,25 @@ namespace opentuner.MediaSources.WinterHill
             ClientSize = new Size(501, btnSave.Bottom + 14);
         }
 
+        private readonly string[] _udpHost = new string[5];
+        private readonly string[] _udpPort = new string[5];
+        private int _udpShownInterface = -1;
+
         private void comboDefaultInterface_SelectedIndexChanged(object sender, EventArgs e)
         {
+            // PicoTuner Ethernet and Winter Hill UDP each keep their own address and port.
+            int now = comboDefaultInterface.SelectedIndex;
+            if (_udpShownInterface >= 2 && _udpShownInterface <= 3 && now != _udpShownInterface)
+            {
+                _udpHost[_udpShownInterface] = txtUDPIP.Text;
+                _udpPort[_udpShownInterface] = txtUDPBasePort.Text;
+            }
+            if (now >= 2 && now <= 3 && now != _udpShownInterface && _udpHost[now] != null)
+            {
+                txtUDPIP.Text = _udpHost[now];
+                txtUDPBasePort.Text = _udpPort[now];
+            }
+            if (_udpShownInterface >= 0) _udpShownInterface = now;
             RefreshInterfaceSettingsLayout();
         }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Sockets;
@@ -41,6 +41,16 @@ namespace opentuner
         public string[] BackendSourceNames()
         {
             return _availableSources.Select(s => s.GetName()).ToArray();
+        }
+
+        // The source chosen in the source list, connected or not.
+        public OTSource BackendSelectedSource
+        {
+            get
+            {
+                int i = BackendSelectedSourceIndex;
+                return i >= 0 && i < _availableSources.Count ? _availableSources[i] : null;
+            }
         }
 
         public int BackendSelectedSourceIndex

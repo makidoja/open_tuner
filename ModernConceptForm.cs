@@ -714,6 +714,22 @@ namespace opentuner
         /// check follows the new address / interface (it used to keep the old one until
         /// OpenTuner was restarted), and a running receiver offers to reconnect with them.
         /// </summary>
+        /// <summary>SOURCE SETTINGS menu: another WinterHill receiver type (PicoTuner / Winter Hill / SDR),
+        /// each with its own saved address and port. A connected receiver is disconnected first.</summary>
+        internal void QuickSwitchWinterHill(byte iface)
+        {
+            var wh = backend.BackendSelectedSource as opentuner.MediaSources.WinterHill.WinterHillSource;
+            if (wh == null || wh.SelectedInterface == iface) return;
+            if (backend.BackendSourceInitialised)
+            {
+                ToggleConnection();
+                if (backend.BackendSourceInitialised) return;   // still connected: leave it
+            }
+            wh.QuickSwitchInterface(iface);
+            RefreshPicoProbeTarget();
+            RefreshConnectionState();
+        }
+
         internal void ShowSourceSettingsAndApply(int index)
         {
             string before = SettingsSnapshot();
