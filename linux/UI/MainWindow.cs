@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -203,7 +203,9 @@ namespace OpenTuner.Linux.UI
             _spectrumButton.Foreground = LTheme.B(Colors.White);
             ToolTip.SetTip(_spectrumButton, "Show or hide the BATC wideband QO-100 spectrum (key: Q)");
             _spectrumButton.Click += (s, e) => ShowSpectrum(!_settings.ShowSpectrum);
-            _hw = new TextBlock { FontSize = 12.5, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
+            _hw = new TextBlock { FontSize = 12.5, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0), Cursor = new Cursor(StandardCursorType.Hand) };
+            ToolTip.SetTip(_hw, "Click to switch receiver type (PicoTuner, WinterHill, USB, SDR): each keeps its own address");
+            _hw.PointerPressed += (s, e) => ShowReceiverTypeMenu();
             _lnbA = LnbCombo("LNB A"); _lnbB = LnbCombo("LNB B");
             _lnbA.SelectedIndex = LnbIndex(_settings.LnbVoltage[0]);
             _lnbB.SelectedIndex = LnbIndex(_settings.LnbVoltage[1]);
@@ -1168,6 +1170,47 @@ namespace OpenTuner.Linux.UI
             }
             ToggleConnection();
             UpdateHardwareLabel();
+        }
+
+        /// <summary>The HW label's menu: another receiver type in one click. PicoTuner and WinterHill each
+        /// keep their own address and base port (a PicoTuner for a repeater, a WinterHill for QO-100).</summary>
+        private void ShowReceiverTypeMenu()
+        {
+            var menu = new MenuFlyout();
+            menu.Items.Add(new MenuItem { Header = Current.Running ? "RECEIVER TYPE (switching reconnects)" : "RECEIVER TYPE", IsEnabled = false });
+            void Item(int type, string text)
+            {
+                bool on = _settings.ReceiverType == type;
+                var mi = new MenuItem { Header = (on ? "✓  " : "     ") + text };
+                mi.Click += (s, e) => SwitchReceiverType(type);
+                menu.Items.Add(mi);
+            }
+            string Addr(string host, int port) => (string.IsNullOrWhiteSpace(host) ? "address not set" : host) + ":" + port;
+            Item(0, "PicoTuner over IP — " + Addr(_settings.Host, _settings.BasePort));
+            Item(2, "BATC WinterHill, 4 receivers — " + Addr(_settings.WinterHillHost, _settings.WinterHillBasePort));
+            Item(1, "MiniTiouner on USB");
+            Item(5, "SDR on this PC — " + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrDevice))]);
+            menu.ShowAt(_hw);
+        }
+
+        private void SwitchReceiverType(int type)
+        {
+            if (_settings.ReceiverType == type) return;
+            bool wasRunning = Current.Running;
+            if (wasRunning) ToggleConnection();
+            Log.Information("Receiver type {From} -> {To} (HW menu)", _settings.ReceiverType, type);
+            _settings.ReceiverType = type;
+            _settings.Save();
+            DetectUsbReceivers();
+            LayoutReceivers();
+            CreatePlayers();
+            UpdateHardwareLabel();
+            bool needsAddress = (type == 0 && string.IsNullOrWhiteSpace(_settings.Host)) ||
+                                (type == 2 && string.IsNullOrWhiteSpace(_settings.WinterHillHost));
+            if (needsAddress)
+                _statusText.Text = "Set this receiver's address once in SETTINGS; it is kept from then on";
+            else if (wasRunning)
+                ToggleConnection();
         }
 
         /// <summary>From the stream browser: back to the tuner used before streams, and connect.</summary>
