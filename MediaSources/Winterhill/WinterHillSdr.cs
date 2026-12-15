@@ -48,24 +48,17 @@ namespace opentuner.MediaSources.WinterHill
 
         public string InterfaceMenuText(byte iface)
         {
-            string host; int port;
-            switch (iface)
+            if (iface == 4)
+                return "SDR on this PC (" + (string.IsNullOrWhiteSpace(_settings.SdrRadio) ? "first SDR found" : _settings.SdrRadio) + ")";
+            string host = _settings.WinterHillUdpHost;
+            int port = _settings.WinterHillUdpBasePort;
+            string savedHost; int savedPort;
+            if (iface != _settings.DefaultInterface && _settings.SavedUdpProfile(iface, out savedHost, out savedPort))
             {
-                case 2:
-                    if (_settings.DefaultInterface != 2 && !_settings.SavedUdpProfile(2, out host, out port))
-                    { host = _settings.WinterHillUdpHost; port = _settings.WinterHillUdpBasePort; }
-                    else if (_settings.DefaultInterface == 2) { host = _settings.WinterHillUdpHost; port = _settings.WinterHillUdpBasePort; }
-                    return "PicoTuner Ethernet — " + host + ":" + port;
-                case 3:
-                    if (_settings.DefaultInterface != 3 && !_settings.SavedUdpProfile(3, out host, out port))
-                    { host = _settings.WinterHillUdpHost; port = _settings.WinterHillUdpBasePort; }
-                    else if (_settings.DefaultInterface == 3) { host = _settings.WinterHillUdpHost; port = _settings.WinterHillUdpBasePort; }
-                    return "Winter Hill UDP (BATC 4 RX) — " + host + ":" + port;
-                case 4:
-                    return "SDR on this PC (" + (string.IsNullOrWhiteSpace(_settings.SdrRadio) ? "first SDR found" : _settings.SdrRadio) + ")";
-                default:
-                    return "Interface " + iface;
+                host = savedHost; port = savedPort;
             }
+            string name = iface == 2 ? "PicoTuner Ethernet" : iface == 3 ? "Winter Hill UDP (BATC 4 RX)" : "Interface " + iface;
+            return name + " — " + host + ":" + port;
         }
 
         public void QuickSwitchInterface(byte iface)
