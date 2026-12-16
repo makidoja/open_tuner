@@ -228,9 +228,12 @@ namespace opentuner.MediaPlayers.FFMPEG
             return ReadTransportStream(buffer, offset, count);
         }
 
+        private byte[] _chunk;
+
         private int ReadTransportStream(byte[] buffer, int offset, int count)
         {
-            while (ts_data_queue.Count< 100000)
+            // Wait for 100 kB without spinning (the old loop had no sleep: a whole core while waiting).
+            while (!ts_data_queue.WaitForData(100000, 100))
             {
                 if (end == true)
                 {
@@ -253,7 +256,8 @@ namespace opentuner.MediaPlayers.FFMPEG
 
                 // One atomic dequeue: the queue can be cleared between Count and Dequeue (retune, stop),
                 // and the old byte loop then spun for ever logging.
-                byte[] chunk = new byte[Math.Max(1, buildLen)];
+                if (_chunk == null || _chunk.Length < Math.Max(1, buildLen)) _chunk = new byte[Math.Max(1, buildLen)];
+                byte[] chunk = _chunk;   // reused: no allocation per read
                 int received = ts_data_queue.Dequeue(chunk, 0, buildLen);
                 int first = 0;
                 if (!ts_sync)

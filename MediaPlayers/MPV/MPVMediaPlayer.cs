@@ -16,6 +16,7 @@ namespace opentuner.MediaPlayers.MPV
 {
     public class MPVMediaPlayer : OTMediaPlayer
     {
+        private byte[] _readBuffer;
 
         public delegate Int64 MyStreamCbReadFn(IntPtr cookie, IntPtr buf, Int64 numbytes);
         public delegate Int64 MyStreamCbSeekFn(IntPtr cookie, Int64 offset);
@@ -219,13 +220,15 @@ namespace opentuner.MediaPlayers.MPV
                 // Dequeue (retune, stop). The old byte-by-byte loop then never advanced, logging
                 // "Failing to dequeue" without end (1 GB of log) and freezing the player (as fixed for VLC).
                 int request = (int)Math.Max(1, Math.Min(numbytes, 65536));
-                byte[] data = new byte[request];
-                int waited = 0;
+                if (_readBuffer == null || _readBuffer.Length < request) _readBuffer = new byte[request];
+                byte[] data = _readBuffer;   // reused: no allocation per read
+                int waitStart = Environment.TickCount;
                 while (true)
                 {
                     if (stopFlag == true)
                         return 0;
 
+                    int waited = Environment.TickCount - waitStart;
                     if (_videoBuffer.Count >= 2000 || waited >= 1000)
                     {
                         int received = _videoBuffer.Dequeue(data, 0, request);
@@ -252,8 +255,7 @@ namespace opentuner.MediaPlayers.MPV
                         return 0;
                     }
 
-                    Thread.Sleep(5);
-                    waited += 5;
+                    _videoBuffer.WaitForData(2000, 50);   // woken as data arrives (was a 5 ms polling loop)
                 }
             }
             catch (Exception ex)

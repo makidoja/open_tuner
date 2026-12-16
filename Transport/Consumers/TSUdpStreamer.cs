@@ -70,7 +70,6 @@ namespace opentuner
 
         public void worker_thread()
         {
-            byte data;
             _running = true;
             // Create a UDP client to send data to VLC
             UdpClient udpClient = new UdpClient();
@@ -80,6 +79,10 @@ namespace opentuner
             int vlcPort = udp_port;
 
             bool ts_sync = false;
+            IPEndPoint target = new IPEndPoint(vlcIpAddress, vlcPort);
+            byte[] pending = new byte[64 * 1024];
+            int pendingLength = 0;
+            byte[] datagram = new byte[7 * 188];
 
             try
             {
@@ -102,59 +105,59 @@ namespace opentuner
                         }
                     }
 
-                    // if we are streaming, throw away data until synced
-                    if (streaming == true && ts_sync == false) 
+                    if (!streaming)
                     {
-                        if (ts_data_queue.Count > 0)
-                        {
-                            if (ts_data_queue.TryPeek() == 0x47)
-                            {
-                                Log.Information("TS Synced");
-                                ts_sync = true;
-                            }
-                            else
-                            {
-                                data = ts_data_queue.Dequeue();
-                            }
-                        }
+                        // Not streaming: throw the data away, and wait for the next block.
+                        pendingLength = 0;
+                        if (ts_data_queue.WaitForData(1, 200)) ts_data_queue.Clear();
+                        continue;
                     }
 
-                    // we are streaming and in sync
-                    if (streaming && ts_sync)
-                    {
-                        if (ts_data_queue.Count >= 188)
-                        {
+                    // Streaming: blocks, not bytes; datagrams of 7 TS packets (1316 bytes, as VLC,
+                    // OBS and the original OpenTuner use); wait for data instead of polling.
+                    if (!ts_data_queue.WaitForData(1, 200))
+                        continue;
+                    if (pendingLength == pending.Length) pendingLength = 0;   // never synced: start again
+                    pendingLength += ts_data_queue.Dequeue(pending, pendingLength, pending.Length - pendingLength);
 
-                            if (ts_data_queue.TryPeek() != 0x47)
+                    int pos = 0;
+                    while (true)
+                    {
+                        if (!ts_sync)
+                        {
+                            while (pos < pendingLength && pending[pos] != 0x47) pos++;
+                            if (pos >= pendingLength) break;
+                            ts_sync = true;
+                            Log.Debug("TS Synced");
+                        }
+                        // As many whole packets as are here, up to 7 per datagram, each starting 0x47.
+                        int packets = 0;
+                        while (packets < 7 && pos + (packets + 1) * 188 <= pendingLength && pending[pos + packets * 188] == 0x47)
+                            packets++;
+                        if (packets == 0)
+                        {
+                            if (pos + 188 <= pendingLength)
                             {
-                                Log.Information("TS Sync Lost");
+                                Log.Debug("TS Sync Lost");
                                 ts_sync = false;
+                                pos++;
                                 continue;
                             }
-
-                            // One atomic dequeue: the queue can be cleared meanwhile (retune), and the
-                            // old byte loop then spun for ever logging.
-                            byte[] dt = new byte[188];
-                            int count = ts_data_queue.Dequeue(dt, 0, 188);
-                            if (count < 188)
-                            {
-                                ts_sync = false;   // a partial packet: find the next sync byte
-                                continue;
-                            }
-
-                            udpClient.Send(dt, count, new IPEndPoint(vlcIpAddress, vlcPort));
+                            break;   // a part packet: wait for the rest
                         }
-                        else  // streaming but not enough data yet
-                        {
-                            Thread.Sleep(100);
-                        }
+                        // A short datagram only when no more data is waiting (keeps latency low).
+                        // (Waits only when the datagram is short for lack of data, not at a sync loss.)
+                        bool shortOfData = pos + (packets + 1) * 188 > pendingLength;
+                        if (packets < 7 && shortOfData && ts_data_queue.Count >= 188)
+                            break;
+                        Buffer.BlockCopy(pending, pos, datagram, 0, packets * 188);
+                        udpClient.Send(datagram, packets * 188, target);
+                        pos += packets * 188;
                     }
-                    else
+                    if (pos > 0)
                     {
-                        // throw away data
-                        if (ts_data_queue.Count > 0)
-                            ts_data_queue.Clear();
-                        Thread.Sleep(100);
+                        Buffer.BlockCopy(pending, pos, pending, 0, pendingLength - pos);
+                        pendingLength -= pos;
                     }
                 }
             }

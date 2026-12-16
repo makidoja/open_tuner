@@ -171,10 +171,7 @@ namespace opentuner.MediaSources.Longmynd
             if (!playing) { return; }
 
             CountTsBytes(e.Length);
-            for (int c = 0; c < e.Length; c++)
-            {
-                udp_buffer.Enqueue(e[c]);
-            }
+            udp_buffer.Enqueue(e);   // the whole datagram at once (was a byte at a time)
             ts_thread.NewDataPresent();
         }
 
@@ -257,21 +254,8 @@ namespace opentuner.MediaSources.Longmynd
 
         byte ReadTS2(ref byte[] data, ref uint dataRead)
         {
-            int read = udp_buffer.Count;
-            uint written = 0;
-
-            if (read > data.Length)
-            {
-                read = data.Length;
-            }
-
-            for (int c = 0; c < read; c++)
-            {
-                data[c] = udp_buffer.Dequeue();
-                written += 1;
-            }
-
-            dataRead = written;
+            // One block (was a lock and a dequeue per byte).
+            dataRead = (uint)udp_buffer.Dequeue(data, 0, data.Length);
 
             return 0;
         }

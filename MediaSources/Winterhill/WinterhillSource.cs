@@ -255,21 +255,8 @@ namespace opentuner.MediaSources.WinterHill
 
         byte ReadTSGeneric(int id, ref byte[] data, ref uint dataRead)
         {
-            int read = udp_buffer[id].Count;
-            uint written = 0;
-
-            if (udp_buffer[id].Count > 4000)
-            {
-                read = 4000;
-            }
-
-            for (int c = 0; c < read; c++)
-            {
-                data[c] = udp_buffer[id].Dequeue();
-                written += 1;
-            }
-
-            dataRead = written;
+            // One block (was a lock and a dequeue per byte).
+            dataRead = (uint)udp_buffer[id].Dequeue(data, 0, Math.Min(4000, data.Length));
 
             return 0;
         }
@@ -302,10 +289,7 @@ namespace opentuner.MediaSources.WinterHill
                 return;
 
             System.Threading.Interlocked.Add(ref tsReceivedBytes[device], e.Length);
-            for (int c = 0; c < e.Length; c++)
-            {
-                udp_buffer[device].Enqueue(e[c]);
-            }
+            udp_buffer[device].Enqueue(e);   // the whole datagram at once (was a byte at a time)
             ts_threads[device].NewDataPresent();
         }
 

@@ -51,11 +51,11 @@ namespace opentuner
 
             try
             {
+                byte[] ts_packet = new byte[TS_PACKET_SIZE];   // one buffer, reused for every packet
                 while (true)
                 {
-                    int ts_data_count = parser_ts_data_queue.Count;
-
-                    if (ts_data_count > TS_PACKET_SIZE)
+                    // Wait for a whole packet (no 100 ms polling).
+                    if (parser_ts_data_queue.WaitForData(TS_PACKET_SIZE + 1, 500))
                     {
                         byte check = 0;
 
@@ -65,23 +65,10 @@ namespace opentuner
 
                             if (check == TS_HEADER_SYNC)
                             {
-                                // get the complete packet
-                                byte[] ts_packet = new byte[TS_PACKET_SIZE];
-
-                                int byte_counter = 0;
-
-                                while (byte_counter < TS_PACKET_SIZE)
-                                {
-                                    byte data;
-
-                                    //if (parser_ts_data_queue.TryDequeue(out data))
-                                    if (parser_ts_data_queue.Count > 0)
-                                    {
-                                        data = parser_ts_data_queue.Dequeue();
-                                        ts_packet[byte_counter++] = data;
-                                    }
-
-                                }
+                                // The complete packet in one read. (The old byte loop spun for ever,
+                                // using a whole core, if the queue was cleared mid-packet on a retune.)
+                                if (parser_ts_data_queue.Dequeue(ts_packet, 0, TS_PACKET_SIZE) < TS_PACKET_SIZE)
+                                    continue;
 
                                 //Log.Information("TS Packet Received");
 
@@ -224,10 +211,6 @@ namespace opentuner
                                 continue;
                             }
                         }
-                    }
-                    else
-                    {
-                        Thread.Sleep(100);
                     }
                 }
             }

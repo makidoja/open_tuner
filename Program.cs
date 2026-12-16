@@ -43,6 +43,33 @@ namespace opentuner
             }
         }
 
+        private static System.Threading.Timer loadTimer;
+
+        // Once a minute: DATV-OT's CPU (100% = one core), memory and garbage collections, so a
+        // change in load (a receiver, a player, a release) shows in the log.
+        private static void StartLoadReadout()
+        {
+            var proc = System.Diagnostics.Process.GetCurrentProcess();
+            TimeSpan lastCpu = proc.TotalProcessorTime;
+            DateTime lastTime = DateTime.UtcNow;
+            int lastGc0 = GC.CollectionCount(0), lastGc2 = GC.CollectionCount(2);
+            loadTimer = new System.Threading.Timer(delegate
+            {
+                try
+                {
+                    proc.Refresh();
+                    TimeSpan cpu = proc.TotalProcessorTime;
+                    DateTime now = DateTime.UtcNow;
+                    double pct = (cpu - lastCpu).TotalMilliseconds / Math.Max(1, (now - lastTime).TotalMilliseconds) * 100;
+                    int gc0 = GC.CollectionCount(0), gc2 = GC.CollectionCount(2);
+                    Log.Information("Load: CPU {Cpu:0}% of a core, {Threads} threads, memory {Mb} MB, GC {Gc0} quick / {Gc2} full in the last minute",
+                        pct, proc.Threads.Count, proc.WorkingSet64 / (1024 * 1024), gc0 - lastGc0, gc2 - lastGc2);
+                    lastCpu = cpu; lastTime = now; lastGc0 = gc0; lastGc2 = gc2;
+                }
+                catch { }
+            }, null, 60000, 60000);
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -159,6 +186,7 @@ namespace opentuner
 
                 LogDpiAwareness("startup");
                 mainForm.Shown += delegate { LogDpiAwareness("main window shown"); };
+                StartLoadReadout();
                 Application.Run(mainForm);
             }
             catch (Exception ex)

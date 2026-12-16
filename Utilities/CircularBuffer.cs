@@ -13,6 +13,21 @@ namespace opentuner
 
         public int Count { get; private set; }
 
+        // An empty read is a caller's bug, but logging every one could fill the log (1 GB in a
+        // minute): at most one line a minute, with how many there were.
+        private static int lastEmptyWarning = Environment.TickCount - 60000;
+        private static int emptyReads;
+
+        private static void WarnEmpty(string what)
+        {
+            int n = System.Threading.Interlocked.Increment(ref emptyReads);
+            int now = Environment.TickCount;
+            if (now - lastEmptyWarning < 60000) return;
+            lastEmptyWarning = now;
+            System.Threading.Interlocked.Exchange(ref emptyReads, 0);
+            Log.Warning("CircularBuffer.{What}: buffer is empty ({Count} such reads in the last minute)", what, n);
+        }
+
         public CircularBuffer(int capacity)
         {
             if (capacity <= 0)
@@ -35,6 +50,7 @@ namespace opentuner
                 buffer[head] = item;
                 head = (head + 1) % capacity;
                 Count++;
+                System.Threading.Monitor.PulseAll(syncRoot);
             }
         }
 
@@ -76,6 +92,7 @@ namespace opentuner
 
                 head = (head + count) % capacity;
                 Count += count;
+                System.Threading.Monitor.PulseAll(syncRoot);
             }
         }
 
@@ -85,7 +102,7 @@ namespace opentuner
             {
                 if (Count == 0)
                 {
-                    Log.Warning("CircularBuffer.Dequeue: Buffer is empty.");
+                    WarnEmpty("Dequeue");
                     return 0;
                 }
 
@@ -125,7 +142,7 @@ namespace opentuner
             {
                 if (Count == 0)
                 {
-                    Log.Warning("CircularBuffer.Peek: Buffer is empty.");
+                    WarnEmpty("Peek");
                     return 0;
                 }
                 return buffer[tail];
@@ -159,7 +176,29 @@ namespace opentuner
         public void Clear()
         {
             lock (syncRoot)
+            {
                 head = tail = Count = 0;
+                System.Threading.Monitor.PulseAll(syncRoot);
+            }
+        }
+
+        /// <summary>Waits (without polling) until at least minBytes are queued, or the timeout.
+        /// True if they are. Readers use this in place of Sleep loops.</summary>
+        public bool WaitForData(int minBytes, int timeoutMs)
+        {
+            if (minBytes < 1) minBytes = 1;
+            lock (syncRoot)
+            {
+                if (Count >= minBytes) return true;
+                int deadline = Environment.TickCount + timeoutMs;
+                while (Count < minBytes)
+                {
+                    int left = deadline - Environment.TickCount;
+                    if (left <= 0) return false;
+                    System.Threading.Monitor.Wait(syncRoot, left);
+                }
+                return true;
+            }
         }
     }
 }

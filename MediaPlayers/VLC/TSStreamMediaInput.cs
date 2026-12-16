@@ -12,6 +12,7 @@ namespace opentuner
 {
     public class TSStreamMediaInput : LibVLCSharp.Shared.MediaInput
     {
+        private byte[] _readBuffer;
 
         CircularBuffer ts_data_queue;
         public bool ts_sync = false;
@@ -69,10 +70,10 @@ namespace opentuner
             // The old loop never advanced if Count became zero, repeatedly
             // logging "Failing to dequeue" and hanging the VLC input thread.
             int request = (int)Math.Min(len, 65536U);
-            byte[] data = new byte[request];
-            int waitMs = 0;
+            if (_readBuffer == null || _readBuffer.Length < request) _readBuffer = new byte[request];
+            byte[] data = _readBuffer;   // reused: no allocation per read
+            int waitStart = Environment.TickCount;
             const int maxWaitMs = 10000;
-            const int pollMs = 5;
 
             while (!end)
             {
@@ -100,13 +101,13 @@ namespace opentuner
                 // No bytes currently available: wait, never spin or spam the
                 // log. A read timeout ends this VLC input; new playback on
                 // retune creates a fresh TSStreamMediaInput.
+                int waitMs = Environment.TickCount - waitStart;
                 if (waitMs >= maxWaitMs)
                 {
                     Log.Warning("TSStreamMediaInput: no transport data for {WaitMs} ms; ending current media input", waitMs);
                     return 0;
                 }
-                Thread.Sleep(pollMs);
-                waitMs += pollMs;
+                ts_data_queue.WaitForData(1, 50);   // woken as data arrives (was a 5 ms polling loop)
             }
             return 0;
         }

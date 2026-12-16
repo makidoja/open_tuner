@@ -1,4 +1,4 @@
-// Ported from DH1RK's OpenTuner (https://github.com/DH1RK/open_tuner, commit f5911e3, issues #305/#306/#310), GPL-3.0.
+﻿// Ported from DH1RK's OpenTuner (https://github.com/DH1RK/open_tuner, commit f5911e3, issues #305/#306/#310), GPL-3.0.
 using System;
 using System.IO;
 using System.Threading;
@@ -50,7 +50,7 @@ namespace opentuner.Transport
 
                         byte[] data = Take(65536);
                         if (data == null)
-                            Thread.Sleep(1);
+                            _queue.WaitForData(1, 20);   // wait for data (was a 1 ms polling loop)
                         else
                             _converter.Push(data, 0, data.Length);
                         continue;
@@ -102,7 +102,7 @@ namespace opentuner.Transport
                 byte[] data = Take(65536);
                 if (data == null)
                 {
-                    Thread.Sleep(1);
+                    _queue.WaitForData(1, 20);
                 }
                 else
                 {
@@ -134,16 +134,9 @@ namespace opentuner.Transport
         // the bytes that are in the queue now (at most max), null when there are none
         private byte[] Take(int max)
         {
-            int n = Math.Min(_queue.Count, max);
-            if (n <= 0)
-                return null;
-            byte[] data = new byte[n];
-            int got = 0;
-            while (got < n && _queue.Count > 0)
-                data[got++] = _queue.Dequeue();
-            if (got < n)
-                Array.Resize(ref data, got);
-            return data;
+            // One block (was a lock and a dequeue per byte).
+            byte[] data = _queue.DequeueBytes(max);
+            return data.Length == 0 ? null : data;
         }
     }
 }

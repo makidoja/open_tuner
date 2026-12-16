@@ -47,7 +47,7 @@ namespace opentuner
 
         public void worker_thread()
         {
-            byte data;
+            byte[] block = new byte[65536];
 
             // Create a UDP client 
             UdpClient udpClient = new UdpClient();
@@ -83,17 +83,11 @@ namespace opentuner
                     // we are streaming
                     if (streaming )
                     {
-                        if (_ts_data_queue.Count > 0)
+                        // Blocks, not bytes; wait for data instead of polling.
+                        if (_ts_data_queue.WaitForData(1, 200))
                         {
-                            data = _ts_data_queue.Dequeue();
-
-                            binWriter.Write(data);
-
-                            //udpClient.Send(dt, count, new IPEndPoint(vlcIpAddress, vlcPort));
-                        }
-                        else  // streaming but not enough data yet
-                        {
-                            Thread.Sleep(100);
+                            int got = _ts_data_queue.Dequeue(block, 0, block.Length);
+                            if (got > 0) binWriter.Write(block, 0, got);
                         }
                     }
                     else

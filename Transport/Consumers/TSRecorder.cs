@@ -101,7 +101,7 @@ namespace opentuner
         {
             _running = true;
             BinaryWriter binWriter = null;
-            byte data;
+            byte[] block = new byte[65536];
             bool ts_sync = true;
             try
             {
@@ -149,37 +149,22 @@ namespace opentuner
                         }
                     }
 
-                    int ts_data_count = ts_data_queue.Count;
-
-                    if (ts_data_count > 0)
+                    // Blocks, not bytes; wait for data instead of polling every 100 ms.
+                    if (!ts_data_queue.WaitForData(1, 200))
+                        continue;
+                    int got = ts_data_queue.Dequeue(block, 0, block.Length);
+                    if (got <= 0 || record != true || binWriter == null)
+                        continue;
+                    int start = 0;
+                    if (ts_sync)
                     {
-                        //if (_ts_data_queue.TryDequeue(out data))
-                        //{                        
-                        data = ts_data_queue.Dequeue();
-
-                            if (record == true)
-                            {
-
-                                if (binWriter != null)
-                                {
-                                    if (ts_sync == true && data == 0x47)
-                                    {
-                                        Log.Information("TS Header Sync");
-                                        ts_sync = false;
-                                    }
-
-                                    if (ts_sync == false)
-                                    { 
-                                        binWriter.Write(data);
-                                    }
-                                }
-                            }
-                        //}
+                        // Start the file on a TS packet boundary.
+                        while (start < got && block[start] != 0x47) start++;
+                        if (start == got) continue;
+                        Log.Debug("TS Header Sync");
+                        ts_sync = false;
                     }
-                    else
-                    {
-                        Thread.Sleep(100);
-                    }
+                    binWriter.Write(block, start, got - start);
                 }
             }
             catch (ThreadAbortException)
