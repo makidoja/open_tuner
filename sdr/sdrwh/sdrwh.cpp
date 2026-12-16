@@ -189,6 +189,10 @@ struct Receiver {
     std::string controller;
     double offsetHz = 0;           // the station from the capture centre (LNB error included)
     double tunedAt = 0;
+    // Nothing found: the receiver rests between searches (a searching decoder uses most of a core,
+    // a locked one about 10%), so receivers left on empty channels do not load the PC.
+    double restUntil = 0;
+    int emptySearches = 0;
 
     // channel filter (capture thread only, rebuilt under m when tuned)
     int decim = 1;
@@ -611,6 +615,7 @@ static void tune(int n, const std::string& from, long long freqKhz, long long lo
     r.freqKhz = freqKhz; r.loKhz = loKhz; r.srKs = srKs; r.controller = from;
     r.offsetHz = ifHz + g_lnbErrHz - g_centreIf;
     r.active = true; r.rebuild = true; r.tunedAt = seconds();
+    r.restUntil = 0; r.emptySearches = 0;
     r.picture = false; r.locked = false; r.service.clear(); r.provider.clear(); r.lastTs = 0;
     r.tel = DvbsTelemetry(); r.telSeq = 0;
 }
@@ -634,7 +639,7 @@ static void captureLoop() {
         for (auto& rp : g_rx) {
             Receiver& r = *rp;
             std::lock_guard<std::mutex> l(r.m);
-            if (!r.active) { r.queue.clear(); continue; }
+            if (!r.active || (r.restUntil > 0 && seconds() < r.restUntil)) { r.queue.clear(); continue; }
             // ~2 s at 10 MS/s (the blocks are shared, so ~160 MB at most): OnAir works a frame at a time,
             // in bursts, so a short queue overflows even when the average keeps up
             if (r.queue.size() >= 1200) { r.queueDrops++; continue; }
@@ -751,10 +756,25 @@ static void statusLoop() {
                 }
                 if (t.state < 1) r.locked = false;
                 // Gone for 6 s (12 s before the first picture): start the receiver again.
-                if (r.active && r.rx && now - std::max(r.lastTs, r.tunedAt) > (r.lastTs > 0 ? 6 : 12)) {
+                if (r.active && r.rx && now >= r.restUntil && now - std::max(r.lastTs, r.tunedAt) > (r.lastTs > 0 ? 6 : 12)) {
                     if (r.lastTs > 0) logf("%s: no picture for 6 s: starting again", r.name.c_str());
-                    r.rebuild = true; r.tunedAt = now; r.lastTs = 0;
+                    // 12 s without a picture (OnAir reports "partly locked" even on noise, so the lock
+                    // state cannot tell an empty channel from a weak station).
+                    bool nothing = r.lastTs == 0;
+                    r.rebuild = true; r.lastTs = 0;
+                    if (nothing) {
+                        // Rest, then search again: 5 s after the first empty search, then 10 s, then 20 s.
+                        double rest = std::min(20.0, 5.0 * (1 << std::min(r.emptySearches, 2)));
+                        if (r.emptySearches == 0)
+                            logf("%s: no signal found: searching again every %.0f-20 s to save CPU", r.name.c_str(), rest);
+                        r.emptySearches++;
+                        r.restUntil = now + rest;
+                        r.tunedAt = r.restUntil;
+                    } else {
+                        r.tunedAt = now;
+                    }
                 }
+                if (r.locked) r.emptySearches = 0;
                 const char* state = r.active && tsFlow && t.state == 2 ? "DVB-S2" : r.active && t.state >= 1 ? "Header" : "Search";
                 snprintf(line, sizeof line, "$0,%d\n$1,%s\n", g_args.base % 100 + 1 + r.n, state); text += line;
                 if (r.freqKhz) { snprintf(line, sizeof line, "$6,%.3f\n", r.freqKhz / 1000.0); text += line; }
