@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -13,6 +13,7 @@ namespace opentuner
     internal sealed class SdrSpectrum
     {
         public const double LevelsPerDb = 38000.0 / 30.0;
+        private const double BeaconMHz = 10491.5, BeaconSrMs = 1.5;
         private static readonly double[] StandardSrMs = { 0.025, 0.033, 0.066, 0.125, 0.25, 0.333, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0 };
 
         private sealed class Station
@@ -112,9 +113,17 @@ namespace opentuner
                 double sr = StandardSrMs[0];
                 foreach (double c in StandardSrMs)
                     if (Math.Abs(Math.Log(c / width)) < Math.Abs(Math.Log(sr / width))) sr = c;
+                double freq = startMHz + (lo + hi + 1) / 2.0 * binMHz;
+                double loMHz = startMHz + lo * binMHz, hiMHz = startMHz + (hi + 1) * binMHz;
+                // QO-100's beacon (10491.5 MHz, 1500 kS) sits at the low edge of an SDR's capture, where the
+                // SDR's own filter cuts part of it: it looked like 1000 kS at 10491.7. Shown, and tuned, as it is.
+                if (loMHz < BeaconMHz + 0.3 && hiMHz > BeaconMHz - 0.3 && hiMHz < BeaconMHz + 1.2 && width > 0.4)
+                {
+                    freq = BeaconMHz; sr = BeaconSrMs;
+                }
                 list.Add(new Station
                 {
-                    FreqMHz = startMHz + (lo + hi + 1) / 2.0 * binMHz,
+                    FreqMHz = freq,
                     SrMs = sr, Lo = lo, Hi = hi, Peak = (int)peakLevel,
                     Db = (plateau - floor) / LevelsPerDb
                 });
