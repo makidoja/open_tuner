@@ -1194,13 +1194,17 @@ namespace opentuner
             PositionReceiverVideo(rx);
         }
 
-        private void PositionReceiverVideo(int rx)
+        internal void PositionReceiverVideo(int rx)
         {
             if (rx < 0 || rx >= videoHosts.Length) return;
             Panel card = receiverCards[rx];
             Panel host = videoHosts[rx];
             Panel sidebar = receiverControls[rx];
             if (card == null || host == null || sidebar == null || card.IsDisposed)
+                return;
+            // The video is in a full-screen (or quad) window: leave it there. Resizing the main
+            // window had laid it out at its main-window size inside that window (a small picture).
+            if (host.Parent != card)
                 return;
 
             if (sidebar.Dock != DockStyle.Left)

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
@@ -429,6 +429,8 @@ namespace opentuner
                     }
                     catch { }
                 }
+                for (int i = 0; i < 4; i++)
+                    try { form.PositionReceiverVideo(i); } catch { }
                 quadWindow = null;
             };
 
@@ -564,6 +566,8 @@ namespace opentuner
                     host.Anchor = originalAnchor;
                     host.Bounds = originalBounds;
                     host.BringToFront();
+                    // The main window may have changed size meanwhile: lay it out for the card as it is now.
+                    form.PositionReceiverVideo(tuner);
                 }
                 catch
                 {
