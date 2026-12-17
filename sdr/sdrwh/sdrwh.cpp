@@ -174,6 +174,8 @@ static std::mutex g_levelLock;
 static double g_inPow = 0, g_inPeak = 0; static long g_inN = 0;   // the radio's level (5 s window)
 static double g_agcPow = 0, g_agcPeak = 0; static long g_agcN = 0; // the same, for the gain control (1 s window)
 static double g_gainDb = 40;                                       // the gain in use
+static double g_ovPeak = 0;                                        // the highest input sample (5 s window), for the overload warning
+static bool g_overloaded = false;
 
 // ---------------------------------------------------------------- one receiver
 
@@ -652,6 +654,7 @@ static void captureLoop() {
             std::lock_guard<std::mutex> l(g_levelLock);
             g_inPow += pw; g_inN += BLOCK / 4; if (pk > g_inPeak) g_inPeak = pk;
             g_agcPow += pw; g_agcN += BLOCK / 4; if (pk > g_agcPeak) g_agcPeak = pk;
+            if (pk > g_ovPeak) g_ovPeak = pk;
         }
         static FILE* rec = nullptr; static long recLeft = -1; static double recScale = 0;
         if (!g_args.record.empty() && recLeft != 0) {
@@ -710,6 +713,22 @@ static void statusLoop() {
         if (g_ring && now - lastDrop > 5) {
             uint64_t d = g_ring->dropped();
             if (d) logf("SDR: %llu samples dropped in 5 s (this PC is not keeping up)", (unsigned long long)d);
+            // Overload: the input reaches full scale although the gain can go no lower (or is set by hand).
+            // DATV-OT shows these two lines on its top bar.
+            if (g_args.file.empty()) {
+                double peakDb;
+                { std::lock_guard<std::mutex> l(g_levelLock); peakDb = 10 * std::log10(g_ovPeak + 1e-20); g_ovPeak = 0; }
+                double lo = g_dev.gainMaxDb > g_dev.gainMinDb ? g_dev.gainMinDb : 0;
+                bool atLowest = !std::isnan(g_args.gainDb) || g_gainDb <= lo + 0.5;
+                bool over = peakDb > -1.0 && atLowest;
+                if (over && !g_overloaded)
+                    logf("SDR overloaded: the input reaches full scale (%.1f dBFS) %s: add an attenuator (about 10 dB)",
+                         peakDb, std::isnan(g_args.gainDb) ? "even at the lowest gain" : "at the gain set");
+                else if (!over && g_overloaded && peakDb < -3.0)
+                    logf("SDR input level OK again (peaks %.1f dBFS)", peakDb);
+                if (over) g_overloaded = true;
+                else if (peakDb < -3.0) g_overloaded = false;
+            }
             if (g_debug) {
                 std::lock_guard<std::mutex> l(g_levelLock);
                 logf("SDR input: average %.1f dBFS, peak %.1f dBFS%s", g_inN ? 10 * std::log10(g_inPow / g_inN + 1e-20) : -200.0,
