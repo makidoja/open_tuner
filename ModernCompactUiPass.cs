@@ -282,7 +282,7 @@ namespace opentuner
         private static void HookTopBarFit(FlowLayoutPanel left)
         {
             left.SizeChanged += delegate { FitTopBar(left); };
-            left.ControlAdded += delegate { FitTopBar(left); };
+            left.ControlAdded += delegate { topBarStage = -1; FitTopBar(left); };
             // LNB buttons appear/disappear with the hardware, so re-check now and then.
             Timer recheck = new Timer { Interval = 1000 };
             recheck.Tick += delegate
@@ -293,6 +293,9 @@ namespace opentuner
             recheck.Start();
         }
 
+        // Works out which stage fits by measuring, without changing the bar, and changes it only when the
+        // stage changes. (It used to try each stage on the bar itself, once a second and on every resize:
+        // on a narrow window the buttons visibly jumped between full and short labels, i.e. flickered.)
         private static void FitTopBar(FlowLayoutPanel left)
         {
             if (fittingTopBar || left.IsDisposed || left.ClientSize.Width <= 0) return;
@@ -302,12 +305,11 @@ namespace opentuner
                 int chosen = 3;
                 for (int stage = 0; stage <= 3; stage++)
                 {
-                    ApplyTopBarStage(left, stage);
-                    if (TopBarRequiredWidth(left) <= left.ClientSize.Width) { chosen = stage; break; }
+                    if (TopBarRequiredWidth(left, stage) <= left.ClientSize.Width) { chosen = stage; break; }
                 }
-                ApplyTopBarStage(left, chosen);
                 if (chosen != topBarStage)
                 {
+                    ApplyTopBarStage(left, chosen);
                     topBarStage = chosen;
                     Serilog.Log.Information("Top bar fit: width {Width}, compact stage {Stage}", left.ClientSize.Width, chosen);
                 }
@@ -332,24 +334,37 @@ namespace opentuner
                     continue;
                 }
                 if (!(c is Button) && !(c is CheckBox)) continue;
-                for (int i = 0; i < ShortLabels.GetLength(0); i++)
-                {
-                    string full = ShortLabels[i, 0], shortText = ShortLabels[i, 1];
-                    string wanted = stage >= 2 ? shortText : full;
-                    if ((c.Text == full || c.Text == shortText) && c.Text != wanted)
-                        c.Text = wanted;
-                }
+                string wanted = LabelForStage(c.Text, stage);
+                if (wanted != null && c.Text != wanted)
+                    c.Text = wanted;
             }
             left.ResumeLayout(true);
         }
 
-        private static int TopBarRequiredWidth(FlowLayoutPanel left)
+        // The label a top-bar button has at this stage (null: not one of the shortened buttons).
+        private static string LabelForStage(string text, int stage)
+        {
+            for (int i = 0; i < ShortLabels.GetLength(0); i++)
+            {
+                string full = ShortLabels[i, 0], shortText = ShortLabels[i, 1];
+                if (text == full || text == shortText) return stage >= 2 ? shortText : full;
+            }
+            return null;
+        }
+
+        // The width the bar would need at this stage, measured without changing it.
+        private static int TopBarRequiredWidth(FlowLayoutPanel left, int stage)
         {
             int total = left.Padding.Horizontal;
             foreach (Control c in left.Controls)
             {
-                if (!c.Visible) continue;
+                bool visible = c.Name == "ModernHardwareLabel" ? stage < 1 :
+                               c.Name == "ModernBrandLabel" ? stage < 3 : c.Visible;
+                if (!visible) continue;
                 int width = c.AutoSize ? c.GetPreferredSize(Size.Empty).Width : c.Width;
+                string wanted = (c is Button || c is CheckBox) ? LabelForStage(c.Text, stage) : null;
+                if (wanted != null && wanted != c.Text)
+                    width += TextRenderer.MeasureText(wanted, c.Font).Width - TextRenderer.MeasureText(c.Text, c.Font).Width;
                 total += width + c.Margin.Horizontal;
             }
             return total;
