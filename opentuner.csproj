@@ -389,6 +389,7 @@
       <DependentUpon>externalToolsManager.cs</DependentUpon>
     </Compile>
     <Compile Include="MediaPlayers\FFMPEG\FFMPEGMediaPlayer.cs" />
+    <Compile Include="MediaPlayers\VolumeCurve.cs" />
     <Compile Include="MainForm.cs">
       <SubType>Form</SubType>
     </Compile>

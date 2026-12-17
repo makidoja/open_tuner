@@ -158,7 +158,7 @@ namespace opentuner.MediaPlayers.VLC
             if (videoView.MediaPlayer == null)
                 return;
 
-            videoView.MediaPlayer.Volume = player_volume;
+            videoView.MediaPlayer.Volume = VolumeCurve.CubicVolume(player_volume);
 
             MediaStatus media_status = new MediaStatus();
 
@@ -322,7 +322,7 @@ namespace opentuner.MediaPlayers.VLC
             player_volume = Volume;
 
             if (videoView.MediaPlayer != null)
-                videoView.MediaPlayer.Volume = player_volume;
+                videoView.MediaPlayer.Volume = VolumeCurve.CubicVolume(player_volume);   // the slider is in dB
         }
 
         public override int GetVolume()

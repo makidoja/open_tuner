@@ -86,7 +86,7 @@ namespace opentuner.MediaPlayers.FFMPEG
                 Log.Warning(ex, "FFMPEG : Could not start playback after open");
             }
 
-            player.Audio.Volume = player_volume;
+            player.Audio.Volume = VolumeCurve.LinearVolume(player_volume);
 
             MediaStatus media_status = new MediaStatus();
 
@@ -157,7 +157,7 @@ namespace opentuner.MediaPlayers.FFMPEG
         public override void SetVolume(int Volume)
         {
             player_volume = Volume;
-            player.Audio.Volume = Volume;
+            player.Audio.Volume = VolumeCurve.LinearVolume(Volume);   // the slider is in dB
         }
 
         public override int GetVolume()

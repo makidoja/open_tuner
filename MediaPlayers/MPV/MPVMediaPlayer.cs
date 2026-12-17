@@ -400,7 +400,8 @@ namespace opentuner.MediaPlayers.MPV
             {
                 try
                 {
-                    LibMpv.mpv_set_option(_mpvHandle, LibMpv.GetUtf8Bytes("volume"), mpv_format.MPV_FORMAT_INT64, ref _volume);
+                    long mpvVolume = VolumeCurve.CubicVolume(Volume);   // the slider is in dB
+                    LibMpv.mpv_set_option(_mpvHandle, LibMpv.GetUtf8Bytes("volume"), mpv_format.MPV_FORMAT_INT64, ref mpvVolume);
                 }
                 catch (Exception ex)
                 {

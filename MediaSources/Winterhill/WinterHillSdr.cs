@@ -138,7 +138,7 @@ namespace opentuner.MediaSources.WinterHill
                 };
                 Log.Information("SDR: starting {Exe} {Args}", exe, psi.Arguments);
                 _sdrProcess = new Process { StartInfo = psi, EnableRaisingEvents = true };
-                _sdrProcess.OutputDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Information("SDR: " + e.Data); };
+                _sdrProcess.OutputDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) { Log.Information("SDR: " + e.Data); NoteSdrLine(e.Data); } };
                 _sdrProcess.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Information("SDR: " + e.Data); };
                 _sdrProcess.Exited += (s, e) =>
                 {
@@ -173,11 +173,21 @@ namespace opentuner.MediaSources.WinterHill
             return true;
         }
 
+        // sdrwh reports an overloaded input (full scale even at its lowest gain): shown on the top bar.
+        public bool SdrOverloaded { get; private set; }
+
+        private void NoteSdrLine(string line)
+        {
+            if (line.Contains("SDR overloaded")) SdrOverloaded = true;
+            else if (line.Contains("SDR input level OK again")) SdrOverloaded = false;
+        }
+
         // A clean stop ("quit"), so the radio is released; forced after 6 s.
         public void StopSdr()
         {
             Process p = _sdrProcess;
             _sdrProcess = null;
+            SdrOverloaded = false;
             if (p == null || !_sdrStartedHere) return;
             try
             {

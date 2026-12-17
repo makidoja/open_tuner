@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
@@ -93,13 +93,26 @@ namespace opentuner
             lnb2A.Visible = false;
             lnb2B.Visible = false;
 
+            Color hardwareNormalColour = hardwareLabel.ForeColor;
+            ToolTip hardwareTips = new ToolTip();
             Timer refresh = new Timer { Interval = 500 };
             refresh.Tick += delegate
             {
                 if (form.IsDisposed) { refresh.Stop(); refresh.Dispose(); return; }
 
                 string hardware = backend.BackendHardwareName;
-                hardwareLabel.Text = string.IsNullOrWhiteSpace(hardware) ? "HW: —" : "HW: " + hardware;
+                string hwText = string.IsNullOrWhiteSpace(hardware) ? "HW: —" : "HW: " + hardware;
+                if (hardwareLabel.Text != hwText) hardwareLabel.Text = hwText;
+                // SDR on this PC: an overloaded input is shown in amber, with what to do.
+                bool overload = hwText.Contains("OVERLOAD");
+                Color hwColour = overload ? Color.FromArgb(255, 190, 60) : hardwareNormalColour;
+                if (hardwareLabel.ForeColor != hwColour)
+                {
+                    hardwareLabel.ForeColor = hwColour;
+                    hardwareTips.SetToolTip(hardwareLabel, overload ?
+                        "The SDR's input reaches full scale even at its lowest gain: the picture breaks up.\r\n" +
+                        "Add an attenuator (about 10 dB) between the LNB and the SDR, or lower the gain in Source Settings." : "");
+                }
 
                 bool enabled = backend.BackendSupportsLnbPower;
                 bool dual = enabled && backend.BackendDualPicoTunerEnabled;
