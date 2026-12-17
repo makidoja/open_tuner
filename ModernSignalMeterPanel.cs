@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
@@ -98,7 +98,12 @@ namespace opentuner
         {
             // Control.Visible is false when any parent is hidden, so this is
             // only true while this receiver's Signal tab is actually showing.
-            if (IsDisposed || !IsHandleCreated || !Visible) return;
+            if (IsDisposed || !IsHandleCreated) return;
+            // Hidden (another tab, or the receiver not shown): check 4 times a second instead of 60
+            // (four receivers' meters woke the UI 240 times a second while nobody was looking).
+            int wanted = Visible ? 16 : 250;
+            if (timer.Interval != wanted) timer.Interval = wanted;
+            if (!Visible) return;
             ModernTunerDiagnostics.RequestFastMeters();
 
             ModernTunerDiagnosticSnapshot s = ModernTunerDiagnostics.GetSnapshot(tuner);
@@ -439,10 +444,8 @@ namespace opentuner
         // status has no constellation points.
         private void DrawIpSummary(Graphics g, Rectangle box)
         {
-            using (SolidBrush back = new SolidBrush(Color.FromArgb(7, 19, 31)))
-                g.FillRectangle(back, box);
-            using (Pen rim = new Pen(GridColour, 1f))
-                g.DrawRectangle(rim, box.Left, box.Top, box.Width - 1, box.Height - 1);
+            g.FillRectangle(FaceBrush, box);
+            g.DrawRectangle(BoxRimPen, box.Left, box.Top, box.Width - 1, box.Height - 1);
             Font font = box.Width >= 120 ? ValueFont : SmallFont;
             int lineHeight = TextRenderer.MeasureText("Ag", font).Height + 2;
             int y = box.Top + 6;
@@ -531,10 +534,8 @@ namespace opentuner
             float cx = face.Left + size / 2f, cy = face.Top + size / 2f;
             float radius = size / 2f;
 
-            using (SolidBrush faceBrush = new SolidBrush(Color.FromArgb(7, 19, 31)))
-                g.FillEllipse(faceBrush, face);
-            using (Pen rim = new Pen(GridColour, 1.5f))
-                g.DrawEllipse(rim, face);
+            g.FillEllipse(FaceBrush, face);
+            g.DrawEllipse(DialRimPen, face);
 
             if (!available[index])
             {
@@ -557,7 +558,7 @@ namespace opentuner
             DrawZone(g, arc, 0, 0.33, Color.FromArgb(220, 60, 50), zoneWidth);
             DrawZone(g, arc, 0.33, 0.66, Color.FromArgb(235, 180, 40), zoneWidth);
             DrawZone(g, arc, 0.66, 1.0, Color.FromArgb(60, 200, 90), zoneWidth);
-            using (Pen tick = new Pen(MutedColour, 1f))
+            Pen tick = TickPen;
             {
                 for (int t = 0; t <= 10; t++)
                 {
@@ -592,8 +593,7 @@ namespace opentuner
                     cy + (float)Math.Sin(needleAngle) * (arcRadius - 2));
             }
             float hub = Math.Max(5f, size / 9f);
-            using (SolidBrush hubBrush = new SolidBrush(Color.FromArgb(70, 85, 100)))
-                g.FillEllipse(hubBrush, cx - hub / 2, cy - hub / 2, hub, hub);
+            g.FillEllipse(HubBrush, cx - hub / 2, cy - hub / 2, hub, hub);
 
             // Value in the gap at the bottom of the dial; name underneath.
             Rectangle valueRect = new Rectangle(face.Left, (int)(cy + radius * 0.35f), face.Width,
@@ -605,6 +605,15 @@ namespace opentuner
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding |
                 TextFormatFlags.EndEllipsis);
         }
+
+        // Made once, not on every repaint (the meters redraw up to 60 times a second while shown).
+        private static readonly SolidBrush FaceBrush = new SolidBrush(Color.FromArgb(7, 19, 31));
+        private static readonly Pen BoxRimPen = new Pen(GridColour, 1f);
+        private static readonly Pen DialRimPen = new Pen(GridColour, 1.5f);
+        private static readonly Pen TickPen = new Pen(MutedColour, 1f);
+        private static readonly SolidBrush HubBrush = new SolidBrush(Color.FromArgb(70, 85, 100));
+        private static readonly Pen LedRimPen = new Pen(Color.FromArgb(10, 20, 30), 1.5f);
+        private static readonly SolidBrush ShineBrush = new SolidBrush(Color.FromArgb(120, 255, 255, 255));
 
         private static double Angle(double value)
         {
@@ -633,12 +642,10 @@ namespace opentuner
             Color dark = Color.FromArgb(core.R / 2, core.G / 2, core.B / 2);
             using (LinearGradientBrush fill = new LinearGradientBrush(led, ControlPaint.Light(core), dark, 60f))
                 g.FillEllipse(fill, led);
-            using (Pen rim = new Pen(Color.FromArgb(10, 20, 30), 1.5f))
-                g.DrawEllipse(rim, led);
+            g.DrawEllipse(LedRimPen, led);
             // Small highlight so it reads as a lamp.
             int h = Math.Max(3, d / 4);
-            using (SolidBrush shine = new SolidBrush(Color.FromArgb(120, 255, 255, 255)))
-                g.FillEllipse(shine, led.Left + d / 4, led.Top + d / 6, h, h);
+            g.FillEllipse(ShineBrush, led.Left + d / 4, led.Top + d / 6, h, h);
             Size size = TextRenderer.MeasureText(label, LedFont);
             TextRenderer.DrawText(g, label, LedFont, new Point(centre.X - size.Width / 2, led.Bottom + 2),
                 TextColour, TextFormatFlags.NoPadding);

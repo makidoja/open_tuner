@@ -219,8 +219,7 @@ namespace opentuner
             g.Clear(Surface);
 
             Rectangle plot = new Rectangle(12, 8, Math.Max(20, Width - 24), Math.Max(30, Height - 34));
-            using (Pen border = new Pen(Border))
-                g.DrawRectangle(border, plot);
+            g.DrawRectangle(BorderPen, plot);
 
             ushort[] localFft;
             List<signal.Sig> localSignals;
@@ -232,10 +231,8 @@ namespace opentuner
 
             if (!connected || localFft == null)
             {
-                using (Font f = new Font("Segoe UI Semibold", 9f))
-                using (Brush b = new SolidBrush(Muted))
-                    g.DrawString(sdrMode ? "SDR spectrum — waiting for the SDR (press CONNECT with the SDR receiver)…" :
-                        "BATC wideband spectrum — connecting…", f, b, plot.Left + 10, plot.Top + 10);
+                g.DrawString(sdrMode ? "SDR spectrum — waiting for the SDR (press CONNECT with the SDR receiver)…" :
+                        "BATC wideband spectrum — connecting…", FontSemi9, MutedBrush, plot.Left + 10, plot.Top + 10);
                 if (!sdrMode) DrawBandPlan(g, plot);
                 DrawReceiverSplit(g, plot);
                 DrawAxis(g, plot);
@@ -251,11 +248,28 @@ namespace opentuner
             DrawAxis(g, plot);
         }
 
+        // Made once, not on every repaint (fonts above all are costly to create; the spectrum repaints
+        // several times a second).
+        private static readonly Font FontSemi9 = new Font("Segoe UI Semibold", 9f);
+        private static readonly Font FontSemi7 = new Font("Segoe UI Semibold", 7f);
+        private static readonly Font FontSemi75 = new Font("Segoe UI Semibold", 7.5f);
+        private static readonly Font FontAxis = new Font("Segoe UI", 7.5f);
+        private static readonly Pen BorderPen = new Pen(Border);
+        private static readonly Brush MutedBrush = new SolidBrush(Muted);
+        private static readonly Brush TextBrush = new SolidBrush(Text);
+        private static readonly Pen GridPen = new Pen(Color.FromArgb(55, 142, 165, 190)) { DashStyle = DashStyle.Dot };
+        private static readonly Pen BandEdgePen = new Pen(Color.FromArgb(110, 142, 165, 190), 1f) { DashStyle = DashStyle.Dash };
+        private static readonly Brush BandTextBrush = new SolidBrush(Color.FromArgb(235, 242, 247, 252));
+        private static readonly Pen SplitPen = new Pen(Color.FromArgb(150, 190, 205, 220), 1f) { DashStyle = DashStyle.Dash };
+        private static readonly Brush SplitBrush = new SolidBrush(Color.FromArgb(215, 220, 230, 240));
+        private static readonly Pen TraceEdgePen = new Pen(Accent2, 1.4f);
+        private static readonly Brush BlockBrush = new SolidBrush(Color.FromArgb(35, Accent2));
+        private static readonly Pen BlockPen = new Pen(Color.FromArgb(135, Accent2));
+
         private void DrawGrid(Graphics g, Rectangle plot)
         {
-            using (Pen p = new Pen(Color.FromArgb(55, 142, 165, 190)))
+            Pen p = GridPen;
             {
-                p.DashStyle = DashStyle.Dot;
                 for (int i = 1; i < 4; i++)
                 {
                     int y = plot.Top + (plot.Height * i / 4);
@@ -291,10 +305,10 @@ namespace opentuner
         private void DrawBandPlan(Graphics g, Rectangle plot)
         {
             int top = plot.Bottom - BandStripHeight;
-            using (Pen edge = new Pen(Color.FromArgb(110, 142, 165, 190), 1f) { DashStyle = DashStyle.Dash })
-            using (Font f = new Font("Segoe UI Semibold", 7f))
+            Pen edge = BandEdgePen;
+            Font f = FontSemi7;
+            Brush text = BandTextBrush;
             using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-            using (Brush text = new SolidBrush(Color.FromArgb(235, 242, 247, 252)))
             {
                 for (int i = 0; i < BandNames.Length; i++)
                 {
@@ -321,11 +335,10 @@ namespace opentuner
 
         private void DrawReceiverSplit(Graphics g, Rectangle plot)
         {
-            using (Pen p = new Pen(Color.FromArgb(150, 190, 205, 220), 1f))
-            using (Font f = new Font("Segoe UI Semibold", 7.5f))
-            using (Brush b = new SolidBrush(Color.FromArgb(215, 220, 230, 240)))
+            Pen p = SplitPen;
+            Font f = FontSemi75;
+            Brush b = SplitBrush;
             {
-                p.DashStyle = DashStyle.Dash;
                 for (int rx = 0; rx < receiverCount; rx++)
                 {
                     float laneTop = plot.Top + (plot.Height * rx / (float)receiverCount);
@@ -357,8 +370,7 @@ namespace opentuner
                 Color.FromArgb(185, Accent2), Color.FromArgb(55, Accent)))
                 g.FillPolygon(fill, points);
 
-            using (Pen edge = new Pen(Accent2, 1.4f))
-                g.DrawLines(edge, points.Skip(1).Take(points.Length - 2).ToArray());
+            g.DrawLines(TraceEdgePen, points.Skip(1).Take(points.Length - 2).ToArray());
         }
 
         // Show callsign and BATC beacon-relative power density (dBb) above
@@ -366,10 +378,10 @@ namespace opentuner
         // not receiver MER or an absolute dBm measurement.
         private void DrawSignals(Graphics g, Rectangle plot, List<signal.Sig> localSignals)
         {
-            using (Font labelFont = new Font("Segoe UI Semibold", 7.5f))
-            using (Brush labelBrush = new SolidBrush(Text))
-            using (Brush blockBrush = new SolidBrush(Color.FromArgb(35, Accent2)))
-            using (Pen blockPen = new Pen(Color.FromArgb(135, Accent2)))
+            Font labelFont = FontSemi75;
+            Brush labelBrush = TextBrush;
+            Brush blockBrush = BlockBrush;
+            Pen blockPen = BlockPen;
             {
                 // Two label rows at the top and two at the bottom: a label that would
                 // overlap its neighbour drops to the second row instead of vanishing.
@@ -472,9 +484,9 @@ namespace opentuner
                 float top = plot.Top + (plot.Height * rx / (float)receiverCount);
                 float bottom = plot.Top + (plot.Height * (rx + 1) / (float)receiverCount);
                 Color colour = colours[rx];
+                Font f = FontSemi75;
                 using (Pen p = new Pen(colour, 2f))
                 using (Brush b = new SolidBrush(colour))
-                using (Font f = new Font("Segoe UI Semibold", 7.5f))
                 {
                     g.DrawLine(p, x, top, x, bottom);
                     g.DrawLine(p, x - 4, top + 3, x, top);
@@ -493,8 +505,8 @@ namespace opentuner
 
         private void DrawAxis(Graphics g, Rectangle plot)
         {
-            using (Font f = new Font("Segoe UI", 7.5f))
-            using (Brush b = new SolidBrush(Muted))
+            Font f = FontAxis;
+            Brush b = MutedBrush;
             {
                 double start = StartMHz, span = SpanMHz;
                 double step = span > 6 ? 1.0 : span > 3 ? 0.5 : span > 1.2 ? 0.25 : 0.1;

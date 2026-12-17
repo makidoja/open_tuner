@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -47,6 +47,12 @@ namespace opentuner
             Invalidate();
         }
 
+        // Made once, not on every repaint.
+        private static readonly Pen BorderPen = new Pen(Color.FromArgb(65, 95, 120));
+        private static readonly Pen AxisPen = new Pen(Color.FromArgb(55, 110, 135));
+        private static readonly Brush DotBrush = new SolidBrush(Color.FromArgb(255, 218, 48));
+        private static readonly Brush TextBrush = new SolidBrush(Color.FromArgb(225, 235, 245));
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
@@ -58,10 +64,8 @@ namespace opentuner
             // mode label centred underneath. A box 2 px narrower than tall is square.
             int side = Math.Max(10, Math.Min(Width - 20, Height - 22));
             Rectangle plot = new Rectangle((Width - side) / 2, 1, side, side);
-            using (Pen border = new Pen(Color.FromArgb(65, 95, 120)))
-            using (Pen axis = new Pen(Color.FromArgb(55, 110, 135)))
-            using (Brush dot = new SolidBrush(Color.FromArgb(255, 218, 48)))
-            using (Brush text = new SolidBrush(Color.FromArgb(225, 235, 245)))
+            Pen border = BorderPen, axis = AxisPen;
+            Brush dot = DotBrush, text = TextBrush;
             {
                 g.DrawRectangle(border, plot);
                 int cx = plot.Left + plot.Width / 2;
