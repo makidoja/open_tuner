@@ -562,8 +562,10 @@ namespace opentuner
             };
             serviceLabels[tuner] = new Label { Name = "ModernReceiverService" + tuner, Text = "Waiting", Location = new Point(120, 55), Size = new Size(220, 24), ForeColor = Muted };
             controls.Controls.Add(serviceLabels[tuner]);
-            merLabels[tuner] = new Label { Text = "MER  — dB", Location = new Point(350, 55), Size = new Size(95, 24), ForeColor = Text };
+            merLabels[tuner] = new Label { Cursor = Cursors.Hand, Text = "MER  — dB", Location = new Point(350, 55), Size = new Size(95, 24), ForeColor = Text };
             controls.Controls.Add(merLabels[tuner]);
+            merLabels[tuner].Click += delegate { ModernLastHeard.ShowWindow(this); };
+            streamTips.SetToolTip(merLabels[tuner], "Click for the MER history and the Last heard list");
             marginLabels[tuner] = new Label { Text = "Margin  — dB", Location = new Point(445, 55), AutoSize = true, MinimumSize = new Size(100, 24), ForeColor = Text };
             controls.Controls.Add(marginLabels[tuner]);
 
@@ -1290,6 +1292,7 @@ namespace opentuner
         {
             if (data == null || tuner < 0 || tuner >= lastData.Length) return;
             lastData[tuner] = data;
+            ModernLastHeard.Record(tuner, data);   // MER history and the Last heard list
             if (IsDisposed) return;
             if (InvokeRequired) BeginInvoke((MethodInvoker)delegate { ApplyData(tuner, data); }); else ApplyData(tuner, data);
         }

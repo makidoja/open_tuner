@@ -21,7 +21,7 @@ namespace opentuner
 
         // The spectrum's source: QO-100 (BATC wideband spectrum) or SDR (sdrwh on this PC).
         public class SpectrumSourceSettings { public bool Sdr = false; }
-        private static Button sourceQo, sourceSdr;
+        private static Button sourceQo, sourceSdr, heardButton;
         private static string qoTitle;
 
         private static readonly Color SwitchOn = Color.FromArgb(28, 139, 253);
@@ -227,10 +227,13 @@ namespace opentuner
 
             sourceQo = MakeSourceButton(card, "QO-100");
             sourceSdr = MakeSourceButton(card, "SDR");
+            heardButton = MakeSourceButton(card, "HEARD");
+            heardButton.Click += delegate { ModernLastHeard.ShowWindow(card.FindForm()); };
             stripTips = stripTips ?? new ToolTip();
             stripTips.SetToolTip(sourceQo, "BATC wideband spectrum of QO-100");
             stripTips.SetToolTip(sourceSdr, "Spectrum from the SDR on this PC (receiver type: SDR on this PC), for use away from QO-100.\r\n" +
                 MediaSources.WinterHill.WinterHillSource.OnAirCredit);
+            stripTips.SetToolTip(heardButton, "Last heard stations and each receiver's MER over the last 10 minutes");
             sourceQo.Click += delegate { SetSpectrumSource(false, true); };
             sourceSdr.Click += delegate { SetSpectrumSource(true, true); };
             bool startSdr = false;
@@ -444,6 +447,11 @@ namespace opentuner
             {
                 sourceSdr.Location = new Point(12 + 58 + 2, 3);
                 sourceSdr.BringToFront();
+            }
+            if (heardButton != null && !heardButton.IsDisposed)
+            {
+                heardButton.Location = new Point(12 + 2 * (58 + 2) + 8, 3);
+                heardButton.BringToFront();
             }
 
             // One layout authority for one to four receiver rows. The control
