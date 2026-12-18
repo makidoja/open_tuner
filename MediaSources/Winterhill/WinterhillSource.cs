@@ -433,9 +433,11 @@ namespace opentuner.MediaSources.WinterHill
         {
             if (Override)
             {
-//                for (int i = 0; i < _settings.DefaultMuted.Count(); i++)
-                for (int i = 0; i < hw_device; i++)
+                // Every receiver that has controls (hw_device is the receiver TYPE, 1-3, not a count:
+                // an SDR or Winter Hill UDP with 2 receivers ran into a missing third one).
+                for (int i = 0; i < _tuner_properties.Length; i++)
                 {
+                    if (_tuner_properties[i] == null) continue;
                     preMute[i] = (int)_settings.DefaultVolume[i];                           // save DefaultVolume in preMute
                     _tuner_properties[i].UpdateValue("volume_slider_" + i.ToString(), "0"); // side effect: will set DefaultVolume to 0
                     _tuner_properties[i].UpdateMuteButtonColor("media_controls_" + i.ToString(), Color.PaleVioletRed);
