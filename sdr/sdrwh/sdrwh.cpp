@@ -578,6 +578,13 @@ static bool retuneRadio(double centreIf) {
     return true;
 }
 
+// Home position: the spectrum (the middle 90 % of the capture) starts at 10490.2 MHz, so the beacon
+// is always at its left. With no rate known yet, the middle of the narrowband transponder.
+static double homeIf(long long loKhz, double fs) {
+    double leftKhz = 10490200, centreKhz = fs > 0 ? leftKhz + fs * 0.45 / 1000.0 : 10495000;
+    return (centreKhz - loKhz) * 1000.0 + g_lnbErrHz;
+}
+
 // A tune from the controller: place the channel; move the radio only when the station is outside it.
 static void tune(int n, const std::string& from, long long freqKhz, long long loKhz, int srKs) {
     Receiver& r = *g_rx[n];
@@ -589,15 +596,18 @@ static void tune(int n, const std::string& from, long long freqKhz, long long lo
     }
     logf("%s: %.3f MHz, %d kS", r.name.c_str(), freqKhz / 1000.0, srKs);
     if (!g_ring) {
-        // The first tune: the radio starts on the middle of QO-100's narrowband transponder when it is
-        // wide enough to take it all in (10495 MHz), else on this station.
-        double band = (10495000 - loKhz) * 1000.0 + g_lnbErrHz;
-        if (!openRadio(band)) return;
+        // The first tune: the radio starts with the beacon at the left of the spectrum (10490.2 MHz at
+        // the left edge), so QO-100's narrowband transponder runs from there to the right; a station
+        // outside that moves it onto the station.
+        if (!openRadio(homeIf(loKhz, g_args.rate > 0 ? g_args.rate : 0))) return;
         if (!g_src) { /* a recording: it is where it is */ }
-        else
-        if (std::fabs(ifHz + g_lnbErrHz - g_centreIf) > usableHz(srKs)) retuneRadio(ifHz + g_lnbErrHz);
+        else {
+            double home = homeIf(loKhz, g_fs);
+            if (std::fabs(home - g_centreIf) > 1000 && !retuneRadio(home)) return;   // the rate is known now
+            if (std::fabs(ifHz + g_lnbErrHz - g_centreIf) > usableHz(srKs)) retuneRadio(ifHz + g_lnbErrHz);
+        }
     } else if (g_src && std::fabs(ifHz + g_lnbErrHz - g_centreIf) > usableHz(srKs)) {
-        double band = (10495000 - loKhz) * 1000.0 + g_lnbErrHz;
+        double band = homeIf(loKhz, g_fs);
         double c = std::fabs(ifHz + g_lnbErrHz - band) <= usableHz(srKs) ? band : ifHz + g_lnbErrHz;
         if (!retuneRadio(c)) return;
         for (auto& o : g_rx) {
