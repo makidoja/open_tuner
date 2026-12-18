@@ -128,11 +128,9 @@ class Capture:
         def clash(c):
             return any(abs(f + err - c) < sr * 600.0 + 15e3 for f, sr in wanted.values())
 
-        # Home: the spectrum (the middle 90 %) starting at 10490.2 MHz, so the beacon is at its left,
-        # when every station fits there (and none sits on the centre).
-        lo_khz = next((rx.offset_khz for rx in RECEIVERS if rx.offset_khz), 9750000)
-        home = (10490.2e6 + 0.45 * self.fs) - lo_khz * 1000.0 + err
-        if not clash(home) and all(abs(f + err - home) <= self.usable_hz(sr) for f, sr in wanted.values()):
+        # QO-100 home (see _home): when every station is on it (and none sits on the centre).
+        home = self._home()
+        if not clash(home) and all(self._on_home(f, sr) for f, sr in wanted.values()):
             return home
 
         if clash(centre):
@@ -143,10 +141,26 @@ class Capture:
                     break
         return centre
 
+    def _home(self):
+        """QO-100 home: the spectrum (the middle 90 %) starts at the beacon's left edge (10491.5 MHz,
+        1500 kS with roll-off: 10490.5 MHz), so the transponder runs to its right. IF Hz."""
+        lo_khz = next((rx.offset_khz for rx in RECEIVERS if rx.offset_khz), 9750000)
+        return (10490.5e6 + 0.45 * self.fs) - lo_khz * 1000.0 + self.lnb_error_hz()
+
+    def _on_home(self, if_hz, sr_ks):
+        """A QO-100 station wholly on the home spectrum (stations elsewhere are centred instead)."""
+        lo_khz = next((rx.offset_khz for rx in RECEIVERS if rx.offset_khz), 9750000)
+        down_khz = if_hz / 1000.0 + lo_khz
+        off = if_hz + self.lnb_error_hz() - self._home()
+        return (10489500 <= down_khz <= 10500000 and off - sr_ks * 675.0 >= -0.45 * self.fs - 20e3
+                and off + sr_ks * 675.0 <= 0.45 * self.fs)
+
     def _fits(self, if_hz, sr_ks):
         if self.centre_hz is None:
             return False
-        return abs(if_hz + self.lnb_error_hz() - self.centre_hz) <= self.usable_hz(sr_ks)
+        if abs(if_hz + self.lnb_error_hz() - self.centre_hz) <= self.usable_hz(sr_ks):
+            return True
+        return abs(self.centre_hz - self._home()) < 1000 and self._on_home(if_hz, sr_ks)
 
     def set_channel(self, n, if_hz, sr_ks, scan_khz=0.0):
         """Tune channel n; re-place (restart) the capture if the station is outside it.
