@@ -91,6 +91,7 @@ namespace opentuner
             levelSwitch.MinimumLevel = LogEventLevel.Information;
             Log.Information("Starting OpenTuner Modern concept UI");
             levelSwitch.MinimumLevel = lastMinimumLevel;
+            if (!ModernScreenshotMode.Active) ProcessCleanup.EndLeftovers();   // a hidden earlier DATV-OT / sdrwh holding the ports
 
             string logDirectory = AppDomain.CurrentDomain.BaseDirectory + "logs\\";
             if (Directory.Exists(logDirectory))
@@ -200,7 +201,9 @@ namespace opentuner
             }
             finally
             {
-                Log.CloseAndFlush();
+                // Settings are saved by now: end the process, so no receiver / stream thread keeps a
+                // hidden DATV-OT running (the next start could not open its ports).
+                ProcessCleanup.ExitNow(0);
             }
         }
     }

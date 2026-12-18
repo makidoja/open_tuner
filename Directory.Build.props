@@ -34,6 +34,7 @@
     <Compile Include="ModernConceptRuntimeFixes.cs" Condition="Exists('ModernConceptRuntimeFixes.cs')" />
     <Compile Include="ExtraFeatures\BATCSpectrum\SdrSpectrum.cs" Condition="Exists('ExtraFeatures\BATCSpectrum\SdrSpectrum.cs')" />
     <Compile Include="ModernLastHeard.cs" Condition="Exists('ModernLastHeard.cs')" />
+    <Compile Include="ProcessCleanup.cs" Condition="Exists('ProcessCleanup.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillSdr.cs" Condition="Exists('MediaSources\Winterhill\WinterHillSdr.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillModernSupport.cs" Condition="Exists('MediaSources\Winterhill\WinterHillModernSupport.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillModernHardware.cs" Condition="Exists('MediaSources\Winterhill\WinterHillModernHardware.cs')" />

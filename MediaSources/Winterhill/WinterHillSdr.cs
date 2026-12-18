@@ -145,6 +145,7 @@ namespace opentuner.MediaSources.WinterHill
                     try { Log.Information("SDR: sdrwh stopped (exit code {Code})", _sdrProcess.ExitCode); } catch { }
                 };
                 _sdrProcess.Start();
+                ProcessCleanup.EndWithDatvOt(_sdrProcess);   // ends with DATV-OT, even after a crash
                 _sdrProcess.BeginOutputReadLine();
                 _sdrProcess.BeginErrorReadLine();
                 _sdrStartedHere = true;

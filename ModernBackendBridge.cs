@@ -99,6 +99,11 @@ namespace opentuner
             catch (SocketException ex)
             {
                 Log.Error(ex, "[CONNECT-DIAG] Socket exception connecting source");
+                if (videoSource != null)
+                {
+                    try { source_connected = true; BackendDisconnectSource(false); }
+                    catch (Exception cleanup) { Log.Warning(cleanup, "[CONNECT-DIAG] Cleaning up after the failed connect"); }
+                }
                 source_connected = false;
 
                 string message;
@@ -122,6 +127,13 @@ namespace opentuner
             catch (Exception ex)
             {
                 Log.Error(ex, "[CONNECT-DIAG] Exception connecting source");
+                // Undo what had started (the SDR, its players, stream windows): a half-connected source
+                // kept playing with the window showing not connected (and no stream info).
+                if (videoSource != null)
+                {
+                    try { source_connected = true; BackendDisconnectSource(false); }
+                    catch (Exception cleanup) { Log.Warning(cleanup, "[CONNECT-DIAG] Cleaning up after the failed connect"); }
+                }
                 source_connected = false;
                 MessageBox.Show(
                     "DATV-OT could not initialise the selected receiver source.\r\n\r\n" + ex.Message,
@@ -543,6 +555,9 @@ namespace opentuner
 
         public void BackendShutdown()
         {
+            // Stop the receiver properly (the SDR gets "quit" and releases the radio) before closing.
+            try { BackendDisconnectSource(false); }
+            catch (Exception ex) { Log.Warning(ex, "Disconnecting on exit"); }
             try
             {
                 Form1_FormClosing(this, new FormClosingEventArgs(CloseReason.ApplicationExitCall, false));
