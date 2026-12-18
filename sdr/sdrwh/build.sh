@@ -9,7 +9,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 COMMIT=485ae9f469c4101073bbd53124950554a9cd122e
 git -c core.autocrlf=false clone -q --filter=blob:none --no-checkout https://github.com/HB9IIU/SDR-Tiouner "$WORK/st"
-git -C "$WORK/st" sparse-checkout set core LICENSE ADDITIONAL-TERMS.md
+git -C "$WORK/st" sparse-checkout set core LICENSE ADDITIONAL-TERMS.md third_party/radio-libs
 git -C "$WORK/st" checkout -q "$COMMIT"
 S="$WORK/st/core/src"
 SRC=""
@@ -41,6 +41,14 @@ case "$(uname -s)" in
   *) EXE=sdrwh; LIBS="-lpthread -ldl" ;;
 esac
 g++ "$@" -o "$OUT/$EXE" "$WORK"/obj/*.o $USBLIBS $LIBS
+case "$(uname -s)" in
+  MINGW*|MSYS*)
+    # The radio libraries SDR-Tiouner ships for Windows (RTL-SDR, Airspy, Airspy HF+, BladeRF, LimeSDR,
+    # PlutoSDR), beside sdrwh.exe: sdrwh loads them at run time, so a radio works without installing them.
+    cp "$WORK/st/third_party/radio-libs/"*.dll "$OUT/"
+    mkdir -p "$OUT/radio-libs-licences"
+    cp "$WORK/st/third_party/radio-libs/licenses/"* "$OUT/radio-libs-licences/" ;;
+esac
 mkdir -p "$OUT/onair-licence"
 cp "$WORK/st/LICENSE" "$WORK/st/ADDITIONAL-TERMS.md" "$OUT/onair-licence/"
 echo "built $OUT/$EXE"
