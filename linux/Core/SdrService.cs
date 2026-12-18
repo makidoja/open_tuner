@@ -26,6 +26,10 @@ namespace OpenTuner.Linux.Core
         /// <summary>A line from the SDR script (any thread).</summary>
         public event Action<string> Line;
 
+        /// <summary>The script says the SDR's input reaches full scale (a clipping ADC): lower the gain or add an attenuator.</summary>
+        public volatile bool Overloaded;
+        public volatile string OverloadText = "";
+
         public bool Running { get { lock (_lock) return _proc != null && !_proc.HasExited; } }
 
         /// <summary>The last lines the script printed (for a status line or a problem report).</summary>
@@ -124,6 +128,8 @@ namespace OpenTuner.Linux.Core
                 while (_recent.Count > 40) _recent.RemoveFirst();
             }
             Log.Information("SDR: {Line}", text);
+            if (text.Contains("SDR overloaded")) { Overloaded = true; OverloadText = text; }
+            else if (text.Contains("SDR input level OK again") || text.Contains("SDR program ended")) Overloaded = false;
             try { Line?.Invoke(text); } catch { }
         }
 
@@ -135,6 +141,7 @@ namespace OpenTuner.Linux.Core
         public void Stop()
         {
             Process p;
+            Overloaded = false;
             lock (_lock) { p = _proc; _proc = null; }
             if (p == null) return;
             try

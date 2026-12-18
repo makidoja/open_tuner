@@ -10,6 +10,7 @@ on:
       - 'linux/**'
       - 'ExtraFeatures/BATCSpectrum/signal.cs'
       - 'ExtraFeatures/BATCSpectrum/SdrSpectrum.cs'
+      - 'MediaPlayers/VolumeCurve.cs'
       - '.github/workflows/build-linux.yml'
       - 'sdr/**'
   workflow_dispatch:

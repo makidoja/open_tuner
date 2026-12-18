@@ -96,7 +96,7 @@ namespace OpenTuner.Linux.Player
             _media = new Media(_libVlc, new Uri(url));
             _media.AddOption(":network-caching=" + Math.Max(200, cachingMs));
             _player = new MediaPlayer(_media);
-            _player.Volume = _volume;
+            _player.Volume = opentuner.MediaPlayers.VolumeCurve.CubicVolume(_volume);   // the slider is in dB (shared with Windows)
             _player.Mute = _mute;
             _view.MediaPlayer = _player;
             _player.Play();
@@ -138,7 +138,7 @@ namespace OpenTuner.Linux.Player
             _input = new PipeInput(pipe);
             _media = new Media(_libVlc, _input);
             _player = new MediaPlayer(_media);
-            _player.Volume = _volume;
+            _player.Volume = opentuner.MediaPlayers.VolumeCurve.CubicVolume(_volume);   // the slider is in dB (shared with Windows)
             _player.Mute = _mute;
             _view.MediaPlayer = _player;
             _player.Play();
@@ -168,7 +168,7 @@ namespace OpenTuner.Linux.Player
         public void SetVolume(int volume)
         {
             _volume = Math.Max(0, Math.Min(100, volume));
-            if (_player != null) _player.Volume = _volume;
+            if (_player != null) _player.Volume = opentuner.MediaPlayers.VolumeCurve.CubicVolume(_volume);   // the slider is in dB (shared with Windows)
         }
 
         public void SetMute(bool mute)

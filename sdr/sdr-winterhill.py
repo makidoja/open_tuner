@@ -830,6 +830,36 @@ def main():
 
     threading.Thread(target=status_loop, daemon=True).start()
 
+    def overload_loop():
+        """ddc counts the samples at the largest value seen (<spectrum>.clip, every 2 s): a clipping
+        ADC piles them up there. Over 0.1 % for 6 s: overloaded (DATV-OT shows SDR · OVERLOAD); under
+        0.01 % for 10 s: fine again."""
+        path = cap.specfile + ".clip"
+        last_mtime, bad, good, over = 0, 0, 0, False
+        while True:
+            time.sleep(1)
+            try:
+                st = os.stat(path)
+                if st.st_mtime_ns == last_mtime:
+                    continue
+                last_mtime = st.st_mtime_ns
+                with open(path) as f:
+                    total, atmax, _ = (int(v) for v in f.read().split())
+            except (OSError, ValueError):
+                continue
+            frac = atmax / total if total else 0.0
+            bad = bad + 1 if frac > 1e-3 else 0
+            good = good + 1 if frac < 1e-4 else 0
+            if not over and bad >= 3:
+                over = True
+                hint = "raise the LNA state (less gain)" if args.sdr == "sdrplay" else "lower the SDR gain"
+                log("SDR overloaded: %.1f %% of samples at full scale: %s or add an attenuator (about 10 dB)" % (100 * frac, hint))
+            elif over and good >= 5:
+                over = False
+                log("SDR input level OK again (%.3f %% at full scale)" % (100 * frac))
+
+    threading.Thread(target=overload_loop, daemon=True).start()
+
     def spectrum_loop():
         """The capture's spectrum to DATV-OT (UDP base+50), 4 times a second, with real downlink
         frequencies: "SDRS", centre MHz and span MHz (doubles), point count, then 16-bit levels

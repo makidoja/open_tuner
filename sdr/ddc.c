@@ -297,6 +297,43 @@ static void spec_add(const float *inr, const float *ini)
     spec_count++;
 }
 
+/* ---- overload: how many samples sit at the largest value seen. A clipping ADC piles samples up at
+ * its limit; noise and unclipped signals reach their largest value only once or twice. This works
+ * whatever the SDR's sample width (RTL 8 bits, Pluto / Lime 12, SDRplay 14, HackRF 8 shifted up).
+ * Written every 2 s to <spectrum>.clip as "samples at-max max" (I and Q counted separately). */
+static long clip_total, clip_atmax;
+static int clip_max;
+
+static void clip_block(const unsigned char *raw, int s16)
+{
+    int m = 0;
+    long c = 0;
+    if (s16) {
+        const int16_t *p = (const int16_t *)raw;
+        for (int i = 0; i < 2 * BLOCK; i++) { int v = p[i] < 0 ? -p[i] : p[i]; if (v > m) { m = v; c = 1; } else if (v == m) c++; }
+    } else {
+        for (int i = 0; i < 2 * BLOCK; i++) { int v = 2 * raw[i] - 255; if (v < 0) v = -v; if (v > m) { m = v; c = 1; } else if (v == m) c++; }
+    }
+    if (m > clip_max) { clip_max = m; clip_atmax = c; }
+    else if (m == clip_max) clip_atmax += c;
+    clip_total += 2 * BLOCK;
+}
+
+static void clip_write(void)
+{
+    if (!clip_total) return;
+    char path[600], tmp[620];
+    snprintf(path, sizeof path, "%s.clip", specpath);
+    snprintf(tmp, sizeof tmp, "%s.new", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    fprintf(f, "%ld %ld %d\n", clip_total, clip_atmax, clip_max);
+    fclose(f);
+    rename(tmp, path);
+    clip_total = clip_atmax = 0;
+    clip_max = 0;
+}
+
 /* Average to dB, write atomically (the reader never sees half a file). */
 static void spec_write(void)
 {
@@ -330,7 +367,7 @@ int main(int argc, char **argv)
         else { fprintf(stderr, "usage: ddc -f HZ -c channels.txt -o /path/rx%%d.iq [-i u8|s16] [-s spectrum.bin]\n"); return 1; }
     }
     if (specpath) spec_init();
-    struct timespec lastspec = {0};
+    struct timespec lastspec = {0}, lastclip = {0};
     long nblock = 0;
     if (!cfg) { fprintf(stderr, "ddc: -c channels.txt needed\n"); return 1; }
     signal(SIGPIPE, SIG_IGN);
@@ -363,7 +400,9 @@ int main(int argc, char **argv)
         for (int n = 0; n < NCH; n++)
             if (ch[n].on) process(&ch[n], inr, ini, BLOCK);
         if (specpath) {
-            if (nblock++ % 4 == 0) spec_add(inr, ini);
+            if (nblock % 4 == 0) spec_add(inr, ini);
+            if (nblock++ % 2 == 0) clip_block(raw, s16);
+            if (now.tv_sec - lastclip.tv_sec >= 2) { clip_write(); lastclip = now; }
             if (now.tv_sec * 1000000000L + now.tv_nsec - (lastspec.tv_sec * 1000000000L + lastspec.tv_nsec) > 250000000L) {
                 spec_write();
                 lastspec = now;

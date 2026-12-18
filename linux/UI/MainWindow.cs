@@ -279,11 +279,19 @@ namespace OpenTuner.Linux.UI
             _specSdr.Click += (o, e) => SetSpectrumSource(true);
             _specSwitch = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 4) };
             _specSwitch.Children.Add(_specQo); _specSwitch.Children.Add(_specSdr);
+            // HEARD: Last heard and MER history (after DH1RK's OpenReceiver), always shown.
+            var heard = LTheme.Button("HEARD");
+            heard.FontSize = 10.5; heard.Padding = new Thickness(8, 1); heard.Height = 22; heard.MinWidth = 54;
+            ToolTip.SetTip(heard, "Last heard: the stations received, and each receiver's MER over the last 10 minutes");
+            heard.Click += (o, e) => LastHeardWindow.ShowFor(this);
+            var specRight = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 4) };
+            _specSwitch.Margin = new Thickness(0);
+            specRight.Children.Add(heard); specRight.Children.Add(_specSwitch);
             var specTitle = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
             specTitle.Children.Add(_specTitle);
             Grid.SetColumnSpan(_specTitle, 2);
-            Grid.SetColumn(_specSwitch, 1);
-            specTitle.Children.Add(_specSwitch);
+            Grid.SetColumn(specRight, 1);
+            specTitle.Children.Add(specRight);
             var specStack = new DockPanel();
             DockPanel.SetDock(specTitle, Dock.Top);
             specStack.Children.Add(specTitle);
@@ -321,6 +329,7 @@ namespace OpenTuner.Linux.UI
                 p.StopStreamRequested += r => { StopStreamIn(r); _streams?.Refresh(); };
                 p.FullScreenRequested += r => ToggleFullScreen(r);
                 p.PopOutRequested += r => PopOut(r);
+                p.HistoryRequested += r => LastHeardWindow.ShowFor(this);
                 p.ExitFullScreenRequested += r => ExitFullScreen();
                 p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
                 p.OffsetChanged += (r, lo) => _settings.OffsetKHz[r] = lo;
@@ -374,13 +383,14 @@ namespace OpenTuner.Linux.UI
                 string low = l.ToLowerInvariant();
                 if (!(low.Contains("found") || low.Contains("picture") || low.Contains("lnb error") || low.Contains("overflow") ||
                       low.Contains("dropped") || low.Contains("error") || low.Contains("could not") || low.Contains("ended") ||
-                      low.Contains("not found") || low.Contains("stopped") || low.Contains("outside"))) return;
+                      low.Contains("not found") || low.Contains("stopped") || low.Contains("outside") ||
+                      low.Contains("overloaded") || low.Contains("level ok"))) return;
                 if (low.Contains(" debug:")) return;
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (!_settings.SdrMode) return;
                     _statusText.Text = "SDR: " + l;
-                    if (low.Contains("ended")) UpdateHardwareLabel();
+                    if (low.Contains("ended") || low.Contains("overloaded") || low.Contains("level ok")) UpdateHardwareLabel();
                 });
             };
             _pico.HostLearned += (unit, ip) => Dispatcher.UIThread.Post(() =>
@@ -864,6 +874,11 @@ namespace OpenTuner.Linux.UI
 
         private void UpdateHardwareLabel()
         {
+            bool overload = _settings.SdrMode && _sdr.Running && _sdr.Overloaded;
+            _hw.Foreground = LTheme.B(overload ? LTheme.Amber : LTheme.Muted);
+            ToolTip.SetTip(_hw, overload
+                ? "The SDR is overloaded: its input reaches full scale, so stations break up.\nLower the SDR gain (SDRplay: a higher LNA state) in SETTINGS, or add an attenuator (about 10 dB).\n\nClick to switch receiver type."
+                : "Click to switch receiver type (PicoTuner, WinterHill, USB, SDR): each keeps its own address");
             if (_settings.StreamMode) { _hw.Text = "Network streams (BATC, URL)"; return; }
             if (_settings.CombinedMode)
             {
@@ -884,7 +899,7 @@ namespace OpenTuner.Linux.UI
             if (_settings.SdrMode)
             {
                 _hw.Text = "HW: SDR " + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrDevice))] +
-                           (_sdr.Running ? "" : " (not running)");
+                           (_sdr.Running ? (overload ? " · OVERLOAD" : "") : " (not running)");
                 return;
             }
             if (_settings.WinterHillMode)
@@ -1079,6 +1094,7 @@ namespace OpenTuner.Linux.UI
         {
             if (rx < 0 || rx >= _settings.ScreenWindows) return;
             _lastStatus[rx] = st;
+            LastHeard.Record(rx, st);
             _panels[rx].ShowStatus(st, true);
             _spectrum.SetReceiver(rx, st.FrequencyKHz / 1000.0, st.Locked, st.Service);
         }
@@ -1607,6 +1623,7 @@ namespace OpenTuner.Linux.UI
         protected override void OnClosing(WindowClosingEventArgs e)
         {
             base.OnClosing(e);
+            LastHeard.Save();
             if (_demo) return;
             if (WindowState == WindowState.Normal)
             {

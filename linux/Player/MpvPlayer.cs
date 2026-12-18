@@ -176,7 +176,7 @@ namespace OpenTuner.Linux.Player
         public void SetVolume(int volume)
         {
             _volume = Math.Max(0, Math.Min(100, volume));
-            if (_mpv != IntPtr.Zero) Mpv.mpv_set_property_string(_mpv, "volume", _volume.ToString());
+            if (_mpv != IntPtr.Zero) Mpv.mpv_set_property_string(_mpv, "volume", opentuner.MediaPlayers.VolumeCurve.CubicVolume(_volume).ToString());   // the slider is in dB (shared with Windows)
         }
 
         public void SetMute(bool mute)

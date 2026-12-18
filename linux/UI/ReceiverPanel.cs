@@ -28,6 +28,7 @@ namespace OpenTuner.Linux.UI
         public event Action<int> FullScreenRequested;
         /// <summary>Open this receiver's video in its own resizable window.</summary>
         public event Action<int> PopOutRequested;
+        public event Action<int> HistoryRequested;              // click on MER: Last heard and MER history
         public event Action<int, bool> MuteChanged;
         public event Action<int, int> VolumeChanged;
         public event Action<int, int> RfPortChanged;
@@ -159,6 +160,9 @@ namespace OpenTuner.Linux.UI
             // ---- Current tab
             _bigFreq = new TextBlock { Text = "— MHz", FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), TextTrimming = TextTrimming.CharacterEllipsis };
             _merText = LTheme.Label("MER  — dB", 14, true, LTheme.Text);
+            _merText.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+            ToolTip.SetTip(_merText, "Click: Last heard and the MER history of the last 10 minutes");
+            _merText.PointerPressed += (o, e) => HistoryRequested?.Invoke(Rx);
             _marginText = LTheme.Label("Margin  — dB", 14, true, LTheme.Text);
             _merBar = Bar(LTheme.Accent);
             _marginBar = Bar(LTheme.Green);
