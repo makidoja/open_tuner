@@ -716,6 +716,24 @@ namespace opentuner
         /// check follows the new address / interface (it used to keep the old one until
         /// OpenTuner was restarted), and a running receiver offers to reconnect with them.
         /// </summary>
+        /// <summary>STREAMS with nothing connected: switch to the Network streams source and connect it, so
+        /// PLAY in the stream window plays at once (it used to mean: choose, close, CONNECT, choose again).
+        /// Null when connected; otherwise why not.</summary>
+        internal string ConnectNetworkStreams()
+        {
+            if (backend.BackendSourceInitialised)
+                return "A receiver is connected. To watch a stream beside it, choose \"Stream windows beside the receivers\" and press CONNECT again (disconnect, connect); or disconnect it to watch streams only.";
+            if (switchingConnection || picoResetPending) return "Busy connecting: try again in a moment.";
+            int idx = -1;
+            for (int i = 0; i < sourceCombo.Items.Count; i++)
+                if (sourceCombo.Items[i].ToString().StartsWith("Network streams", StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+            if (idx < 0) return "The Network streams source is not available.";
+            Serilog.Log.Information("Streams: PLAY with nothing connected, connecting Network streams");
+            if (sourceCombo.SelectedIndex != idx) sourceCombo.SelectedIndex = idx;
+            ToggleConnection();
+            return backend.BackendSourceInitialised ? null : "The stream player could not start: see the log.";
+        }
+
         /// <summary>SOURCE SETTINGS menu: another WinterHill receiver type (PicoTuner / Winter Hill / SDR),
         /// each with its own saved address and port. A connected receiver is disconnected first.</summary>
         internal void QuickSwitchWinterHill(byte iface)

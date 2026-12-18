@@ -161,14 +161,7 @@ namespace opentuner
                 MinimumSize = new Size(560, 400);
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
-                try
-                {
-                    // The DATV-OT icon (the main window's), not the generic one.
-                    Form main = Application.OpenForms.Count > 0 ? Application.OpenForms[0] : null;
-                    Icon = main != null && main.Icon != null ? main.Icon : System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-                    ShowIcon = true;
-                }
-                catch { }
+                ModernBranding.UseAppIcon(this);
 
                 chart.Dock = DockStyle.Top;
                 chart.Height = 230;

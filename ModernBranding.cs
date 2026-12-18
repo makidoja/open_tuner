@@ -30,6 +30,19 @@ namespace opentuner
             }
         }
 
+        /// <summary>A secondary window (Last heard, Streams …): the DATV-OT icon instead of the generic one.</summary>
+        internal static void UseAppIcon(Form form)
+        {
+            if (form == null) return;
+            try
+            {
+                Form main = Application.OpenForms.Count > 0 ? Application.OpenForms[0] : null;
+                form.Icon = main != null && main.Icon != null ? main.Icon : BuildIcon();
+                form.ShowIcon = true;
+            }
+            catch { }
+        }
+
         private static Icon BuildIcon()
         {
             using (Bitmap bitmap = new Bitmap(64, 64))

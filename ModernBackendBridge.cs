@@ -318,6 +318,8 @@ namespace opentuner
             if (net == null) return;
             if (_streamBrowser != null && !_streamBrowser.IsDisposed) { _streamBrowser.Activate(); return; }
             _streamBrowser = new opentuner.MediaSources.Network.StreamBrowserForm(net);
+            var concept = owner as ModernConceptForm;
+            if (concept != null) _streamBrowser.ConnectStreams = concept.ConnectNetworkStreams;
             _streamBrowser.StartPosition = FormStartPosition.CenterScreen;
             _streamBrowser.FormClosed += delegate { _streamBrowser = null; };
             _streamBrowser.Show(owner);

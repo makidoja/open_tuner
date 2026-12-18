@@ -32,6 +32,11 @@ namespace opentuner.MediaSources.Network
         private readonly NumericUpDown _buffer = new NumericUpDown { Minimum = 200, Maximum = 20000, Increment = 100 };
         private readonly Timer _timer = new Timer { Interval = 60000 };
         private List<BatcStream> _shown = new List<BatcStream>();
+        private Panel _bottom;
+
+        /// <summary>Set by the main window: with nothing connected, PLAY switches to Network streams and
+        /// connects it (returns null), so a stream plays in one step. Otherwise the reason it can't.</summary>
+        public Func<string> ConnectStreams;
 
         public StreamBrowserForm(NetworkStreamSource source)
         {
@@ -64,7 +69,7 @@ namespace opentuner.MediaSources.Network
             _list.Columns.Add("Description", 580);
 
             // ---- play controls
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 204 };
+            var bottom = _bottom = new Panel { Dock = DockStyle.Bottom, Height = 204 };
             var playIn = new Label { Text = "Play in:", AutoSize = true, Location = new Point(14, 14) };
             _window.SetBounds(74, 10, 110, 26);
             for (int i = 0; i < 4; i++) _window.Items.Add("RX " + (char)('A' + i));
@@ -158,6 +163,10 @@ namespace opentuner.MediaSources.Network
             _extra.SelectedIndexChanged += (o, e) => { s.ExtraWindows = Math.Max(0, _extra.SelectedIndex); _source.SaveSettings(); };
             _timer.Tick += async (o, e) => await RefreshList(false);
             _source.AssignmentsChanged += OnAssignmentsChanged;
+
+            opentuner.ModernBranding.UseAppIcon(this);
+            // The selectors in the lower panel as the rest of the scheme (rounded, dark), also once shown.
+            Shown += (o, e) => { try { opentuner.ModernSelectorFixPass.StyleDialogListSelectors(_bottom); } catch { } };
 
             Load += async (o, e) =>
             {
@@ -283,11 +292,11 @@ namespace opentuner.MediaSources.Network
         private void UpdateButtons()
         {
             bool sel = Selected() != null;
-            // Not connected: PLAY chooses what the window plays, and it starts at CONNECT.
+            // Not connected: PLAY connects the stream player (Network streams) and plays.
             _play.Enabled = sel;
-            _play.Text = CanPlay ? "PLAY" : "CHOOSE";
+            _play.Text = "PLAY";
             _playUrl.Enabled = _url.Text.Trim().Length > 0;
-            _playUrl.Text = CanPlay ? "PLAY URL" : "CHOOSE URL";
+            _playUrl.Text = "PLAY URL";
             _stop.Enabled = true;
             _window.Enabled = true;
             _fav.Enabled = sel;
@@ -339,10 +348,18 @@ namespace opentuner.MediaSources.Network
                 }
             }
             int rx = Math.Max(0, _window.SelectedIndex);
-            if (rx >= WindowCount) { Report("RX " + (char)('A' + rx) + " is not on screen. Choose a window up to RX " + (char)('A' + WindowCount - 1) + "."); return; }
+            if (rx >= WindowCount && (CanPlay || StreamMix.Active)) { Report("RX " + (char)('A' + rx) + " is not on screen. Choose a window up to RX " + (char)('A' + WindowCount - 1) + "."); return; }
             if (StreamMix.Active) Report(StreamMix.PlayIn(rx, entry));
             else if (CanPlay) Report(_source.Play(rx, entry));
-            else { _source.Assign(rx, entry); ShowWindows(); }
+            else
+            {
+                // Nothing playing streams yet: choose it for the window, then connect the stream player
+                // here (it plays what each window is given as it connects). No closing, no CONNECT.
+                _source.Assign(rx, entry);
+                if (rx >= _source.Settings.Windows) { _source.Settings.Windows = rx < 2 ? 2 : 4; _source.SaveSettings(); }
+                string err = ConnectStreams != null ? ConnectStreams() : null;
+                Report(err);
+            }
         }
 
         private void Report(string error)
@@ -358,10 +375,10 @@ namespace opentuner.MediaSources.Network
             {
                 if (StreamMix.Active && !StreamMix.IsStreamWindow(i)) { lines.Add("RX " + (char)('A' + i) + ":  receiver (live off air)"); continue; }
                 var a = _source.Assigned(i);
-                lines.Add("RX " + (char)('A' + i) + ":  " + (a == null ? "—" : a.Title + "   (" + (CanPlay ? _source.State(i) : "plays at CONNECT") + ")"));
+                lines.Add("RX " + (char)('A' + i) + ":  " + (a == null ? "—" : a.Title + "   (" + (CanPlay ? _source.State(i) : "chosen") + ")"));
             }
             if (!CanPlay)
-                lines.Add("Choose a stream for each window, close this window and press CONNECT.");
+                lines.Add(StreamMix.Active ? "" : "PLAY starts the stream player and plays the stream in the chosen window.");
             // Two windows per line (RX A / B, then RX C / D), then the hint.
             int shown = CanPlay ? lines.Count : lines.Count - 1;
             var rows = new List<string>();
