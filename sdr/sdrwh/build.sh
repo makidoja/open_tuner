@@ -47,7 +47,10 @@ case "$(uname -s)" in
     # PlutoSDR), beside sdrwh.exe: sdrwh loads them at run time, so a radio works without installing them.
     cp "$WORK/st/third_party/radio-libs/"*.dll "$OUT/"
     mkdir -p "$OUT/radio-libs-licences"
-    cp "$WORK/st/third_party/radio-libs/licenses/"* "$OUT/radio-libs-licences/" ;;
+    cp "$WORK/st/third_party/radio-libs/licenses/"* "$OUT/radio-libs-licences/"
+    # The Airspy libraries load libusb-1.0.dll (LGPL-2.1).
+    for d in /ucrt64/bin/libusb-1.0.dll /mingw64/bin/libusb-1.0.dll; do [ -f "$d" ] && { cp "$d" "$OUT/"; break; }; done
+    cp "$WORK/st/third_party/radio-libs/licenses/libiio-LGPL-2.1.txt" "$OUT/radio-libs-licences/libusb-LGPL-2.1.txt" ;;
 esac
 mkdir -p "$OUT/onair-licence"
 cp "$WORK/st/LICENSE" "$WORK/st/ADDITIONAL-TERMS.md" "$OUT/onair-licence/"
