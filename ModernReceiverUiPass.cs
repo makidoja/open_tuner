@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 using opentuner.MediaSources;
@@ -7,6 +7,9 @@ namespace opentuner
 {
     internal static class ModernReceiverUiPass
     {
+        // Each receiver's UDP and SNAPSHOT buttons, for the U and S keys (so a key gives the same feedback as a click).
+        internal static readonly Button[] UdpButtons = new Button[4];
+        internal static readonly Button[] SnapshotButtons = new Button[4];
         private static bool attached;
         private static int presetTargetTuner;
         private static Label presetTargetLabel;
@@ -112,6 +115,7 @@ namespace opentuner
                 Button udp = FindButton(card, "UDP");
                 if (udp != null)
                 {
+                    UdpButtons[tuner] = udp;
                     ToolTip udpTip = new ToolTip();
                     Action showUdp = delegate
                     {
@@ -131,6 +135,7 @@ namespace opentuner
                 Button snapshot = FindButton(card, "SNAPSHOT");
                 if (snapshot != null)
                 {
+                    SnapshotButtons[tuner] = snapshot;
                     snapshot.Click += delegate
                     {
                         string file = backend.BackendTakeSnapshot(captured);

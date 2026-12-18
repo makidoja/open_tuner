@@ -75,8 +75,14 @@ namespace opentuner
                     case Keys.Q:
                     case Keys.Up:
                     case Keys.Down:
+                    case Keys.R:
+                    case Keys.U:
+                    case Keys.S:
                         if (Shortcut != null && Shortcut(keyData)) return true;
                         break;
+                    case Keys.B:
+                        if (ExitRequested != null) ExitRequested();   // B again: back from the big picture
+                        return true;
                     case Keys.Left:
                         if (Windowed) break;
                         if (MoveRequested != null) MoveRequested(-1);
@@ -329,8 +335,20 @@ namespace opentuner
                 case Keys.M: form.ShortcutToggleMute(tuner); return true;
                 case Keys.Up: form.ShortcutVolume(tuner, 10); return true;
                 case Keys.Down: form.ShortcutVolume(tuner, -10); return true;
+                // After DH1RK's OpenReceiver: B big picture, R retune, U UDP on/off, S snapshot.
+                case Keys.B: form.LastShortcutTuner = tuner; VideoDoubleClick(form, tuner); return true;
+                case Keys.R: form.ShortcutRetune(tuner); return true;
+                case Keys.U: ClickButton(ModernReceiverUiPass.UdpButtons, tuner, form); return true;
+                case Keys.S: ClickButton(ModernReceiverUiPass.SnapshotButtons, tuner, form); return true;
             }
             return false;
+        }
+
+        private static void ClickButton(Button[] buttons, int tuner, ModernConceptForm form)
+        {
+            form.LastShortcutTuner = tuner;
+            if (tuner >= 0 && tuner < buttons.Length && buttons[tuner] != null && !buttons[tuner].IsDisposed && buttons[tuner].Enabled)
+                buttons[tuner].PerformClick();
         }
 
         /// <summary>Double-click on a receiver's video: full window, or back to normal.</summary>

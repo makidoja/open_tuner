@@ -933,6 +933,14 @@ namespace opentuner
             if (qo100 != null) qo100.Checked = !qo100.Checked;
         }
 
+        /// <summary>R: tune the receiver again to what its tune box says (a lost lock, an LNB drift).</summary>
+        internal void ShortcutRetune(int tuner)
+        {
+            if (tuner < 0 || tuner >= 4) return;
+            LastShortcutTuner = tuner;
+            Tune(tuner);
+        }
+
         internal void ShortcutToggleMute(int tuner)
         {
             if (tuner < 0 || tuner >= muteButtons.Length || muteButtons[tuner] == null) return;
@@ -946,7 +954,8 @@ namespace opentuner
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == Keys.M || keyData == Keys.F || keyData == Keys.C || keyData == Keys.Q ||
-                keyData == Keys.Up || keyData == Keys.Down)
+                keyData == Keys.Up || keyData == Keys.Down ||
+                keyData == Keys.B || keyData == Keys.R || keyData == Keys.U || keyData == Keys.S)
             {
                 Control focus = ActiveControl;
                 while (focus is ContainerControl cc && cc.ActiveControl != null) focus = cc.ActiveControl;

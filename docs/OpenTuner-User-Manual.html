@@ -75,6 +75,7 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <section id="sdr"><h2>8a. SDR on this PC</h2>
 <p>DATV-OT can receive with an ordinary SDR instead of a PicoTuner or Winter Hill. In <strong>SOURCE SETTINGS</strong> for WinterHill, choose the interface <strong>SDR on this PC</strong> and pick the radio (SDRplay RSP, RTL-SDR, ADALM-Pluto, HackRF, LimeSDR or Airspy) and the number of receivers. Gain is automatic unless you enter a number. Press <strong>CONNECT</strong>: DATV-OT starts its SDR receiver (<code>sdr\sdrwh.exe</code> in the program folder) and stops it again when you disconnect or close DATV-OT. The receivers then work like a Winter Hill's: tune them, record them, stream them with UDP.</p>
 <p>The radio's driver must be installed (for an SDRplay, the SDRplay API 3.x service; for an RTL-SDR, the WinUSB driver from Zadig). The SDR covers one band at a time, so all the receivers' stations must lie within its bandwidth: about 8 MHz on an SDRplay at 10 MS/s, about 2 MHz on an RTL-SDR. On QO-100 an SDRplay covers 10491 to 10499 MHz. When one receiver is tuned outside it, the SDR moves and the others are asked to retune. An LNB needs its own supply when the SDR has no bias-tee (the RSP1 has none), and a strong LNB signal may need a 10 dB attenuator. The first lock on the beacon measures the LNB's frequency error and corrects it from then on.</p>
+<p><strong>HEARD</strong>, beside QO-100 and SDR on the spectrum (or a click on a receiver's MER), opens <em>Last heard and MER history</em>: each receiver's MER over the last 10 minutes, and every station received (callsign from the service name, frequency, symbol rate, receiver, best MER, first and last heard), kept between sessions. If the SDR's input reaches full scale even at its lowest gain, the top bar shows <strong>HW: SDR · OVERLOAD</strong> in amber: add an attenuator of about 10 dB.</p>
 <p>The SDR's own spectrum is in the spectrum section: press <strong>SDR</strong> at its top left (<strong>QO-100</strong> goes back to the BATC wideband spectrum). It shows what the SDR receives, so it also works away from QO-100; click a station to tune a receiver, as with the BATC spectrum. Its diagnostics go to the DATV-OT log (lines starting <code>SDR:</code>).</p>
 <p>The receiver is based on <a href="https://on-air.dev">OnAir</a> by Kristijonas Adomaitis (OnAir contributors: <a href="https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md">CONTRIBUTORS.md</a>); its licence is in <code>sdr\onair-licence</code>. The SDR drivers come from <a href="https://github.com/HB9IIU/SDR-Tiouner">SDR-Tiouner</a> by HB9IIU.</p></section>
 <section id="streams"><h2>9. Network streams (BATC, URL, YouTube)</h2>
@@ -90,10 +91,14 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <h3>Recording</h3><p><strong>RECORD</strong> on a receiver records its transport stream to a .ts file (RECORDINGS opens the folder). Normally a recording stops when the station is lost. Tick <em>Keep recording when a station drops (one file for a whole net)</em> in <strong>MEDIA SETTINGS</strong> to keep one file running through dropouts and changes of station. <strong>Auto record:</strong> tick <strong>AUTO REC</strong> for a receiver in the QO-100 spectrum strip and it records every station it locks to, in files named with the date, time, receiver and station (for example 2026-12-11_17-29-50_RXA_GB3HV.ts), stopping when the station goes.</p>
 <h3>Keyboard and mouse</h3><table><tr><th>Key / mouse</th><th>Does</th></tr>
 <tr><td>M</td><td>Mute / unmute</td></tr>
-<tr><td>Up / Down, mouse wheel over a video</td><td>Volume (the receiver's slider follows)</td></tr>
+<tr><td>Up / Down, mouse wheel over a video</td><td>Volume (the receiver's slider follows; the slider is in dB, even over 40 dB)</td></tr>
 <tr><td>F</td><td>All receivers full screen, on or off (as FULL SCREEN in the toolbar)</td></tr>
 <tr><td>C</td><td>BATC Chat, open or hide</td></tr>
 <tr><td>Q</td><td>QO-100 spectrum, show or hide</td></tr>
+<tr><td>B</td><td>The receiver under the mouse big (full screen), and back</td></tr>
+<tr><td>R</td><td>Retune the receiver under the mouse (to what its tune box says)</td></tr>
+<tr><td>U</td><td>UDP stream output of the receiver under the mouse, on or off</td></tr>
+<tr><td>S</td><td>Snapshot of the receiver under the mouse</td></tr>
 <tr><td>Double-click a video</td><td>That receiver full screen, and back</td></tr>
 <tr><td>Click a video</td><td>Show or hide its information bar</td></tr>
 <tr><td>F11 or W (in full screen)</td><td>Switch between full screen and a resizable window</td></tr>
