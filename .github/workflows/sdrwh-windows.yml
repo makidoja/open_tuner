@@ -21,7 +21,7 @@ jobs:
         with:
           msystem: UCRT64
           update: false
-          install: git mingw-w64-ucrt-x86_64-gcc
+          install: git mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-pkgconf
       - name: Build sdrwh.exe
         run: |
           # The Windows checkout has CRLF line ends: the script needs LF.
@@ -29,6 +29,20 @@ jobs:
           sh sdr/sdrwh/build-lf.sh "$PWD/out" -static
           ls -la out
           ./out/sdrwh.exe --version
+      - name: LimeSuite for the LimeSDR (its library and what it needs, beside sdrwh.exe)
+        run: |
+          # sdrwh loads LimeSuite.dll at run time; without it a LimeSDR is not seen. Bundled when MSYS2 has it.
+          if pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-limesuite; then
+            dll=$(ls /ucrt64/bin/*LimeSuite*.dll | head -1)
+            cp "$dll" out/
+            # its DLLs from MSYS2 (not Windows' own)
+            ldd "$dll" | awk '/\/ucrt64\// {print $3}' | sort -u | while read d; do cp -n "$d" out/; done
+            mkdir -p out/limesuite-licence
+            cp /ucrt64/share/licenses/*limesuite*/* out/limesuite-licence/ 2>/dev/null || true
+            ls -la out
+          else
+            echo "::warning::MSYS2 has no LimeSuite package: LimeSDR needs LimeSuite installed on the PC"
+          fi
       - name: Runs from cmd.exe and finds the radio libraries
         shell: cmd
         run: |

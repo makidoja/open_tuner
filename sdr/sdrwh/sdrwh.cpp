@@ -505,10 +505,26 @@ static bool openFile(double) {
     return true;
 }
 
+#ifdef SDRWH_HACKRF
+// HackRF: SDR-Tiouner's own USB driver (hackrf_usb.cpp, libusb; on Windows the WinUSB driver, e.g. from Zadig).
+namespace dect2 {
+std::unique_ptr<IqSource> makeUsbHackrfSource(const std::string& serial);
+std::vector<DeviceInfo> listUsbHackrfDevices(std::string& err);
+}
+#endif
+
 static bool openRadio(double centreIf) {
     if (!g_args.file.empty()) return openFile(centreIf);
     std::string err;
     auto devs = listNativeDevices(err);
+#ifdef SDRWH_HACKRF
+    {
+        std::string herr;
+        auto hack = listUsbHackrfDevices(herr);
+        devs.insert(devs.end(), hack.begin(), hack.end());
+        if (hack.empty() && !herr.empty()) logf("HackRF: %s", herr.c_str());
+    }
+#endif
     if (devs.empty()) { logf("no SDR found%s%s", err.empty() ? "" : ": ", err.c_str()); return false; }
     const DeviceInfo* pick = nullptr;
     for (auto& d : devs) {
@@ -521,7 +537,7 @@ static bool openRadio(double centreIf) {
     if (!pick) { logf("no SDR matching \"%s\" (found: %s ...)", g_args.radio.c_str(), devs[0].name.c_str()); return false; }
     g_dev = *pick;
     double rate = g_args.rate;
-    if (rate <= 0) rate = g_dev.board == "sdrplay" ? 10e6 : g_dev.board == "rtlsdr" ? 2.4e6 : 6e6;
+    if (rate <= 0) rate = g_dev.board == "sdrplay" || g_dev.kind == DeviceInfo::HackRF ? 10e6 : g_dev.board == "rtlsdr" ? 2.4e6 : 6e6;
     if (g_dev.maxRateHz > 0) rate = std::min(rate, g_dev.maxRateHz);
     TuneSettings ts;
     ts.centerHz = centreIf;
@@ -530,6 +546,9 @@ static bool openRadio(double centreIf) {
     else g_gainDb = g_dev.gainMaxDb > g_dev.gainMinDb ? g_dev.gainMinDb + 0.7 * (g_dev.gainMaxDb - g_dev.gainMinDb) : 40;
     ts.gainDb = g_gainDb;
     ts.bandwidthMhz = rate * 0.8 / 1e6;
+#ifdef SDRWH_HACKRF
+    if (g_dev.kind == DeviceInfo::HackRF) g_src = makeUsbHackrfSource(g_dev.serial); else
+#endif
     g_src = makeNativeSource(g_dev);
     if (!g_src) { logf("%s: not supported", g_dev.name.c_str()); return false; }
     auto* ring = new IqRing(1u << 22);
@@ -893,7 +912,7 @@ int main(int argc, char** argv) {
         std::string a = argv[i];
         auto next = [&](const char* what) -> const char* { if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", what); exit(1); } return argv[++i]; };
         if (a == "--version" || a == "--help") {
-            printf("%s\n  sdrwh [--radio sdrplay|rtl|airspy|pluto|lime|<name>] [--rate Hz] [--gain dB (default: automatic)] [--receivers 1-4]\n"
+            printf("%s\n  sdrwh [--radio sdrplay|rtl|airspy|pluto|lime|hackrf|<name>] [--rate Hz] [--gain dB (default: automatic)] [--receivers 1-4]\n"
                    "        [--base 9900] [--lnb-error-khz k] [--list]\n", VERSION_TEXT);
             return 0;
         }
