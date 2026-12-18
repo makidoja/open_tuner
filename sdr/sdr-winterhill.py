@@ -128,6 +128,13 @@ class Capture:
         def clash(c):
             return any(abs(f + err - c) < sr * 600.0 + 15e3 for f, sr in wanted.values())
 
+        # Home: the spectrum (the middle 90 %) starting at 10490.2 MHz, so the beacon is at its left,
+        # when every station fits there (and none sits on the centre).
+        lo_khz = next((rx.offset_khz for rx in RECEIVERS if rx.offset_khz), 9750000)
+        home = (10490.2e6 + 0.45 * self.fs) - lo_khz * 1000.0 + err
+        if not clash(home) and all(abs(f + err - home) <= self.usable_hz(sr) for f, sr in wanted.values()):
+            return home
+
         if clash(centre):
             for shift in sorted(range(-int(self.fs * 0.42), int(self.fs * 0.42), 10000), key=abs):
                 c = centre + shift
