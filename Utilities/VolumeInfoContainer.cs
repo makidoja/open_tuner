@@ -18,7 +18,7 @@ namespace opentuner.Utilities
         {
             BackColor = Color.Black;
             Dock = DockStyle.Right;
-            Width = 25;
+            Width = 28;
             Visible = false;
 
             _timer = new Timer();
@@ -47,18 +47,39 @@ namespace opentuner.Utilities
             _timer.Start();
         }
 
+        // Theme colours (as the receiver cards): lit segments green, the rest dim.
+        private static readonly Color Panel = Color.FromArgb(7, 17, 29);
+        private static readonly Color Edge = Color.FromArgb(37, 67, 94);
+        private static readonly Color Lit = Color.FromArgb(40, 222, 126);
+        private static readonly Color Unlit = Color.FromArgb(22, 52, 40);
+        private static readonly SolidBrush PanelBrush = new SolidBrush(Panel), LitBrush = new SolidBrush(Lit), UnlitBrush = new SolidBrush(Unlit);
+        private static readonly Pen EdgePen = new Pen(Edge);
+        private static readonly Font LabelFont = new Font("Segoe UI", 7f);
+
         protected override void OnPaint(PaintEventArgs pe)
         {
-            base.OnPaint(pe);
+            Graphics g = pe.Graphics;
+            g.FillRectangle(PanelBrush, 0, 0, Width, Height);
+            g.DrawRectangle(EdgePen, 0, 0, Width - 1, Height - 1);
 
-            pe.Graphics.FillRectangle(Brushes.Black, 0, 0, Width, Height);
-            pe.Graphics.DrawRectangle(Pens.White, 1, 1, Width-2, Height-2);
+            // The level (0-100 %) on top, then the segments over the full height below it.
+            string text = Math.Max(0, Math.Min(100, _last_volume)).ToString();
+            SizeF ts = g.MeasureString(text, LabelFont);
+            g.DrawString(text, LabelFont, LitBrush, (Width - ts.Width) / 2f, 2);
 
-            int bar_size = (int)((Height - 7) * (_last_volume / 200.0));
-
-            Rectangle barRect = new Rectangle(4, Height - 3 - bar_size, Width - 7, bar_size);
-            pe.Graphics.FillRectangle(Brushes.White, barRect);
-            pe.Graphics.DrawString(_last_volume.ToString() + "%", new Font("Tahoma", 7), Brushes.White, new PointF(0, 2));
+            int top = (int)ts.Height + 4, bottom = Height - 4, x = 4, w = Width - 8;
+            int span = bottom - top;
+            if (span < 10 || w < 2) return;
+            int pitch = Math.Max(4, (int)Math.Round(5 * DeviceDpi / 96.0));   // segment + gap
+            int count = Math.Max(5, span / pitch);
+            float step = span / (float)count;
+            int lit = (int)Math.Round(count * Math.Max(0, Math.Min(100, _last_volume)) / 100.0);
+            for (int i = 0; i < count; i++)
+            {
+                float y = bottom - (i + 1) * step;
+                float h = Math.Max(1f, step - Math.Max(1f, step * 0.3f));
+                g.FillRectangle(i < lit ? LitBrush : UnlitBrush, x, y + (step - h), w, h);
+            }
         }
     }
 

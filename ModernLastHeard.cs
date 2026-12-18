@@ -161,6 +161,14 @@ namespace opentuner
                 MinimumSize = new Size(560, 400);
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
+                try
+                {
+                    // The DATV-OT icon (the main window's), not the generic one.
+                    Form main = Application.OpenForms.Count > 0 ? Application.OpenForms[0] : null;
+                    Icon = main != null && main.Icon != null ? main.Icon : System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                    ShowIcon = true;
+                }
+                catch { }
 
                 chart.Dock = DockStyle.Top;
                 chart.Height = 230;
@@ -195,7 +203,32 @@ namespace opentuner
                 Controls.Add(chart);
 
                 refresh.Tick += delegate { chart.Invalidate(); FillList(); };
-                Shown += delegate { FillList(); refresh.Start(); };
+                // Never narrower than the columns need: scaled for the screen's DPI, with the
+                // Callsign column taking any spare width.
+                int[] baseWidths = list.Columns.Cast<ColumnHeader>().Select(c => c.Width).ToArray();
+                bool sizing = false;
+                Action fitColumns = () =>
+                {
+                    if (sizing || list.Columns.Count != baseWidths.Length) return;
+                    sizing = true;
+                    float k = DeviceDpi / 96f;
+                    int sum = 0;
+                    for (int i = 0; i < baseWidths.Length; i++)
+                    {
+                        if (i == 1) continue;
+                        list.Columns[i].Width = (int)Math.Round(baseWidths[i] * k);
+                        sum += list.Columns[i].Width;
+                    }
+                    int callMin = (int)Math.Round(baseWidths[1] * k);
+                    int avail = list.Width - sum - SystemInformation.VerticalScrollBarWidth - 4;   // room for the scroll bar when the list grows
+                    list.Columns[1].Width = Math.Max(callMin, avail);
+                    int need = sum + callMin + SystemInformation.VerticalScrollBarWidth + (Width - ClientSize.Width) + 4;
+                    if (MinimumSize.Width != need) MinimumSize = new Size(need, MinimumSize.Height);
+                    sizing = false;
+                };
+                list.Resize += delegate { fitColumns(); };
+                DpiChanged += delegate { fitColumns(); };
+                Shown += delegate { fitColumns(); if (Width < MinimumSize.Width) Width = MinimumSize.Width; FillList(); refresh.Start(); };
                 FormClosed += delegate { refresh.Stop(); refresh.Dispose(); };
             }
 
