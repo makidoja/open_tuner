@@ -908,6 +908,11 @@ static void onSignal(int) { g_quit = true; }
 #endif
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    // A radio library that won't load (a missing or old DLL it needs) is logged and skipped, not a
+    // Windows error box that stops the receiver until someone clicks OK.
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+#endif
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&](const char* what) -> const char* { if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", what); exit(1); } return argv[++i]; };

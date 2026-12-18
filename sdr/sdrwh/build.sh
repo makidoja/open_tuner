@@ -50,6 +50,10 @@ case "$(uname -s)" in
     cp "$WORK/st/third_party/radio-libs/licenses/"* "$OUT/radio-libs-licences/"
     # The Airspy libraries load libusb-1.0.dll (LGPL-2.1).
     for d in /ucrt64/bin/libusb-1.0.dll /mingw64/bin/libusb-1.0.dll; do [ -f "$d" ] && { cp "$d" "$OUT/"; break; }; done
+    # The BladeRF and Airspy libraries load libwinpthread-1.dll (a current one: clock_gettime64). Without it
+    # beside them Windows takes whichever older copy is on the PATH, and stops with "Entry Point Not Found".
+    for d in /ucrt64/bin/libwinpthread-1.dll /mingw64/bin/libwinpthread-1.dll; do [ -f "$d" ] && { cp "$d" "$OUT/"; break; }; done
+    [ -f "$OUT/libwinpthread-1.dll" ] || { echo "libwinpthread-1.dll missing" >&2; exit 1; }
     cp "$WORK/st/third_party/radio-libs/licenses/libiio-LGPL-2.1.txt" "$OUT/radio-libs-licences/libusb-LGPL-2.1.txt" ;;
 esac
 mkdir -p "$OUT/onair-licence"
