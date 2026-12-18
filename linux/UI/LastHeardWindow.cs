@@ -38,7 +38,7 @@ namespace OpenTuner.Linux.UI
         private LastHeardWindow()
         {
             Title = "DATV-OT - Last heard and MER history";
-            Width = 900; Height = 620; MinWidth = 560; MinHeight = 400;
+            Width = 900; Height = 620; MinWidth = 700; MinHeight = 400;   // never narrower than the columns
             Background = LTheme.B(LTheme.Bg);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
