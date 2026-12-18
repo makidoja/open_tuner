@@ -1147,6 +1147,7 @@ namespace opentuner
             }
             displayedReceivers = displayed;
             UpdateMinimumSize();
+            ModernReceiverBottomLayoutPass.Relayout(this);
             // The modern spectrum pass owns additional RX-colour indicators.
             ModernBatcSpectrumPass.SetReceiverIndicatorVisibility(displayed);
         }

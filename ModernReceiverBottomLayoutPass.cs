@@ -87,6 +87,15 @@ namespace opentuner
             };
         }
 
+        /// <summary>After the receiver count changes (e.g. PicoTuner 4 RX to SDRplay 2 RX before connecting):
+        /// switching the layout restores the controls' original bounds after this pass had run, so lay them out again.</summary>
+        internal static void Relayout(ModernConceptForm form)
+        {
+            if (form == null || form.IsDisposed || !form.Visible) return;   // before Shown: the pass's own first run does it
+            Apply(form);
+            if (form.IsHandleCreated) form.BeginInvoke((Action)(() => Apply(form)));   // once the docking has settled
+        }
+
         private static void Apply(ModernConceptForm form)
         {
             if (form == null || form.IsDisposed || applyingLayout) return;
