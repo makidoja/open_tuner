@@ -609,7 +609,7 @@ namespace opentuner.MediaSources.WinterHill
                         }
                     }
                     
-                    _tuner_properties[c].UpdateValue("demodstate", scanstate_lookup[rx.scanstate]);
+                    _tuner_properties[c].UpdateValue("demodstate", scanstate_lookup.ContainsKey(rx.scanstate) ? scanstate_lookup[rx.scanstate] : "Unknown");
                     _tuner_properties[c].UpdateValue("mer", rx.mer);
                     _tuner_properties[c].UpdateValue("frequency", GetFrequency(c, true).ToString("#,##0") + "  (" + GetFrequency(c, false).ToString("#,##0") + ")");
                     _tuner_properties[c].UpdateValue("offset", _current_offset[c].ToString());

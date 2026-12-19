@@ -29,6 +29,20 @@ namespace opentuner.MediaSources.WinterHill
                 Log.Information("[PICO-PORTS] No PicoTuner broadcast heard in {Ms} ms; using the settings as they are", listenMs);
                 return null;
             }
+            // PicoTuner 2 not heard yet (still starting, or restarting after a base port change): wait for it
+            // rather than connect without it and fail.
+            string want2 = (_settings.SecondPicoTunerUdpHost ?? "").Trim();
+            if (_settings.SecondPicoTunerEnabled && want2.Length > 0 && !units.ContainsKey(want2) && units.Count < 2)
+            {
+                using (WaitNotice("Waiting for PicoTuner 2 (" + want2 + ") to start…"))
+                {
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < 15000 && !units.ContainsKey(want2))
+                        foreach (var u in ListenForPicoTuners(1500)) units[u.Key] = u.Value;
+                    Log.Information("[PICO-PORTS] Waited {Ms} ms for PicoTuner 2 ({Ip}): {Result}", sw.ElapsedMilliseconds, want2,
+                        units.ContainsKey(want2) ? "heard" : "not heard");
+                }
+            }
             foreach (var u in units) Log.Information("[PICO-PORTS] Heard PicoTuner {Ip}, base port {Port}", u.Key, u.Value);
 
             List<string> notes = new List<string>();
@@ -74,6 +88,7 @@ namespace opentuner.MediaSources.WinterHill
                 }
                 // Both units start on 9900 at power-up: move PicoTuner 2 to its own base port.
                 int heard1, heard2;
+                bool moveFailed = false;
                 if (_settings.AutoMoveSecondPicoBasePort && host2.Length > 0 && host2 != host1 &&
                     units.TryGetValue(host1, out heard1) && units.TryGetValue(host2, out heard2) &&
                     heard1 > 0 && heard2 > 0 && Math.Abs(heard1 - heard2) < 100)
@@ -85,19 +100,23 @@ namespace opentuner.MediaSources.WinterHill
                         units[host2] = target;
                     }
                     else
+                    {
+                        moveFailed = true;
                         notes.Add("PicoTuner 1 and 2 both use base port " + heard1 + ", and PicoTuner 2 (" + host2 + ") did not move to " +
                                   target + " automatically. Change it with the PicoTuner (WH) Broadcast Listener.");
+                    }
                 }
 
                 int base2;
-                if (units.TryGetValue(host2, out base2) && base2 > 0 && base2 != _settings.SecondPicoTunerUdpBasePort)
+                // (After a move that hasn't shown yet, keep the settings on the new port: it is where the unit is going.)
+                if (!moveFailed && units.TryGetValue(host2, out base2) && base2 > 0 && base2 != _settings.SecondPicoTunerUdpBasePort)
                 {
                     notes.Add("PicoTuner 2 (" + host2 + ") uses base port " + base2 + ", the settings had " +
                               _settings.SecondPicoTunerUdpBasePort + ": now " + base2 + ".");
                     _settings.SecondPicoTunerUdpBasePort = base2;
                     changed = true;
                 }
-                if (Math.Abs(_settings.WinterHillUdpBasePort - _settings.SecondPicoTunerUdpBasePort) < 100)
+                if (!moveFailed && Math.Abs(_settings.WinterHillUdpBasePort - _settings.SecondPicoTunerUdpBasePort) < 100)
                     notes.Add("PicoTuner 1 and 2 use base ports " + _settings.WinterHillUdpBasePort + " and " +
                               _settings.SecondPicoTunerUdpBasePort + ". They must be at least 100 apart (e.g. 9900 and 10000): " +
                               "change one with the PicoTuner (WH) Broadcast Listener.");
@@ -142,33 +161,101 @@ namespace opentuner.MediaSources.WinterHill
             return 0;
         }
 
-        /// <summary>Send "[to@wh] bip=" to one unit (by its own address) and wait until it broadcasts the new base port.</summary>
+        /// <summary>Send "[to@wh] bip=" to one unit (by its own address) and wait until it broadcasts the new base
+        /// port. The PicoTuner restarts to change it, which takes 10-20 s: wait up to 30 s, sending again while
+        /// it is still heard on the old port, with a notice so DATV-OT doesn't look stuck.</summary>
         private static bool MovePicoBasePort(string host, int currentBase, int newBase)
         {
             IPAddress address;
             if (!IPAddress.TryParse(host, out address)) return false;
+            Func<bool> send = () =>
+            {
+                try
+                {
+                    using (var client = new UdpClient())
+                    {
+                        byte[] payload = Encoding.ASCII.GetBytes("[to@wh] bip=" + newBase);
+                        client.Send(payload, payload.Length, new IPEndPoint(address, (currentBase / 100) * 100 + 20));
+                    }
+                    Log.Information("[PICO-PORTS] Sent bip={New} to {Ip} (control port {Port})", newBase, host, (currentBase / 100) * 100 + 20);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "[PICO-PORTS] Could not send the base port change to {Ip}", host);
+                    return false;
+                }
+            };
+            if (!send()) return false;
+            using (WaitNotice("Moving PicoTuner 2 (" + host + ") to base port " + newBase + ":\nit restarts, please wait…"))
+            {
+                var sw = Stopwatch.StartNew();
+                long lastSend = 0;
+                while (sw.ElapsedMilliseconds < 30000)
+                {
+                    int heard;
+                    var units = ListenForPicoTuners(1500);
+                    if (units.TryGetValue(host, out heard))
+                    {
+                        if (heard == newBase)
+                        {
+                            Log.Information("[PICO-PORTS] {Ip} on base port {New} after {Ms} ms", host, newBase, sw.ElapsedMilliseconds);
+                            System.Threading.Thread.Sleep(1500);   // let it settle before its ports are used
+                            return true;
+                        }
+                        if (heard == currentBase && sw.ElapsedMilliseconds - lastSend > 8000)
+                        {
+                            lastSend = sw.ElapsedMilliseconds;
+                            send();   // still on the old port: the first one may have been lost
+                        }
+                    }
+                }
+            }
+            Log.Warning("[PICO-PORTS] {Ip} did not report base port {New} within 30 s", host, newBase);
+            return false;
+        }
+
+        /// <summary>A small notice while CONNECT waits for a PicoTuner (the window can't redraw meanwhile).</summary>
+        private static IDisposable WaitNotice(string text)
+        {
+            System.Windows.Forms.Form f = null;
             try
             {
-                using (var client = new UdpClient())
+                var owner = System.Windows.Forms.Application.OpenForms.Count > 0 ? System.Windows.Forms.Application.OpenForms[0] : null;
+                if (owner == null || owner.InvokeRequired) return new Done(null);
+                f = new System.Windows.Forms.Form
                 {
-                    byte[] payload = Encoding.ASCII.GetBytes("[to@wh] bip=" + newBase);
-                    client.Send(payload, payload.Length, new IPEndPoint(address, (currentBase / 100) * 100 + 20));
-                }
-                Log.Information("[PICO-PORTS] Sent bip={New} to {Ip} (control port {Port})", newBase, host, (currentBase / 100) * 100 + 20);
+                    FormBorderStyle = System.Windows.Forms.FormBorderStyle.None,
+                    StartPosition = System.Windows.Forms.FormStartPosition.CenterParent,
+                    ShowInTaskbar = false,
+                    TopMost = true,
+                    BackColor = System.Drawing.Color.FromArgb(14, 30, 48),
+                    Size = new System.Drawing.Size(460, 110),
+                    Padding = new System.Windows.Forms.Padding(2)
+                };
+                var label = new System.Windows.Forms.Label
+                {
+                    Dock = System.Windows.Forms.DockStyle.Fill,
+                    Text = text,
+                    ForeColor = System.Drawing.Color.FromArgb(230, 238, 245),
+                    BackColor = System.Drawing.Color.FromArgb(7, 17, 29),
+                    Font = new System.Drawing.Font("Segoe UI", 11f),
+                    TextAlign = System.Drawing.ContentAlignment.MiddleCenter
+                };
+                f.Controls.Add(label);
+                f.Show(owner);
+                f.Location = new System.Drawing.Point(owner.Left + (owner.Width - f.Width) / 2, owner.Top + (owner.Height - f.Height) / 2);
+                f.Refresh();
             }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "[PICO-PORTS] Could not send the base port change to {Ip}", host);
-                return false;
-            }
-            for (int attempt = 0; attempt < 4; attempt++)
-            {
-                int heard;
-                var units = ListenForPicoTuners(1500);
-                if (units.TryGetValue(host, out heard) && heard == newBase) return true;
-            }
-            Log.Warning("[PICO-PORTS] {Ip} did not report base port {New} within 6 s", host, newBase);
-            return false;
+            catch (Exception ex) { Log.Debug(ex, "[PICO-PORTS] notice"); }
+            return new Done(f);
+        }
+
+        private sealed class Done : IDisposable
+        {
+            private System.Windows.Forms.Form _f;
+            public Done(System.Windows.Forms.Form f) { _f = f; }
+            public void Dispose() { try { _f?.Close(); _f?.Dispose(); } catch { } _f = null; }
         }
 
         /// <summary>PicoTuner broadcasts heard on UDP 9997: sender address → base port (0 if not given).</summary>
