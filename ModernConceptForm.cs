@@ -1201,7 +1201,7 @@ namespace opentuner
         internal bool TileMode { get; private set; }
 
         /// <summary>With tiles: the receiver whose details the top panel's tabs show (click a tile's header),
-        /// and the tab (-1 the spectrum, 0 Current, 1 TS Info, 2 Tuner Data, 3 Signal, 4 PIDs).</summary>
+        /// and the tab (-1 the spectrum, 0 SIGNAL: Tuner Data + meters, 1 INFO: Current + TS Info + PIDs).</summary>
         internal int DetailsTuner;
         internal int DetailsPage = -1;
 

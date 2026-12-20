@@ -583,12 +583,12 @@ namespace opentuner
             Panel host = ModernBatcSpectrumPass.DetailsHost;
             bool show = chosen && host != null && form.DetailsPage >= 0;
             if (show)
-            {
-                LayoutInfoTabs(controls, tunerBox, tuner, true, host);
-                SelectInfoPage(tuner, form.DetailsPage);
-            }
+                LayoutInfoTabs(controls, tunerBox, tuner, true, host, form.DetailsPage);
             else if (infoTabs[tuner] != null && !infoTabs[tuner].IsDisposed && infoTabs[tuner].Parent != controls)
-                controls.Controls.Add(infoTabs[tuner]);   // back to its own place
+            {
+                controls.Controls.Add(infoTabs[tuner]);   // back to its own place, one page again
+                SelectInfoPage(tuner, 0);
+            }
         }
 
         /// <summary>A tile's second line: the receiver's data, as DH1RK's video header.</summary>
@@ -610,7 +610,30 @@ namespace opentuner
         // The left-hand bottom section is selectable. Reparent existing live
         // telemetry controls, rather than creating duplicates or changing any
         // receiver event handlers.
-        private static void LayoutInfoTabs(Panel controls, Panel tunerBox, int tuner, bool compact4, Panel host = null)
+        /// <summary>The top panel's tabs (tiles): the pages side by side. SIGNAL: Tuner Data | Signal;
+        /// INFO: Current | TS Info | PIDs. Empty for a page not shown.</summary>
+        private static Rectangle[] DetailRects(int view, Size area)
+        {
+            var r = new Rectangle[5];
+            const int gap = 10;
+            int w = area.Width, h = area.Height;
+            if (view == 0)
+            {
+                int left = (int)(w * 0.42);
+                r[2] = new Rectangle(0, 0, left, h);
+                r[3] = new Rectangle(left + gap, 0, Math.Max(40, w - left - gap), h);
+            }
+            else
+            {
+                int a = (int)(w * 0.30), b = (int)(w * 0.44);
+                r[0] = new Rectangle(0, 0, a, h);
+                r[1] = new Rectangle(a + gap, 0, b, h);
+                r[4] = new Rectangle(a + b + 2 * gap, 0, Math.Max(40, w - a - b - 2 * gap), h);
+            }
+            return r;
+        }
+
+        private static void LayoutInfoTabs(Panel controls, Panel tunerBox, int tuner, bool compact4, Panel host = null, int view = 0)
         {
             Panel tabs = infoTabs[tuner];
             if (tabs == null || tabs.IsDisposed)
@@ -769,10 +792,18 @@ namespace opentuner
             // button's own padding so the tails of g/p are not clipped.
             int tabHeight = host != null ? 0 : Math.Max(compact4 ? 22 : 24,
                 TextRenderer.MeasureText("Signal Tuner Data", tabButtons[tuner, 0].Font).Height + 9);
+            Rectangle[] side = host != null ? DetailRects(view, tabs.ClientSize) : null;
             for (int page = 0; page < 5; page++)
             {
                 tabButtons[tuner, page].Bounds = new Rectangle(page * tabWidth, 0,
                     page == 4 ? tabs.ClientSize.Width - page * tabWidth : tabWidth, tabHeight);
+                if (side != null)
+                {
+                    bool shown = !side[page].IsEmpty;
+                    if (shown) infoPages[tuner, page].Bounds = side[page];
+                    if (infoPages[tuner, page].Visible != shown) infoPages[tuner, page].Visible = shown;
+                    continue;
+                }
                 infoPages[tuner, page].Bounds = new Rectangle(0, tabHeight,
                     tabs.ClientSize.Width, Math.Max(30, tabs.ClientSize.Height - tabHeight));
                 infoPages[tuner, page].SendToBack();

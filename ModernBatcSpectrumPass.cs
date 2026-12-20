@@ -23,7 +23,8 @@ namespace opentuner
         public class SpectrumSourceSettings { public bool Sdr = false; }
         private static Button sourceQo, sourceSdr, heardButton;
         // 5-8 receivers: tabs on the top panel, the spectrum or the selected receiver's details.
-        private static readonly string[] DetailTabNames = { "SPECTRUM", "CURRENT", "TS INFO", "TUNER DATA", "SIGNAL", "PIDs" };
+        // SIGNAL: Tuner Data and the signal meters side by side; INFO: Current, TS Info and PIDs.
+        private static readonly string[] DetailTabNames = { "SPECTRUM", "SIGNAL", "INFO" };
         private static Button[] detailTabs;
         private static Panel detailsHost, spectrumCard;
         internal static Panel DetailsHost => detailsHost != null && !detailsHost.IsDisposed && detailsHost.Visible ? detailsHost : null;
@@ -45,7 +46,7 @@ namespace opentuner
                 int page = i - 1;
                 Button b = MakeSourceButton(card, DetailTabNames[i]);
                 b.Visible = false;
-                b.Width = i == 0 ? 76 : i == 3 ? 84 : 66;
+                b.Width = i == 0 ? 76 : 66;
                 b.Click += delegate
                 {
                     ModernConceptForm f = card.FindForm() as ModernConceptForm;
@@ -55,7 +56,8 @@ namespace opentuner
                     ModernReceiverBottomLayoutPass.Relayout(f);
                 };
                 stripTips?.SetToolTip(b, page < 0 ? "The spectrum (click a signal to tune)"
-                    : "The selected receiver's " + DetailTabNames[i].ToLowerInvariant() + " (click a receiver's header to choose it)");
+                    : (page == 0 ? "Tuner data and the signal meters" : "Current, TS info and PIDs") +
+                      " of the chosen receiver (click a receiver's header to choose it)");
                 detailTabs[i] = b;
             }
         }
