@@ -126,7 +126,7 @@ namespace opentuner
             // One panel per receiver, so each column's buttons are one group.
             for (int i = 0; i < n; i++)
             {
-                var col = new Panel { Location = new Point(gx + i * colW, y), Size = new Size(colW, 3 * 22), BackColor = Color.Transparent };
+                var col = new Panel { Location = new Point(gx + i * colW, y), Size = new Size(colW, 3 * 22), BackColor = box.BackColor };
                 for (int k = 0; k < 3; k++)
                 {
                     var rb = new RadioButton { AutoSize = false, Size = new Size(18, 18), Location = new Point((colW - 14) / 2, k * 22 + 2),
