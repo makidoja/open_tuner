@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Forms;
@@ -11,7 +12,7 @@ namespace opentuner.MediaSources.Network
     public class NetworkStreamSettings
     {
         public int Version = 1;
-        public int Windows = 4;                    // 1, 2 or 4 receiver windows
+        public int Windows = 4;                    // 1, 2, 4 or 8 windows
         public int CachingMs = 1500;               // network buffer
         public bool AutoReconnect = true;
         public int ReconnectSeconds = 10;
@@ -19,11 +20,11 @@ namespace opentuner.MediaSources.Network
         public string GroupFilter = "All";         // All, Repeater, Member, Event, Favourites, Recent
         public List<string> Favourites = new List<string>();      // URLs
         public List<StreamEntry> Recent = new List<StreamEntry>();
-        public StreamEntry[] Assigned = new StreamEntry[4];       // what each window plays (restored at connect)
-        public int[] Volume = new int[] { 50, 50, 50, 50 };
-        public bool[] Muted = new bool[4];
+        public StreamEntry[] Assigned = new StreamEntry[GlobalDefines.MaxReceivers];       // what each window plays (restored at connect)
+        public int[] Volume = System.Linq.Enumerable.Repeat(50, GlobalDefines.MaxReceivers).ToArray();
+        public bool[] Muted = new bool[GlobalDefines.MaxReceivers];
         public int ExtraWindows = 0;               // with a tuner: stream windows beside the receivers (0 to 2)
-        public bool[] Override = new bool[4];      // with a tuner: receiver windows showing a stream instead
+        public bool[] Override = new bool[GlobalDefines.MaxReceivers];      // with a tuner: receiver windows showing a stream instead
     }
 
     public class StreamEntry
@@ -45,11 +46,11 @@ namespace opentuner.MediaSources.Network
         private readonly SettingsManager<NetworkStreamSettings> _settingsManager = new SettingsManager<NetworkStreamSettings>("networkstream_settings");
         private NetworkStreamSettings _settings;
         private List<OTMediaPlayer> _players = new List<OTMediaPlayer>();
-        private readonly CircularBuffer[] _emptyQueues = new CircularBuffer[4];
-        private readonly string[] _state = new string[4];
-        private readonly MediaStatus[] _media = new MediaStatus[4];
-        private readonly long[] _startedAt = new long[4];
-        private readonly System.Threading.Timer[] _retry = new System.Threading.Timer[4];
+        private readonly CircularBuffer[] _emptyQueues = new CircularBuffer[GlobalDefines.MaxReceivers];
+        private readonly string[] _state = new string[GlobalDefines.MaxReceivers];
+        private readonly MediaStatus[] _media = new MediaStatus[GlobalDefines.MaxReceivers];
+        private readonly long[] _startedAt = new long[GlobalDefines.MaxReceivers];
+        private readonly System.Threading.Timer[] _retry = new System.Threading.Timer[GlobalDefines.MaxReceivers];
         private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
         private bool _connected;
 
@@ -63,16 +64,25 @@ namespace opentuner.MediaSources.Network
         {
             _settings = _settingsManager.LoadSettings(new NetworkStreamSettings());
             Normalise();
-            for (int i = 0; i < 4; i++) _emptyQueues[i] = new CircularBuffer(4096);
+            for (int i = 0; i < GlobalDefines.MaxReceivers; i++) _emptyQueues[i] = new CircularBuffer(4096);
+        }
+
+        private static T[] Grow<T>(T[] a, T fill)
+        {
+            if (a != null && a.Length == GlobalDefines.MaxReceivers) return a;
+            var r = new T[GlobalDefines.MaxReceivers];
+            for (int i = 0; i < r.Length; i++) r[i] = a != null && i < a.Length ? a[i] : fill;
+            return r;
         }
 
         private void Normalise()
         {
-            if (_settings.Windows != 1 && _settings.Windows != 2) _settings.Windows = 4;
-            if (_settings.Assigned == null || _settings.Assigned.Length != 4) _settings.Assigned = new StreamEntry[4];
-            if (_settings.Volume == null || _settings.Volume.Length != 4) _settings.Volume = new int[] { 50, 50, 50, 50 };
-            if (_settings.Muted == null || _settings.Muted.Length != 4) _settings.Muted = new bool[4];
-            if (_settings.Override == null || _settings.Override.Length != 4) _settings.Override = new bool[4];
+            if (_settings.Windows != 1 && _settings.Windows != 2 && _settings.Windows != 8) _settings.Windows = 4;
+            // One per window for all 8 (A-H): saved 4 are kept, the rest added.
+            _settings.Assigned = Grow(_settings.Assigned, null);
+            _settings.Volume = Grow(_settings.Volume, 50);
+            _settings.Muted = Grow(_settings.Muted, false);
+            _settings.Override = Grow(_settings.Override, false);
             _settings.ExtraWindows = Math.Max(0, Math.Min(2, _settings.ExtraWindows));
             if (_settings.Favourites == null) _settings.Favourites = new List<string>();
             if (_settings.Recent == null) _settings.Recent = new List<StreamEntry>();
@@ -98,7 +108,7 @@ namespace opentuner.MediaSources.Network
         {
             _connected = true;
             Current = this;
-            for (int i = 0; i < 4; i++) _state[i] = "Idle";
+            for (int i = 0; i < GlobalDefines.MaxReceivers; i++) _state[i] = "Idle";
             Log.Information("Network streams: {N} windows", _settings.Windows);
             return _settings.Windows;
         }
@@ -114,7 +124,7 @@ namespace opentuner.MediaSources.Network
             if (_statsTimer == null)
                 _statsTimer = new System.Threading.Timer(_ =>
                 {
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < GlobalDefines.MaxReceivers; i++)
                     {
                         if (_overlay != null && !_overlay(i)) continue;
                         if (_state[i] == "Playing") Publish(i);
@@ -131,7 +141,7 @@ namespace opentuner.MediaSources.Network
             var overlay = _overlay;
             new System.Threading.Timer(_ =>
             {
-                for (int i = 0; i < _players.Count && i < 4; i++)
+                for (int i = 0; i < _players.Count && i < GlobalDefines.MaxReceivers; i++)
                 {
                     if (overlay != null && !overlay(i)) continue;      // a receiver window: the tuner's
                     if (_settings.Assigned[i] != null && !string.IsNullOrWhiteSpace(_settings.Assigned[i].Url))
@@ -149,7 +159,7 @@ namespace opentuner.MediaSources.Network
         {
             _overlay = isStreamWindow;
             _connected = true;
-            for (int i = 0; i < 4; i++) { CancelRetry(i); _state[i] = "Idle"; }
+            for (int i = 0; i < GlobalDefines.MaxReceivers; i++) { CancelRetry(i); _state[i] = "Idle"; }
             ConfigureVideoPlayers(players);
         }
 
@@ -158,13 +168,13 @@ namespace opentuner.MediaSources.Network
             if (_overlay == null) return;
             _overlay = null;
             _connected = false;
-            for (int i = 0; i < 4; i++) { CancelRetry(i); _state[i] = "Idle"; }
+            for (int i = 0; i < GlobalDefines.MaxReceivers; i++) { CancelRetry(i); _state[i] = "Idle"; }
             _players = new List<OTMediaPlayer>();
             SaveSettings();
         }
 
         /// <summary>Play a stream in a receiver window (0 = RX A).</summary>
-        private readonly int[] _webGen = new int[4];
+        private readonly int[] _webGen = new int[GlobalDefines.MaxReceivers];
 
         public string Play(int rx, StreamEntry entry, bool remember = true)
         {
@@ -242,7 +252,7 @@ namespace opentuner.MediaSources.Network
         /// <summary>Not connected yet: remember what a window plays; it starts at CONNECT.</summary>
         public void Assign(int rx, StreamEntry entry)
         {
-            if (rx < 0 || rx >= 4 || entry == null || string.IsNullOrWhiteSpace(entry.Url)) return;
+            if (rx < 0 || rx >= GlobalDefines.MaxReceivers || entry == null || string.IsNullOrWhiteSpace(entry.Url)) return;
             _settings.Assigned[rx] = new StreamEntry(entry.Title, entry.Url.Trim());
             AddRecent(entry);
             SaveSettings();
@@ -251,7 +261,7 @@ namespace opentuner.MediaSources.Network
 
         public void StopWindow(int rx)
         {
-            if (rx < 0 || rx >= 4) return;
+            if (rx < 0 || rx >= GlobalDefines.MaxReceivers) return;
             CancelRetry(rx);
             _settings.Assigned[rx] = null;
             SaveSettings();
@@ -262,8 +272,8 @@ namespace opentuner.MediaSources.Network
             AssignmentsChanged?.Invoke();
         }
 
-        public StreamEntry Assigned(int rx) { return rx >= 0 && rx < 4 ? _settings.Assigned[rx] : null; }
-        public string State(int rx) { return rx >= 0 && rx < 4 ? _state[rx] : ""; }
+        public StreamEntry Assigned(int rx) { return rx >= 0 && rx < GlobalDefines.MaxReceivers ? _settings.Assigned[rx] : null; }
+        public string State(int rx) { return rx >= 0 && rx < GlobalDefines.MaxReceivers ? _state[rx] : ""; }
 
         private void OnUrlEnded(int rx)
         {
@@ -321,7 +331,7 @@ namespace opentuner.MediaSources.Network
         /// <summary>The window's info line: the stream, not RF (there is none).</summary>
         private void Publish(int rx)
         {
-            if (rx < 0 || rx >= 4) return;
+            if (rx < 0 || rx >= GlobalDefines.MaxReceivers) return;
             try
             {
                 var entry = _settings.Assigned[rx];
@@ -362,25 +372,25 @@ namespace opentuner.MediaSources.Network
         public override void SetFrequency(int device, uint frequency, uint symbol_rate, bool offset_included) { }
         public override long GetFrequency(int device, bool offset_included) { return 0; }
 
-        public override int GetVolume(int device) { return device >= 0 && device < 4 ? (_settings.Muted[device] ? 0 : _settings.Volume[device]) : 0; }
+        public override int GetVolume(int device) { return device >= 0 && device < GlobalDefines.MaxReceivers ? (_settings.Muted[device] ? 0 : _settings.Volume[device]) : 0; }
 
         public override void UpdateVolume(int device, int volume_delta)
         {
-            if (device < 0 || device >= 4) return;
+            if (device < 0 || device >= GlobalDefines.MaxReceivers) return;
             _settings.Volume[device] = Math.Max(0, Math.Min(200, _settings.Volume[device] + volume_delta));
             ApplyVolume(device);
         }
 
         public override void ModernApplyVolume(int device, int volume)
         {
-            if (device < 0 || device >= 4) return;
+            if (device < 0 || device >= GlobalDefines.MaxReceivers) return;
             _settings.Volume[device] = Math.Max(0, Math.Min(200, volume));
             ApplyVolume(device);
         }
 
         public override void ToggleMute(int device)
         {
-            if (device < 0 || device >= 4) return;
+            if (device < 0 || device >= GlobalDefines.MaxReceivers) return;
             _settings.Muted[device] = !_settings.Muted[device];
             ApplyVolume(device);
         }
@@ -394,7 +404,7 @@ namespace opentuner.MediaSources.Network
         public override Dictionary<string, string> GetSignalData(int device)
         {
             var d = new Dictionary<string, string>();
-            var entry = device >= 0 && device < 4 ? _settings.Assigned[device] : null;
+            var entry = device >= 0 && device < GlobalDefines.MaxReceivers ? _settings.Assigned[device] : null;
             d["ServiceName"] = entry?.Title ?? "";
             d["ServiceProvider"] = "BATC stream";
             d["dbMargin"] = "";
@@ -423,7 +433,7 @@ namespace opentuner.MediaSources.Network
         public override void Close()
         {
             _connected = false;
-            for (int i = 0; i < 4; i++) CancelRetry(i);
+            for (int i = 0; i < GlobalDefines.MaxReceivers; i++) CancelRetry(i);
             SaveSettings();
             if (Current == this) Current = null;
         }

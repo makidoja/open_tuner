@@ -72,7 +72,7 @@ namespace opentuner.MediaSources.Network
             var bottom = _bottom = new Panel { Dock = DockStyle.Bottom, Height = 204 };
             var playIn = new Label { Text = "Play in:", AutoSize = true, Location = new Point(14, 14) };
             _window.SetBounds(74, 10, 110, 26);
-            for (int i = 0; i < 4; i++) _window.Items.Add("RX " + (char)('A' + i));
+            for (int i = 0; i < GlobalDefines.MaxReceivers; i++) _window.Items.Add("RX " + (char)('A' + i));
             _window.SelectedIndex = 0;
             _play.SetBounds(196, 8, 90, 30);
             _stop.SetBounds(294, 8, 90, 30);
@@ -356,7 +356,7 @@ namespace opentuner.MediaSources.Network
                 // Nothing playing streams yet: choose it for the window, then connect the stream player
                 // here (it plays what each window is given as it connects). No closing, no CONNECT.
                 _source.Assign(rx, entry);
-                if (rx >= _source.Settings.Windows) { _source.Settings.Windows = rx < 2 ? 2 : 4; _source.SaveSettings(); }
+                if (rx >= _source.Settings.Windows) { _source.Settings.Windows = rx < 2 ? 2 : rx < 4 ? 4 : 8; _source.SaveSettings(); }
                 string err = ConnectStreams != null ? ConnectStreams() : null;
                 Report(err);
             }

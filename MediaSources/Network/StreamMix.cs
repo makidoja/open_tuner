@@ -22,7 +22,7 @@ namespace opentuner.MediaSources.Network
         /// <summary>Windows on screen (tuner + extra stream windows).</summary>
         public static int ScreenWindows { get; private set; }
 
-        private static readonly CircularBuffer[] EmptyQueues = { new CircularBuffer(4096), new CircularBuffer(4096), new CircularBuffer(4096), new CircularBuffer(4096) };
+        private static readonly CircularBuffer[] EmptyQueues = System.Linq.Enumerable.Range(0, GlobalDefines.MaxReceivers).Select(i => new CircularBuffer(4096)).ToArray();
         private static List<OTMediaPlayer> _raw = new List<OTMediaPlayer>();
         private static List<OTMediaPlayer> _wrapped = new List<OTMediaPlayer>();
 
@@ -70,7 +70,7 @@ namespace opentuner.MediaSources.Network
         /// <summary>TS queue for a player: the tuner's, or an empty one for an extra stream window.</summary>
         public static CircularBuffer QueueFor(OTSource tuner, int nr)
         {
-            if (Active && nr >= TunerWindows) return EmptyQueues[Math.Max(0, Math.Min(3, nr))];
+            if (Active && nr >= TunerWindows) return EmptyQueues[Math.Max(0, Math.Min(EmptyQueues.Length - 1, nr))];
             return tuner.GetVideoDataQueue(nr);
         }
 
@@ -134,7 +134,7 @@ namespace opentuner.MediaSources.Network
         /// <summary>Stream browser STOP: a receiver window goes back to the receiver.</summary>
         public static void StopIn(int rx)
         {
-            if (!Active || rx < 0 || rx >= 4) return;
+            if (!Active || rx < 0 || rx >= GlobalDefines.MaxReceivers) return;
             Net.StopWindow(rx);
             if (rx < TunerWindows && Net.Settings.Override[rx])
             {
