@@ -432,6 +432,28 @@ namespace opentuner.MediaSources.WinterHill
             _tuner_properties[rx]?.UpdateMuteButtonColor("media_controls_" + rx, Color.Transparent);
         }
 
+        private void UpdateMediaProperties(int player, MediaStatus media_status)
+        {
+            int tuner = player + 1;
+
+            _tuner_properties[player].UpdateTitle("Tuner " + tuner.ToString() + " - " + _media_player[player].GetName());
+
+            string video_res = media_status.VideoWidth.ToString() + " x " + media_status.VideoHeight.ToString();
+            string audio_rate = media_status.AudioRate.ToString("#,##0") + " Hz, " + media_status.AudioChannels.ToString() + " channels";
+
+            _tuner_properties[player].UpdateValue("video_codec", media_status.VideoCodec);
+            _tuner_properties[player].UpdateValue("video_resolution", video_res);
+            _tuner_properties[player].UpdateValue("audio_codec", media_status.AudioCodec);
+            _tuner_properties[player].UpdateValue("audio_rate", audio_rate);
+
+            // Forward real decoder metadata to the modern TS Info view.
+            receivedVideoCodec[player] = media_status.VideoCodec ?? "";
+            receivedVideoResolution[player] = media_status.VideoWidth > 0 && media_status.VideoHeight > 0
+                ? video_res : "";
+            receivedAudioCodec[player] = media_status.AudioCodec ?? "";
+            receivedAudioRate[player] = media_status.AudioRate > 0 ? audio_rate : "";
+        }
+
         private void UpdateInfo(monitorMessage mm)
         {
             try
