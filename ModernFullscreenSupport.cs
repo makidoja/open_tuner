@@ -78,6 +78,7 @@ namespace opentuner
                     case Keys.R:
                     case Keys.U:
                     case Keys.S:
+                    case Keys.Shift | Keys.R:
                         if (Shortcut != null && Shortcut(keyData)) return true;
                         break;
                     case Keys.B:
@@ -340,6 +341,7 @@ namespace opentuner
                 case Keys.R: form.ShortcutRetune(tuner); return true;
                 case Keys.U: ClickButton(ModernReceiverUiPass.UdpButtons, tuner, form); return true;
                 case Keys.S: ClickButton(ModernReceiverUiPass.SnapshotButtons, tuner, form); return true;
+                case Keys.Shift | Keys.R: ClickButton(ModernReceiverUiPass.RecordButtons, tuner, form); return true;   // record on / off (DH1RK's key)
             }
             return false;
         }
@@ -368,7 +370,7 @@ namespace opentuner
             // Single-window full screen first, so each video host is in its own place.
             foreach (var w in new List<Form>(activeWindows.Values)) if (w != null && !w.IsDisposed) w.Close();
 
-            int count = Math.Max(1, Math.Min(4, Math.Min(hosts.Length, form.ModernReceiverCount)));
+            int count = Math.Max(1, Math.Min(GlobalDefines.MaxReceivers, Math.Min(hosts.Length, form.ModernReceiverCount)));
             var moved = new List<Tuple<Panel, Control, int, DockStyle, AnchorStyles, Rectangle>>();
 
             FullscreenForm fullscreen = new FullscreenForm
@@ -383,7 +385,7 @@ namespace opentuner
                 KeyPreview = true,
                 ShowInTaskbar = true
             };
-            int cols = count == 1 ? 1 : 2;
+            int cols = count == 1 ? 1 : count > 4 ? 4 : 2;
             int rows = count <= 2 ? 1 : 2;
             var grid = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Black, ColumnCount = cols, RowCount = rows, Margin = Padding.Empty, Padding = Padding.Empty };
             for (int c = 0; c < cols; c++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / cols));

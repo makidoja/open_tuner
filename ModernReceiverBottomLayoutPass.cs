@@ -58,11 +58,14 @@ namespace opentuner
         private static bool attached;
         private static readonly HashSet<Panel> observedReceiverPanels = new HashSet<Panel>();
         private static bool applyingLayout;
+        // 5-8 receivers: tiles (a one-line header, no tuning panel).
+        private static bool tileMode;
+        private static readonly Label[] tileMer = new Label[GlobalDefines.MaxReceivers];
         private static readonly Color Text = Color.FromArgb(242, 247, 252);
         private static readonly Color Muted = Color.FromArgb(142, 165, 190);
         private static readonly Panel[] infoTabs = new Panel[GlobalDefines.MaxReceivers];
-        private static readonly Panel[,] infoPages = new Panel[4, 5];
-        private static readonly Button[,] tabButtons = new Button[4, 5];
+        private static readonly Panel[,] infoPages = new Panel[GlobalDefines.MaxReceivers, 5];
+        private static readonly Button[,] tabButtons = new Button[GlobalDefines.MaxReceivers, 5];
         private static readonly Label[] pidLabels = new Label[GlobalDefines.MaxReceivers];
         private static readonly TsBitrateGraph[] tsGraphs = new TsBitrateGraph[GlobalDefines.MaxReceivers];
         private static readonly ModernSignalMeterPanel[] signalPanels = new ModernSignalMeterPanel[GlobalDefines.MaxReceivers];
@@ -72,7 +75,7 @@ namespace opentuner
         private static readonly Label[] currentMargin = new Label[GlobalDefines.MaxReceivers];
         private static readonly Panel[] currentMerBar = new Panel[GlobalDefines.MaxReceivers];
         private static readonly Panel[] currentMarginBar = new Panel[GlobalDefines.MaxReceivers];
-        private static readonly Label[,] dataLabels = new Label[4, 8];
+        private static readonly Label[,] dataLabels = new Label[GlobalDefines.MaxReceivers, 8];
 
         public static void Attach(ModernConceptForm form)
         {
@@ -100,6 +103,7 @@ namespace opentuner
         {
             if (form == null || form.IsDisposed || applyingLayout) return;
             applyingLayout = true;
+            tileMode = form.TileMode;
             try
             {
             for (int tuner = 0; tuner < GlobalDefines.MaxReceivers; tuner++)
@@ -349,6 +353,15 @@ namespace opentuner
                         header.Controls.Add(item);
                 }
 
+                if (tileMode)
+                {
+                    LayoutTileHeader(header, tuner, volIcon, volume, record, snapshot, udp, fullscreen, locked, service);
+                    return;   // no tuning or information panel in a tile
+                }
+                if (tileMer[tuner] != null) tileMer[tuner].Visible = false;
+                foreach (Control c in new Control[] { volume, record, snapshot, udp })
+                    if (c != null && !c.Visible) c.Visible = true;
+
                 // RX title occupies the first 55px. Reserve at least 65px
                 // for service status; the volume slider flexes with width.
                 // Narrow header (2 RX on a small or highly scaled screen): use the
@@ -465,6 +478,65 @@ namespace opentuner
             }
 
             LayoutInfoTabs(controls, tunerBox, tuner, compact4);
+        }
+
+        /// <summary>A tile's header (5-8 receivers, after DH1RK's OpenReceiver): RX, mute, lock, MER and the
+        /// callsign on one line, and full screen. Record, snapshot and UDP are on the keys over the video
+        /// (Shift+R, S, U); volume on the mouse wheel.</summary>
+        private static void LayoutTileHeader(Panel header, int tuner, Label volIcon, TrackBar volume, Button record,
+            Button snapshot, Button udp, Button fullscreen, Label locked, Label service)
+        {
+            foreach (Control c in new Control[] { volume, record, snapshot, udp })
+                if (c != null) c.Visible = false;
+            Label title = FindByName<Label>(header, "ModernReceiverHeaderTitle" + tuner);
+            int x = 2;
+            if (title != null)
+            {
+                string text = "● " + (char)('A' + tuner);
+                if (title.Text != text) title.Text = text;
+                if (Math.Abs(title.Font.Size - 9.5f) > 0.1f) title.Font = CachedFont("Segoe UI Semibold", 9.5f);
+                title.AutoSize = false;
+                title.ForeColor = ModernLastHeard.RxColours[tuner];
+                int w = TextRenderer.MeasureText(text, title.Font).Width + 2;
+                title.Bounds = new Rectangle(x, 5, w, 27);
+                title.TextAlign = ContentAlignment.MiddleLeft;
+                x = title.Right + 1;
+            }
+            if (volIcon != null) { volIcon.Bounds = new Rectangle(x, 5, 20, 27); x += 21; }
+            int right = header.ClientSize.Width - 2;
+            if (fullscreen != null) { fullscreen.Bounds = new Rectangle(right - 24, 6, 24, 25); right -= 27; }
+            if (locked != null)
+            {
+                if (Math.Abs(locked.Font.Size - 7.5f) > 0.1f) locked.Font = CachedFont("Segoe UI Semibold", 7.5f);
+                locked.Bounds = new Rectangle(x + 2, 7, 64, 23);
+                locked.TextAlign = ContentAlignment.MiddleCenter;
+                x = locked.Right + 4;
+            }
+            Label mer = tileMer[tuner];
+            if (mer == null || mer.IsDisposed)
+            {
+                mer = tileMer[tuner] = new Label
+                {
+                    Name = "ModernTileMer" + tuner,
+                    AutoSize = false,
+                    Text = "",
+                    ForeColor = Color.FromArgb(160, 200, 230),
+                    BackColor = Color.Transparent,
+                    Font = CachedFont("Segoe UI Semibold", 8.5f),
+                    TextAlign = ContentAlignment.MiddleLeft
+                };
+            }
+            if (mer.Parent != header) header.Controls.Add(mer);
+            mer.Visible = true;
+            mer.Bounds = new Rectangle(x, 5, 62, 27);
+            x = mer.Right + 2;
+            if (service != null)
+            {
+                if (Math.Abs(service.Font.Size - 9f) > 0.1f) service.Font = CachedFont("Segoe UI Semibold", 9f);
+                service.Bounds = new Rectangle(x, 5, Math.Max(0, right - x), 27);
+                service.TextAlign = ContentAlignment.MiddleLeft;
+                service.AutoEllipsis = true;
+            }
         }
 
         // The left-hand bottom section is selectable. Reparent existing live
@@ -898,6 +970,13 @@ namespace opentuner
                 {
                     form.BeginInvoke((MethodInvoker)delegate
                     {
+                        Label tm = tileMer[tuner];
+                        if (tm != null && !tm.IsDisposed && tm.Visible)
+                        {
+                            string t = data.demod_locked && data.mer > 0
+                                ? "MER " + data.mer.ToString("0.0", CultureInfo.InvariantCulture) : "";
+                            if (tm.Text != t) tm.Text = t;
+                        }
                         if (form.IsDisposed || dataLabels[tuner, 0] == null ||
                             dataLabels[tuner, 0].IsDisposed) return;
                         if (tsGraphs[tuner] != null && !tsGraphs[tuner].IsDisposed &&

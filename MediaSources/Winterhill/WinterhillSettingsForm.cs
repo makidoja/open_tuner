@@ -13,6 +13,9 @@ namespace opentuner.MediaSources.WinterHill
         private TextBox txtSecondPicoBasePort;
         private CheckBox chkAutoMoveSecondPort;
         private GroupBox secondPicoGroup;
+        private GroupBox thirdUnitGroup;
+        private ComboBox comboThirdKind, comboThirdRadio, comboThirdReceivers;
+        private TextBox txtThirdIp, txtThirdBasePort;
         private GroupBox sdrGroup;
         private ComboBox comboSdrRadio;
         private TextBox txtSdrGain;
@@ -51,6 +54,7 @@ namespace opentuner.MediaSources.WinterHill
             }
             BuildSecondPicoSettings();
             BuildSdrSettings();
+            BuildThirdUnitSettings();
             // Wide enough for "Winter Hill UDP (BATC 4 RX)  ▼" (it was cut off, hiding the
             // arrow, so it did not look like a selector).
             comboDefaultInterface.Width = 262;
@@ -188,6 +192,65 @@ namespace opentuner.MediaSources.WinterHill
             sdrGroup = g;
         }
 
+        // Receivers 5-8 with the PicoTuners (up to 8 receivers): a BATC Winter Hill or the SDR on this PC.
+        private void BuildThirdUnitSettings()
+        {
+            GroupBox g = new GroupBox
+            {
+                Name = "groupThirdUnit", Text = "Receivers 5-8 (optional, with the PicoTuners)",
+                Location = new Point(12, 314), Size = new Size(471, 196)
+            };
+            const int fieldX = 191;
+            int y = 24;
+            g.Controls.Add(new Label { Text = "Unit:", AutoSize = true, Location = new Point(24, y + 6) });
+            comboThirdKind = new ComboBox { Name = "comboThirdKind", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(240, 24) };
+            comboThirdKind.Items.AddRange(new object[] { "None", "BATC Winter Hill (4 RX)", "SDR on this PC" });
+            comboThirdKind.SelectedIndex = Math.Max(0, Math.Min(2, _settings.ThirdUnitKind));
+            g.Controls.Add(comboThirdKind);
+            y += 34;
+            g.Controls.Add(new Label { Text = "Winter Hill IP Address:", AutoSize = true, Location = new Point(24, y + 3) });
+            txtThirdIp = new TextBox { Name = "txtThirdIp", Location = new Point(fieldX, y), Size = new Size(160, 22), Text = _settings.ThirdUnitHost ?? "" };
+            g.Controls.Add(txtThirdIp);
+            y += 30;
+            g.Controls.Add(new Label { Text = "UDP Base Port:", AutoSize = true, Location = new Point(24, y + 3) });
+            txtThirdBasePort = new TextBox { Name = "txtThirdBasePort", Location = new Point(fieldX, y), Size = new Size(80, 22), Text = _settings.ThirdUnitBasePort.ToString() };
+            g.Controls.Add(txtThirdBasePort);
+            y += 30;
+            g.Controls.Add(new Label { Text = "SDR radio / receivers:", AutoSize = true, Location = new Point(24, y + 6) });
+            comboThirdRadio = new ComboBox { Name = "comboThirdRadio", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(170, 24) };
+            int pick = 0;
+            for (int i = 0; i < SdrRadios.GetLength(0); i++)
+            {
+                comboThirdRadio.Items.Add(SdrRadios[i, 0]);
+                if (string.Equals(SdrRadios[i, 1], _settings.SdrRadio ?? "", StringComparison.OrdinalIgnoreCase)) pick = i;
+            }
+            comboThirdRadio.SelectedIndex = pick;
+            g.Controls.Add(comboThirdRadio);
+            comboThirdReceivers = new ComboBox { Name = "comboThirdReceivers", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX + 178, y), Size = new Size(52, 24) };
+            comboThirdReceivers.Items.AddRange(new object[] { "1", "2", "3", "4" });
+            comboThirdReceivers.SelectedIndex = Math.Max(0, Math.Min(3, _settings.ThirdUnitSdrReceivers - 1));
+            g.Controls.Add(comboThirdReceivers);
+            y += 32;
+            g.Controls.Add(new Label
+            {
+                Text = "Its base port must be 100 or more from the PicoTuners' (e.g. 10100). The SDR uses the gain and " +
+                       "sample rate of its own settings (Receiver type: SDR on this PC).",
+                Location = new Point(24, y), Size = new Size(430, 40),
+                ForeColor = Color.FromArgb(140, 160, 180)
+            });
+            EventHandler kind = delegate
+            {
+                int k = comboThirdKind.SelectedIndex;
+                txtThirdIp.Enabled = k == 1;
+                txtThirdBasePort.Enabled = k != 0;
+                comboThirdRadio.Enabled = comboThirdReceivers.Enabled = k == 2;
+            };
+            comboThirdKind.SelectedIndexChanged += kind;
+            kind(null, EventArgs.Empty);
+            Controls.Add(g);
+            thirdUnitGroup = g;
+        }
+
         private void btnCancel_Click(object sender, EventArgs e)
         {
             DialogResult = DialogResult.Cancel;
@@ -259,6 +322,32 @@ namespace opentuner.MediaSources.WinterHill
             }
             if (comboDefaultInterface.SelectedIndex == 2)
                 _settings.SecondPicoTunerEnabled = chkSecondPico.Checked;
+            if (comboDefaultInterface.SelectedIndex == 2 && thirdUnitGroup != null)
+            {
+                int kind = comboThirdKind.SelectedIndex;
+                int thirdBase = 0;
+                if (kind != 0 && (!int.TryParse(txtThirdBasePort.Text.Trim(), out thirdBase) || thirdBase < 1024 || thirdBase > 65400 ||
+                    Math.Abs(thirdBase - udpbaseport) < 100 ||
+                    (chkSecondPico.Checked && int.TryParse(txtSecondPicoBasePort.Text, out int p2) && Math.Abs(thirdBase - p2) < 100)))
+                {
+                    MessageBox.Show("Receivers 5-8 need their own UDP base port, 100 or more from the PicoTuners' (e.g. 10100).");
+                    return;
+                }
+                IPAddress thirdAddress = null;
+                if (kind == 1 && !IPAddress.TryParse(txtThirdIp.Text.Trim(), out thirdAddress))
+                {
+                    MessageBox.Show("Enter the Winter Hill's IPv4 address for receivers 5-8.");
+                    return;
+                }
+                _settings.ThirdUnitKind = kind;
+                if (kind != 0) _settings.ThirdUnitBasePort = thirdBase;
+                if (kind == 1) _settings.ThirdUnitHost = thirdAddress.ToString();
+                if (kind == 2)
+                {
+                    _settings.SdrRadio = SdrRadios[Math.Max(0, comboThirdRadio.SelectedIndex), 1];
+                    _settings.ThirdUnitSdrReceivers = comboThirdReceivers.SelectedIndex + 1;
+                }
+            }
             if (comboDefaultInterface.SelectedIndex == 2 ||
                 comboDefaultInterface.SelectedIndex == 3)
             {
@@ -336,6 +425,12 @@ namespace opentuner.MediaSources.WinterHill
             groupBox3.Text = pico ? "PicoTuner 1 (Ethernet / WinterHill)" :
                 "WinterHill UDP (BATC 4 RX)";
             secondPicoGroup.Visible = pico;
+            if (thirdUnitGroup != null)
+            {
+                thirdUnitGroup.Visible = pico;
+                if (pico && IsHandleCreated)
+                    BeginInvoke((MethodInvoker)delegate { ModernSelectorFixPass.StyleDialogListSelectors(thirdUnitGroup); });
+            }
             groupBox1.Visible = ws;
             btnBroadcastListener.Visible = pico;
             btnBroadcastListener.Enabled = pico;
@@ -350,6 +445,7 @@ namespace opentuner.MediaSources.WinterHill
             {
                 secondPicoGroup.Top = top;
                 top = secondPicoGroup.Bottom + 8;
+                if (thirdUnitGroup != null) { thirdUnitGroup.Top = top; top = thirdUnitGroup.Bottom + 8; }
             }
             if (ws)
             {

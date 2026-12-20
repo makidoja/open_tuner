@@ -76,9 +76,12 @@ namespace opentuner
 
         private void RememberAudio(int tuner, int volume)
         {
-            if (_settings == null || tuner < 0 || tuner > 3) return;
-            if (_settings.audio_muted == null || _settings.audio_muted.Length < 4) _settings.audio_muted = new bool[] { false, false, false, false };
-            if (_settings.audio_volume == null || _settings.audio_volume.Length < 4) _settings.audio_volume = new int[] { 60, 60, 60, 60 };
+            int n = GlobalDefines.MaxReceivers;
+            if (_settings == null || tuner < 0 || tuner >= n) return;
+            if (_settings.audio_muted == null || _settings.audio_muted.Length < n)
+            { var a = new bool[n]; if (_settings.audio_muted != null) Array.Copy(_settings.audio_muted, a, _settings.audio_muted.Length); _settings.audio_muted = a; }
+            if (_settings.audio_volume == null || _settings.audio_volume.Length < n)
+            { var a = new int[n]; for (int i = 0; i < n; i++) a[i] = _settings.audio_volume != null && i < _settings.audio_volume.Length ? _settings.audio_volume[i] : 60; _settings.audio_volume = a; }
 
             bool mute = volume <= 0;
             bool changed = _settings.audio_muted[tuner] != mute;

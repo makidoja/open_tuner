@@ -637,6 +637,10 @@ namespace opentuner
             return dish;
         }
 
+        /// <summary>A signal report for any receiver (RX E-H have no designer button).</summary>
+        internal void ReportForTuner(int tuner) { if (tuner >= 0 && tuner < _source.GetVideoSourceCount()) getSignalReportData(tuner); }
+        internal int ReportTunerCount { get { try { return _source.GetVideoSourceCount(); } catch { return 0; } } }
+
         private void btnSigReportTuner1_Click(object sender, EventArgs e)
         {
             getSignalReportData(0);

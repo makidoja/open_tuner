@@ -981,7 +981,7 @@ namespace opentuner
         {
             if (keyData == Keys.M || keyData == Keys.F || keyData == Keys.C || keyData == Keys.Q ||
                 keyData == Keys.Up || keyData == Keys.Down ||
-                keyData == Keys.B || keyData == Keys.R || keyData == Keys.U || keyData == Keys.S)
+                keyData == Keys.B || keyData == Keys.R || keyData == Keys.U || keyData == Keys.S || keyData == (Keys.Shift | Keys.R))
             {
                 Control focus = ActiveControl;
                 while (focus is ContainerControl cc && cc.ActiveControl != null) focus = cc.ActiveControl;

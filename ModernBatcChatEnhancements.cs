@@ -305,10 +305,17 @@ namespace opentuner
             tips.SetToolTip(dish, "Dish size, added to signal reports as \"Dish: 1.2m\". Leave empty to leave it out.");
 
             // ---- signal reports (the original buttons, so their handlers stay)
-            Button[] reports = new Button[4];
-            for (int i = 0; i < 4; i++)
+            Button[] reports = new Button[GlobalDefines.MaxReceivers];
+            for (int i = 0; i < reports.Length; i++)
             {
-                reports[i] = Field<Button>(form, "btnSigReportTuner" + (i + 1));
+                if (i < 4) reports[i] = Field<Button>(form, "btnSigReportTuner" + (i + 1));
+                else
+                {
+                    // RX E-H (5-8 receivers): no designer button, the same report.
+                    int tuner = i;
+                    reports[i] = new Button { Name = "ModernSigReport" + i, Enabled = tuner < form.ReportTunerCount };
+                    reports[i].Click += delegate { form.ReportForTuner(tuner); };
+                }
                 if (reports[i] == null) continue;
                 reports[i].Parent = null;
                 reports[i].Text = "RX " + (char)('A' + i);
@@ -376,8 +383,8 @@ namespace opentuner
             add(Caption("DISH (m):"), 4);
             add(RowField(dish, 80), 16);
             add(Caption("SIG REPORT:"), 4);
-            for (int i = 0; i < 4; i++)
-                if (reports[i] != null) add(reports[i], i == 3 ? 16 : 6);
+            for (int i = 0; i < reports.Length; i++)
+                if (reports[i] != null) add(reports[i], i == reports.Length - 1 ? 16 : 6);
             add(connected, 0);
 
             form.Controls.Add(bar);
@@ -408,7 +415,7 @@ namespace opentuner
             if (status != null) status.Visible = false;
 
             // Only receivers that exist get a report button.
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < reports.Length; i++)
                 if (reports[i] != null) reports[i].Visible = reports[i].Enabled;
 
             Timer stateTimer = new Timer { Interval = 300 };
@@ -445,7 +452,9 @@ namespace opentuner
                     setNickButton.ForeColor = loggedIn ? Cyan : Green;
                     setNickButton.FlatAppearance.BorderColor = loggedIn ? Border : Green;
                 }
-                for (int i = 0; i < 4; i++)
+                for (int i = 4; i < reports.Length; i++)
+                    if (reports[i] != null) reports[i].Enabled = i < form.ReportTunerCount;
+                for (int i = 0; i < reports.Length; i++)
                     if (reports[i] != null && reports[i].Visible != reports[i].Enabled) reports[i].Visible = reports[i].Enabled;
             };
             stateTimer.Start();

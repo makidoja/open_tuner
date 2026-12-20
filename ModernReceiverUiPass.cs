@@ -14,7 +14,8 @@ namespace opentuner
         private static int presetTargetTuner;
         private static Label presetTargetLabel;
         private static readonly Label[] detailLabels = new Label[GlobalDefines.MaxReceivers];
-        private static readonly Button[] recordButtons = new Button[GlobalDefines.MaxReceivers];
+        internal static readonly Button[] RecordButtons = new Button[GlobalDefines.MaxReceivers];
+        private static Button[] recordButtons => RecordButtons;
         private static readonly Panel[] merBarFill = new Panel[GlobalDefines.MaxReceivers];
         private static readonly Panel[] marginBarFill = new Panel[GlobalDefines.MaxReceivers];
         private static readonly Panel[] merBarBack = new Panel[GlobalDefines.MaxReceivers];
