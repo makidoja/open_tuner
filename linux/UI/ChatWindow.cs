@@ -65,7 +65,7 @@ namespace OpenTuner.Linux.UI
             _nick = LTheme.TextBox(); _nick.Width = 110; _nick.Text = settings.ChatNick ?? "";
             _nick.Watermark = "callsign";
             _nick.KeyDown += (s, e) => { if (e.Key == Key.Enter) SetNick(); };
-            _setNick = LTheme.Button("SET NICK"); _setNick.Width = 84; _setNick.Height = 30;
+            _setNick = LTheme.Button("SET NICK"); _setNick.Width = 70; _setNick.Height = 30; _setNick.Padding = new Thickness(4, 0); _setNick.MinWidth = 0;
             _setNick.Click += (s, e) => SetNick();
             _connected = LTheme.Label("Connecting…", 12, true, LTheme.Muted);
             _connected.VerticalAlignment = VerticalAlignment.Center;
@@ -94,28 +94,28 @@ namespace OpenTuner.Linux.UI
             ToolTip.SetTip(_channel, "Chat channel: the QO-100 wideband chat or a BATC stream's chat");
             _channel.Click += async (s, e) => await ShowChannels();
             Add(LTheme.Label("CHAT:", 12, true, LTheme.Muted), 6);
-            Add(_channel, 14);
+            Add(_channel, 10);
             Add(LTheme.Label("NICK:", 12, true, LTheme.Muted), 6);
-            Add(_nick, 6); Add(_setNick, 14);
-            Add(autoLogin); Add(onTop, 14);
+            Add(_nick, 4); Add(_setNick, 10);
+            Add(autoLogin); Add(onTop, 10);
             // SETTINGS: the signal report text (its {placeholders}) and the chat's text size.
-            var chatSettings = LTheme.Button("SETTINGS"); chatSettings.Height = 30;
+            var chatSettings = LTheme.Button("SETTINGS"); chatSettings.Height = 30; chatSettings.Padding = new Thickness(8, 0); chatSettings.MinWidth = 0;
             ToolTip.SetTip(chatSettings, "Chat settings: the signal report text, the chat's text size");
             chatSettings.Click += async (s, e) => await ShowSettings();
-            Add(chatSettings, 14);
+            Add(chatSettings, 10);
             _dish = LTheme.TextBox(); _dish.Width = 70; _dish.Text = settings.ChatDish ?? ""; _dish.Watermark = "e.g. 1.2";
             _dish.LostFocus += (s, e) => _settings.ChatDish = (_dish.Text ?? "").Trim();
             target = rightBar;
             Add(LTheme.Label("DISH (m):", 12, true, LTheme.Muted), 6);
-            Add(_dish, 14);
+            Add(_dish, 10);
             for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 int r = rx;
-                _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 52; _report[rx].Height = 30; _report[rx].Padding = new Thickness(2, 0); _report[rx].MinWidth = 0;
+                _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 42; _report[rx].FontSize = 11; _report[rx].Height = 30; _report[rx].Padding = new Thickness(2, 0); _report[rx].MinWidth = 0;
                 ToolTip.SetTip(_report[rx], "Put a signal report for RX " + (char)('A' + rx) + " in the message box (and the clipboard)");
                 _report[rx].Click += async (s, e) => await SignalReport(r);
                 if (rx == 0) Add(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted), 6);
-                Add(_report[rx], rx == LinuxSettings.MaxReceivers - 1 ? 16 : 6);
+                Add(_report[rx], rx == LinuxSettings.MaxReceivers - 1 ? 10 : 4);
             }
             Add(_connected, 0);
 
