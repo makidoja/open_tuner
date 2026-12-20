@@ -359,6 +359,7 @@ namespace opentuner
                     return;   // no tuning or information panel in a tile
                 }
                 if (tileMer[tuner] != null) tileMer[tuner].Visible = false;
+                if (header.Height != 38) header.Height = 38;
                 foreach (Control c in new Control[] { volume, record, snapshot, udp })
                     if (c != null && !c.Visible) c.Visible = true;
 
@@ -480,14 +481,17 @@ namespace opentuner
             LayoutInfoTabs(controls, tunerBox, tuner, compact4);
         }
 
-        /// <summary>A tile's header (5-8 receivers, after DH1RK's OpenReceiver): RX, mute, lock, MER and the
-        /// callsign on one line, and full screen. Record, snapshot and UDP are on the keys over the video
-        /// (Shift+R, S, U); volume on the mouse wheel.</summary>
+        /// <summary>A tile's header (5-8 receivers, after DH1RK's OpenReceiver). Top line: RX, mute, volume,
+        /// record, snapshot, lock, callsign, full screen (the volume, then the buttons, give way on a narrow
+        /// tile). Second line, across the top of the video: MER, margin, frequency, SR, MODCOD and codecs.</summary>
         private static void LayoutTileHeader(Panel header, int tuner, Label volIcon, TrackBar volume, Button record,
             Button snapshot, Button udp, Button fullscreen, Label locked, Label service)
         {
-            foreach (Control c in new Control[] { volume, record, snapshot, udp })
-                if (c != null) c.Visible = false;
+            const int line = 30, tileHeight = 56;
+            if (header.Height != tileHeight) header.Height = tileHeight;
+            if (udp != null) udp.Visible = false;   // U over the video
+            int width = header.ClientSize.Width;
+            bool showVolume = width >= 470, showButtons = width >= 400;
             Label title = FindByName<Label>(header, "ModernReceiverHeaderTitle" + tuner);
             int x = 2;
             if (title != null)
@@ -498,45 +502,76 @@ namespace opentuner
                 title.AutoSize = false;
                 title.ForeColor = ModernLastHeard.RxColours[tuner];
                 int w = TextRenderer.MeasureText(text, title.Font).Width + 2;
-                title.Bounds = new Rectangle(x, 5, w, 27);
+                title.Bounds = new Rectangle(x, 3, w, 27);
                 title.TextAlign = ContentAlignment.MiddleLeft;
                 x = title.Right + 1;
             }
-            if (volIcon != null) { volIcon.Bounds = new Rectangle(x, 5, 20, 27); x += 21; }
-            int right = header.ClientSize.Width - 2;
-            if (fullscreen != null) { fullscreen.Bounds = new Rectangle(right - 24, 6, 24, 25); right -= 27; }
+            if (volIcon != null) { volIcon.Bounds = new Rectangle(x, 3, 20, 27); x += 21; }
+            if (volume != null)
+            {
+                volume.Visible = showVolume;
+                if (showVolume) { volume.Bounds = new Rectangle(x, 5, 58, 30); x += 60; }
+            }
+            foreach (Button b in new[] { record, snapshot })
+            {
+                if (b == null) continue;
+                b.Visible = showButtons;
+                if (!showButtons) continue;
+                if (Math.Abs(b.Font.Size - 7f) > 0.1f) b.Font = CachedFont("Segoe UI Semibold", 7f);
+                if (b == snapshot && b.Text == "▣ SNAPSHOT") b.Text = "SNAPSHOT";
+                b.Bounds = new Rectangle(x, 5, 60, 23);
+                x += 62;
+            }
+            int right = width - 2;
+            if (fullscreen != null) { fullscreen.Bounds = new Rectangle(right - 24, 4, 24, 25); right -= 27; }
             if (locked != null)
             {
                 if (Math.Abs(locked.Font.Size - 7.5f) > 0.1f) locked.Font = CachedFont("Segoe UI Semibold", 7.5f);
-                locked.Bounds = new Rectangle(x + 2, 7, 64, 23);
+                locked.Bounds = new Rectangle(x + 2, 5, 64, 23);
                 locked.TextAlign = ContentAlignment.MiddleCenter;
-                x = locked.Right + 4;
+                x = locked.Right + 6;
             }
-            Label mer = tileMer[tuner];
-            if (mer == null || mer.IsDisposed)
-            {
-                mer = tileMer[tuner] = new Label
-                {
-                    Name = "ModernTileMer" + tuner,
-                    AutoSize = false,
-                    Text = "",
-                    ForeColor = Color.FromArgb(160, 200, 230),
-                    BackColor = Color.Transparent,
-                    Font = CachedFont("Segoe UI Semibold", 8.5f),
-                    TextAlign = ContentAlignment.MiddleLeft
-                };
-            }
-            if (mer.Parent != header) header.Controls.Add(mer);
-            mer.Visible = true;
-            mer.Bounds = new Rectangle(x, 5, 62, 27);
-            x = mer.Right + 2;
             if (service != null)
             {
                 if (Math.Abs(service.Font.Size - 9f) > 0.1f) service.Font = CachedFont("Segoe UI Semibold", 9f);
-                service.Bounds = new Rectangle(x, 5, Math.Max(0, right - x), 27);
+                service.Bounds = new Rectangle(x, 3, Math.Max(0, right - x), 27);
                 service.TextAlign = ContentAlignment.MiddleLeft;
                 service.AutoEllipsis = true;
             }
+            Label info = tileMer[tuner];
+            if (info == null || info.IsDisposed)
+            {
+                info = tileMer[tuner] = new Label
+                {
+                    Name = "ModernTileInfo" + tuner,
+                    AutoSize = false,
+                    AutoEllipsis = true,
+                    Text = "",
+                    ForeColor = Color.FromArgb(160, 200, 230),
+                    BackColor = Color.Transparent,
+                    Font = CachedFont("Segoe UI", 8.5f),
+                    TextAlign = ContentAlignment.MiddleLeft
+                };
+            }
+            if (info.Parent != header) header.Controls.Add(info);
+            info.Visible = true;
+            info.Bounds = new Rectangle(6, line + 1, Math.Max(0, width - 10), tileHeight - line - 3);
+        }
+
+        /// <summary>A tile's second line: the receiver's data, as DH1RK's video header.</summary>
+        private static string TileInfo(int tuner, OTSourceData data)
+        {
+            if (data == null || !data.demod_locked) return "";
+            var parts = new System.Collections.Generic.List<string>();
+            CultureInfo ci = CultureInfo.InvariantCulture;
+            if (data.mer > 0) parts.Add("MER " + data.mer.ToString("0.0", ci) + " dB");
+            if (data.db_margin != 0) parts.Add("D" + data.db_margin.ToString("0.0", ci));
+            if (data.frequency > 0) parts.Add((data.frequency / 1000.0).ToString("0.000", ci));
+            if (data.symbol_rate > 0) parts.Add(data.symbol_rate.ToString(ci) + " kS");
+            if (!string.IsNullOrWhiteSpace(data.modcode)) parts.Add(data.modcode.Trim());
+            string v = SigReportExtras.ShortCodec(data.video_codec), a = SigReportExtras.ShortCodec(data.audio_codec);
+            if (v.Length > 0) parts.Add(a.Length > 0 ? v + "/" + a : v);
+            return string.Join("  ·  ", parts);
         }
 
         // The left-hand bottom section is selectable. Reparent existing live
@@ -973,8 +1008,7 @@ namespace opentuner
                         Label tm = tileMer[tuner];
                         if (tm != null && !tm.IsDisposed && tm.Visible)
                         {
-                            string t = data.demod_locked && data.mer > 0
-                                ? "MER " + data.mer.ToString("0.0", CultureInfo.InvariantCulture) : "";
+                            string t = TileInfo(tuner, data);
                             if (tm.Text != t) tm.Text = t;
                         }
                         if (form.IsDisposed || dataLabels[tuner, 0] == null ||

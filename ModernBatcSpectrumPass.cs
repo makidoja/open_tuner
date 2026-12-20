@@ -55,7 +55,8 @@ namespace opentuner
             {
                 var wh = new SettingsManager<MediaSources.WinterHill.WinterHillSettings>("winterhill_settings")
                     .LoadSettings(new MediaSources.WinterHill.WinterHillSettings());
-                port = wh.SdrBasePort + 50;
+                // The SDR on this PC is the receiver, or receivers 5-8 with the PicoTuners (its own base port).
+                port = (wh.DefaultInterface == 2 && wh.ThirdUnitKind == 2 ? wh.ThirdUnitBasePort : wh.SdrBasePort) + 50;
             }
             catch { }
             display.SetSdrSource(sdr, port);
@@ -406,7 +407,8 @@ namespace opentuner
         {
             // 1-2 RX keep the original 145 px card (there is room); 3-4 RX are
             // compact so the four receiver panels get the height.
-            return receivers >= 3 ? 120 : 113;
+            // 5-8 RX: a little taller, so the eight auto-scan rows fit beside it.
+            return receivers > 4 ? 152 : receivers >= 3 ? 120 : 113;
         }
 
         internal static int CardHeight(int receivers)
@@ -474,32 +476,36 @@ namespace opentuner
             CheckBox[] checkboxes = GetField<CheckBox[]>(form, "autoScanEnabled");
             CheckBox[] rotates = GetField<CheckBox[]>(form, "rotate30Seconds");
             Label[] statuses = GetField<Label[]>(form, "autoScanStatusLabels");
+            // Rows share the card's height: 8 receivers get slimmer rows so all of them fit.
+            int rows = Math.Max(1, Math.Min(GlobalDefines.MaxReceivers, form.ModernReceiverCount));
+            int rowH = Math.Max(12, Math.Min(RowHeight, (card.ClientSize.Height - (headerTop + HeaderHeight + 2) - 4) / rows));
+            int box = Math.Min(16, rowH - 2);
             for (int rx = 0; rx < GlobalDefines.MaxReceivers; rx++)
             {
-                int rowTop = headerTop + HeaderHeight + 2 + rx * RowHeight;
-                int boxTop = rowTop + (RowHeight - 16) / 2;
+                int rowTop = headerTop + HeaderHeight + 2 + rx * rowH;
+                int boxTop = rowTop + (rowH - box) / 2;
 
                 Label square = receiverSquares[rx];
                 if (square != null && !square.IsDisposed)
-                    square.Location = new Point(stripLeft + ColRx, rowTop + (RowHeight - square.Height) / 2);
+                    square.Location = new Point(stripLeft + ColRx, rowTop + (rowH - square.Height) / 2);
                 Label name = receiverNames[rx];
                 if (name != null && !name.IsDisposed)
                     name.Location = new Point(stripLeft + ColRx + 14, rowTop);
 
                 CheckBox scan = checkboxes != null ? checkboxes[rx] : null;
                 if (scan != null && !scan.IsDisposed)
-                    scan.SetBounds(stripLeft + ColScan + (ScanColWidth - 16) / 2, boxTop, 16, 16);
+                    scan.SetBounds(stripLeft + ColScan + (ScanColWidth - box) / 2, boxTop, box, box);
 
                 CheckBox rotate = rotates != null ? rotates[rx] : null;
                 if (rotate != null && !rotate.IsDisposed)
-                    rotate.SetBounds(stripLeft + ColRotate + (RotateColWidth - 16) / 2, boxTop, 16, 16);
+                    rotate.SetBounds(stripLeft + ColRotate + (RotateColWidth - box) / 2, boxTop, box, box);
 
                 CheckBox autoRecord = autoRecordChecks[rx];
                 if (autoRecord != null && !autoRecord.IsDisposed)
-                    autoRecord.SetBounds(stripLeft + ColRecord + (ColWidth - 16) / 2, boxTop, 16, 16);
+                    autoRecord.SetBounds(stripLeft + ColRecord + (ColWidth - box) / 2, boxTop, box, box);
 
                 if (statuses != null && statuses[rx] != null && !statuses[rx].IsDisposed)
-                    statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, StatusWidth, RowHeight);
+                    statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, StatusWidth, rowH);
             }
         }
     }
