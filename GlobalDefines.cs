@@ -7,6 +7,9 @@ namespace opentuner
 {
     public static class GlobalDefines
     {
+        /// <summary>Receivers DATV-OT can show at once (two PicoTuners and a third unit: 8).</summary>
+        public const int MaxReceivers = 8;
+
         public const int CircularBufferStartingCapacity = 250000;
         // Shown to users as "DATV-OT V" + DisplayVersion.
         public const string DisplayVersion = "1.9.10";

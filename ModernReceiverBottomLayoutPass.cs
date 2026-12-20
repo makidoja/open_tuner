@@ -16,7 +16,7 @@ namespace opentuner
         // disposed). Fonts are immutable, so one shared instance per family/size is
         // safe to assign to any number of controls. UI thread only.
         private static readonly Dictionary<string, Font> FontCache = new Dictionary<string, Font>();
-        private static readonly bool[] statusLayoutLogged = new bool[4];
+        private static readonly bool[] statusLayoutLogged = new bool[GlobalDefines.MaxReceivers];
         private static readonly HashSet<Button> fullscreenPainted = new HashSet<Button>();
 
         // Four corner brackets, centred, drawn over the button face (inside its 1 px border).
@@ -60,18 +60,18 @@ namespace opentuner
         private static bool applyingLayout;
         private static readonly Color Text = Color.FromArgb(242, 247, 252);
         private static readonly Color Muted = Color.FromArgb(142, 165, 190);
-        private static readonly Panel[] infoTabs = new Panel[4];
+        private static readonly Panel[] infoTabs = new Panel[GlobalDefines.MaxReceivers];
         private static readonly Panel[,] infoPages = new Panel[4, 5];
         private static readonly Button[,] tabButtons = new Button[4, 5];
-        private static readonly Label[] pidLabels = new Label[4];
-        private static readonly TsBitrateGraph[] tsGraphs = new TsBitrateGraph[4];
-        private static readonly ModernSignalMeterPanel[] signalPanels = new ModernSignalMeterPanel[4];
-        private static readonly DateTime[] lastTsSample = new DateTime[4];
-        private static readonly Label[] currentFreq = new Label[4];
-        private static readonly Label[] currentMer = new Label[4];
-        private static readonly Label[] currentMargin = new Label[4];
-        private static readonly Panel[] currentMerBar = new Panel[4];
-        private static readonly Panel[] currentMarginBar = new Panel[4];
+        private static readonly Label[] pidLabels = new Label[GlobalDefines.MaxReceivers];
+        private static readonly TsBitrateGraph[] tsGraphs = new TsBitrateGraph[GlobalDefines.MaxReceivers];
+        private static readonly ModernSignalMeterPanel[] signalPanels = new ModernSignalMeterPanel[GlobalDefines.MaxReceivers];
+        private static readonly DateTime[] lastTsSample = new DateTime[GlobalDefines.MaxReceivers];
+        private static readonly Label[] currentFreq = new Label[GlobalDefines.MaxReceivers];
+        private static readonly Label[] currentMer = new Label[GlobalDefines.MaxReceivers];
+        private static readonly Label[] currentMargin = new Label[GlobalDefines.MaxReceivers];
+        private static readonly Panel[] currentMerBar = new Panel[GlobalDefines.MaxReceivers];
+        private static readonly Panel[] currentMarginBar = new Panel[GlobalDefines.MaxReceivers];
         private static readonly Label[,] dataLabels = new Label[4, 8];
 
         public static void Attach(ModernConceptForm form)
@@ -102,7 +102,7 @@ namespace opentuner
             applyingLayout = true;
             try
             {
-            for (int tuner = 0; tuner < 4; tuner++)
+            for (int tuner = 0; tuner < GlobalDefines.MaxReceivers; tuner++)
             {
                 Panel tunerBox = FindByName<Panel>(form, "ModernTunerControlBox" + tuner);
                 if (tunerBox == null || tunerBox.Parent == null) continue;
@@ -837,8 +837,8 @@ namespace opentuner
             dataLabels[tuner, 7].Text = "";
         }
 
-        private static readonly bool[] streamWindow = new bool[4];
-        private static readonly string[] streamUrl = new string[4];
+        private static readonly bool[] streamWindow = new bool[GlobalDefines.MaxReceivers];
+        private static readonly string[] streamUrl = new string[GlobalDefines.MaxReceivers];
 
         /// <summary>Break a URL (no spaces, so a Label will not wrap it) into lines that fit the label.</summary>
         private static string WrapUrl(string text, Label label)
@@ -892,7 +892,7 @@ namespace opentuner
             if (backend == null) return;
             backend.BackendSourceData += delegate(int tuner, OTSourceData data, string description)
             {
-                if (tuner < 0 || tuner >= 4 || data == null ||
+                if (tuner < 0 || tuner >= GlobalDefines.MaxReceivers || data == null ||
                     form.IsDisposed || !form.IsHandleCreated) return;
                 try
                 {

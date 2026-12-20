@@ -8,10 +8,10 @@ namespace opentuner
     // Keep diagnostics out of the native video renderer's host.
     internal static class ModernConstellationPass
     {
-        private static readonly ModernConstellationControl[] displays = new ModernConstellationControl[4];
-        private static readonly CheckBox[] toggles = new CheckBox[4];
-        private static readonly Panel[] statusHosts = new Panel[4];
-        private static readonly bool[] currentPageResizeHooked = new bool[4];
+        private static readonly ModernConstellationControl[] displays = new ModernConstellationControl[GlobalDefines.MaxReceivers];
+        private static readonly CheckBox[] toggles = new CheckBox[GlobalDefines.MaxReceivers];
+        private static readonly Panel[] statusHosts = new Panel[GlobalDefines.MaxReceivers];
+        private static readonly bool[] currentPageResizeHooked = new bool[GlobalDefines.MaxReceivers];
         private static bool attached;
         private static ModernConceptForm attachedForm;
         // False when a narrow 2-RX Current tab has no room for the plot beside
@@ -29,7 +29,7 @@ namespace opentuner
                 Panel[] videos = GetVideoHosts(form);
                 if (backend == null || videos == null) return;
 
-                for (int tuner = 0; tuner < 4; tuner++)
+                for (int tuner = 0; tuner < GlobalDefines.MaxReceivers; tuner++)
                 {
                     int index = tuner;
                     Panel video = videos[tuner];
@@ -85,7 +85,7 @@ namespace opentuner
 
                 backend.BackendSourceData += delegate(int tuner, OTSourceData data, string description)
                 {
-                    if (tuner < 0 || tuner >= 4 || form.IsDisposed) return;
+                    if (tuner < 0 || tuner >= GlobalDefines.MaxReceivers || form.IsDisposed) return;
                     byte[,] constellation = data != null && data.demod_locked ? data.constellation : null;
                     string mode = data == null ? "" : data.delivery_system;
                     if (data != null && !string.IsNullOrWhiteSpace(data.modcode))

@@ -8,17 +8,17 @@ namespace opentuner
     internal static class ModernReceiverUiPass
     {
         // Each receiver's UDP and SNAPSHOT buttons, for the U and S keys (so a key gives the same feedback as a click).
-        internal static readonly Button[] UdpButtons = new Button[4];
-        internal static readonly Button[] SnapshotButtons = new Button[4];
+        internal static readonly Button[] UdpButtons = new Button[GlobalDefines.MaxReceivers];
+        internal static readonly Button[] SnapshotButtons = new Button[GlobalDefines.MaxReceivers];
         private static bool attached;
         private static int presetTargetTuner;
         private static Label presetTargetLabel;
-        private static readonly Label[] detailLabels = new Label[4];
-        private static readonly Button[] recordButtons = new Button[4];
-        private static readonly Panel[] merBarFill = new Panel[4];
-        private static readonly Panel[] marginBarFill = new Panel[4];
-        private static readonly Panel[] merBarBack = new Panel[4];
-        private static readonly Panel[] marginBarBack = new Panel[4];
+        private static readonly Label[] detailLabels = new Label[GlobalDefines.MaxReceivers];
+        private static readonly Button[] recordButtons = new Button[GlobalDefines.MaxReceivers];
+        private static readonly Panel[] merBarFill = new Panel[GlobalDefines.MaxReceivers];
+        private static readonly Panel[] marginBarFill = new Panel[GlobalDefines.MaxReceivers];
+        private static readonly Panel[] merBarBack = new Panel[GlobalDefines.MaxReceivers];
+        private static readonly Panel[] marginBarBack = new Panel[GlobalDefines.MaxReceivers];
 
         public static void Attach(ModernConceptForm form)
         {
@@ -95,7 +95,7 @@ namespace opentuner
             Button[] mute = MuteButtons(form);
             if (backend == null || hosts == null) return;
 
-            for (int tuner = 0; tuner < 4 && tuner < hosts.Length; tuner++)
+            for (int tuner = 0; tuner < GlobalDefines.MaxReceivers && tuner < hosts.Length; tuner++)
             {
                 int captured = tuner;
                 Control card = hosts[tuner] == null ? null : hosts[tuner].Parent;
@@ -344,7 +344,7 @@ namespace opentuner
         {
             Panel[] hosts = VideoHosts(form);
             if (hosts == null) return;
-            for (int tuner = 0; tuner < 4 && tuner < hosts.Length; tuner++)
+            for (int tuner = 0; tuner < GlobalDefines.MaxReceivers && tuner < hosts.Length; tuner++)
             {
                 int captured = tuner;
                 Control card = hosts[tuner] == null ? null : hosts[tuner].Parent;

@@ -70,7 +70,7 @@ namespace opentuner
 
         private bool source_connected = false;
 
-        Control[] video_panels = new Control[4];
+        Control[] video_panels = new Control[GlobalDefines.MaxReceivers];
         Control[] external_video_panels = null;
 
         bool properties_hidden = false;
@@ -169,12 +169,12 @@ namespace opentuner
                         break;
 
                     case "--hidevideoinfo":
-                        for (int j = 0; j < 4; j++)
+                        for (int j = 0; j < _settings.show_video_info.Length; j++)
                             _settings.show_video_info[j] = false;
                         break;
 
                     case "--showvideoinfo":
-                        for (int j = 0; j < 4; j++)
+                        for (int j = 0; j < _settings.show_video_info.Length; j++)
                             _settings.show_video_info[j] = true;
                         break;
 
@@ -302,6 +302,7 @@ namespace opentuner
 
             _settingsManager = new SettingsManager<MainSettings>("open_tuner_settings");
             _settings = (_settingsManager.LoadSettings(_settings));
+            _settings.Normalize();
             TSRecorder.KeepThroughLostLock = _settings.record_through_lost_lock;
 
             // reset autoconnect. Will be updated in the next step

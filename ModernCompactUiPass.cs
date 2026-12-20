@@ -569,7 +569,7 @@ namespace opentuner
 
         private static void ReplaceSymbolRateControls(NumericUpDown[] inputs)
         {
-            for (int tuner = 0; tuner < 4 && tuner < inputs.Length; tuner++)
+            for (int tuner = 0; tuner < GlobalDefines.MaxReceivers && tuner < inputs.Length; tuner++)
             {
                 NumericUpDown input = inputs[tuner];
                 if (input == null || input.Parent == null) continue;

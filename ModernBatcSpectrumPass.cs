@@ -13,10 +13,10 @@ namespace opentuner
         private static bool attached;
         private static ModernBatcSpectrumControl display;
         private static Label spectrumTitle;
-        private static readonly Label[] receiverSquares = new Label[4];
-        private static readonly Label[] receiverNames = new Label[4];
+        private static readonly Label[] receiverSquares = new Label[GlobalDefines.MaxReceivers];
+        private static readonly Label[] receiverNames = new Label[GlobalDefines.MaxReceivers];
         private static Label scanHeader, rotateHeader, recordHeader, statusHeader;
-        private static readonly CheckBox[] autoRecordChecks = new CheckBox[4];
+        private static readonly CheckBox[] autoRecordChecks = new CheckBox[GlobalDefines.MaxReceivers];
         private static ToolTip stripTips;
 
         // The spectrum's source: QO-100 (BATC wideband spectrum) or SDR (sdrwh on this PC).
@@ -258,7 +258,7 @@ namespace opentuner
             CheckBox[] scanChecks = GetField<CheckBox[]>(form, "autoScanEnabled");
             if (scanChecks != null)
             {
-                for (int rx = 0; rx < Math.Min(4, scanChecks.Length); rx++)
+                for (int rx = 0; rx < Math.Min(GlobalDefines.MaxReceivers, scanChecks.Length); rx++)
                 {
                     int index = rx;
                     CheckBox check = scanChecks[rx];
@@ -300,9 +300,7 @@ namespace opentuner
                         Text = "",
                         AutoSize = false,
                         Size = new Size(11, 11),
-                        BackColor = rx == 0 ? Color.FromArgb(40, 222, 126) :
-                            rx == 1 ? Color.Gold :
-                            rx == 2 ? Color.FromArgb(255, 142, 72) : Color.FromArgb(194, 128, 255)
+                        BackColor = ModernLastHeard.RxColours[rx]
                     };
                     receiverSquares[rx] = square;
                     card.Controls.Add(square);
@@ -381,7 +379,7 @@ namespace opentuner
             display.BringToFront();
             CheckBox[] rotatesForVisibility = GetField<CheckBox[]>(form, "rotate30Seconds");
             Label[] labelsForVisibility = GetField<Label[]>(form, "autoScanStatusLabels");
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < GlobalDefines.MaxReceivers; rx++)
             {
                 bool visible = rx < form.ModernReceiverCount;
                 if (scanChecks != null && scanChecks[rx] != null) scanChecks[rx].Visible = visible;
@@ -476,7 +474,7 @@ namespace opentuner
             CheckBox[] checkboxes = GetField<CheckBox[]>(form, "autoScanEnabled");
             CheckBox[] rotates = GetField<CheckBox[]>(form, "rotate30Seconds");
             Label[] statuses = GetField<Label[]>(form, "autoScanStatusLabels");
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < GlobalDefines.MaxReceivers; rx++)
             {
                 int rowTop = headerTop + HeaderHeight + 2 + rx * RowHeight;
                 int boxTop = rowTop + (RowHeight - 16) / 2;

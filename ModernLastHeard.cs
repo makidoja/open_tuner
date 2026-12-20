@@ -36,8 +36,8 @@ namespace opentuner
         public class Store { public List<Station> Stations = new List<Station>(); }
 
         private static readonly object sync = new object();
-        private static readonly List<Sample>[] history = { new List<Sample>(), new List<Sample>(), new List<Sample>(), new List<Sample>() };
-        private static readonly DateTime[] lastSample = new DateTime[4];
+        private static readonly List<Sample>[] history = Enumerable.Range(0, GlobalDefines.MaxReceivers).Select(i => new List<Sample>()).ToArray();
+        private static readonly DateTime[] lastSample = new DateTime[GlobalDefines.MaxReceivers];
         private static Store store;
         private static SettingsManager<Store> manager;
         private static bool dirty;
@@ -61,7 +61,7 @@ namespace opentuner
         /// <summary>From the receivers' status (about twice a second each).</summary>
         public static void Record(int tuner, OTSourceData data)
         {
-            if (tuner < 0 || tuner >= 4 || data == null || data.stream_stats != null) return;
+            if (tuner < 0 || tuner >= GlobalDefines.MaxReceivers || data == null || data.stream_stats != null) return;
             DateTime now = DateTime.UtcNow;
             bool changed = false;
             lock (sync)
@@ -116,7 +116,7 @@ namespace opentuner
 
         public static Sample[] History(int tuner)
         {
-            lock (sync) return tuner >= 0 && tuner < 4 ? history[tuner].ToArray() : new Sample[0];
+            lock (sync) return tuner >= 0 && tuner < GlobalDefines.MaxReceivers ? history[tuner].ToArray() : new Sample[0];
         }
 
         public static Station[] Stations()
@@ -144,7 +144,9 @@ namespace opentuner
 
         private static readonly Color Bg = Color.FromArgb(8, 21, 35), Surface = Color.FromArgb(13, 28, 45),
             Border = Color.FromArgb(37, 67, 94), TextCol = Color.FromArgb(242, 247, 252), Muted = Color.FromArgb(142, 165, 190);
-        internal static readonly Color[] RxColours = { Color.FromArgb(40, 222, 126), Color.Gold, Color.FromArgb(255, 142, 72), Color.FromArgb(194, 128, 255) };
+        // RX 1-8 (5-8 after DH1RK's: cyan, pink, blue, white).
+        internal static readonly Color[] RxColours = { Color.FromArgb(40, 222, 126), Color.Gold, Color.FromArgb(255, 142, 72), Color.FromArgb(194, 128, 255),
+            Color.FromArgb(64, 214, 230), Color.FromArgb(255, 110, 170), Color.FromArgb(80, 150, 255), Color.FromArgb(225, 230, 235) };
 
         private sealed class LastHeardWindow : Form
         {
@@ -277,7 +279,7 @@ namespace opentuner
                 var plot = new Rectangle(44, 22, Math.Max(20, Width - 56), Math.Max(20, Height - 44));
                 DateTime now = DateTime.UtcNow;
 
-                var all = Enumerable.Range(0, 4).Select(History).ToArray();
+                var all = Enumerable.Range(0, GlobalDefines.MaxReceivers).Select(History).ToArray();
                 float top = 15;
                 foreach (var h in all) foreach (var s in h) if (s.Locked) top = Math.Max(top, s.Mer + 2);
                 top = (float)Math.Ceiling(top / 5) * 5;
@@ -300,7 +302,7 @@ namespace opentuner
                 using (var border = new Pen(Border)) g.DrawRectangle(border, plot);
 
                 int legendX = plot.Left + 170;
-                for (int rx = 0; rx < 4; rx++)
+                for (int rx = 0; rx < GlobalDefines.MaxReceivers; rx++)
                 {
                     using (var pen = new Pen(RxColours[rx], 1.6f))
                     {

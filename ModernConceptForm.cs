@@ -18,19 +18,19 @@ namespace opentuner
     public sealed class ModernConceptForm : Form
     {
         private readonly MainForm backend;
-        private readonly OTSourceData[] lastData = new OTSourceData[4];
-        private readonly Panel[] videoHosts = new Panel[4];
+        private readonly OTSourceData[] lastData = new OTSourceData[MaxRx];
+        private readonly Panel[] videoHosts = new Panel[MaxRx];
         private readonly HashSet<Control> arrangedVideoControls = new HashSet<Control>();
-        private readonly NumericUpDown[] freqInputs = new NumericUpDown[4];
-        private readonly NumericUpDown[] srInputs = new NumericUpDown[4];
-        private readonly Label[] liveFreq = new Label[4];
-        private readonly Label[] serviceLabels = new Label[4];
-        private readonly Label[] lockLabels = new Label[4];
+        private readonly NumericUpDown[] freqInputs = new NumericUpDown[MaxRx];
+        private readonly NumericUpDown[] srInputs = new NumericUpDown[MaxRx];
+        private readonly Label[] liveFreq = new Label[MaxRx];
+        private readonly Label[] serviceLabels = new Label[MaxRx];
+        private readonly Label[] lockLabels = new Label[MaxRx];
         private readonly ToolTip streamTips = new ToolTip();
-        private readonly Label[] merLabels = new Label[4];
-        private readonly Label[] marginLabels = new Label[4];
-        private readonly TrackBar[] volumeBars = new TrackBar[4];
-        private readonly Button[] muteButtons = new Button[4];
+        private readonly Label[] merLabels = new Label[MaxRx];
+        private readonly Label[] marginLabels = new Label[MaxRx];
+        private readonly TrackBar[] volumeBars = new TrackBar[MaxRx];
+        private readonly Button[] muteButtons = new Button[MaxRx];
         private readonly int[] savedVolume = new int[] { 60, 60, 60, 60 };
 
         private ComboBox sourceCombo;
@@ -73,26 +73,27 @@ namespace opentuner
         internal TrackBar[] VolumeBars { get { return volumeBars; } }
         internal Button[] MuteButtons { get { return muteButtons; } }
         private ModernBatcSpectrumControl activeQuickTuneSpectrum;
-        private readonly CheckBox[] autoScanEnabled = new CheckBox[4];
-        private readonly CheckBox[] rotate30Seconds = new CheckBox[4];
-        private readonly DateTime[] rotationStartedUtc = new DateTime[4];
-        private readonly double[] rotationFrequencyMHz = new double[4];
-        private readonly DateTime[] noLockSince = new DateTime[4];
-        private readonly DateTime[] lastAutoTune = new DateTime[4];
-        private readonly DateTime[] lastSignalStatus = new DateTime[4];
-        private readonly double[] lastAutoFrequency = new double[4];
+        private readonly CheckBox[] autoScanEnabled = new CheckBox[MaxRx];
+        private readonly CheckBox[] rotate30Seconds = new CheckBox[MaxRx];
+        private readonly DateTime[] rotationStartedUtc = new DateTime[MaxRx];
+        private readonly double[] rotationFrequencyMHz = new double[MaxRx];
+        private readonly DateTime[] noLockSince = new DateTime[MaxRx];
+        private readonly DateTime[] lastAutoTune = new DateTime[MaxRx];
+        private readonly DateTime[] lastSignalStatus = new DateTime[MaxRx];
+        private readonly double[] lastAutoFrequency = new double[MaxRx];
         private readonly string[] autoScanState = new string[] { "OFF", "OFF", "OFF", "OFF" };
-        private readonly Label[] autoScanStatusLabels = new Label[4];
-        private readonly DateTime[] spectrumMissingSince = new DateTime[4];
+        private readonly Label[] autoScanStatusLabels = new Label[MaxRx];
+        private readonly DateTime[] spectrumMissingSince = new DateTime[MaxRx];
         private DateTime lastAutoScanCheck = DateTime.MinValue;
         private Timer uiTimer;
         private Timer autoScanTimer;
         private System.Threading.Timer picoPollTimer;
         private int visibleTuners = 2;
         private TableLayoutPanel receiverGrid;
+        internal const int MaxRx = GlobalDefines.MaxReceivers;
         private Panel spectrumCardPanel;
-        private readonly Panel[] receiverCards = new Panel[4];
-        private readonly Panel[] receiverControls = new Panel[4];
+        private readonly Panel[] receiverCards = new Panel[MaxRx];
+        private readonly Panel[] receiverControls = new Panel[MaxRx];
         private readonly Dictionary<Control, Rectangle> originalReceiverBounds = new Dictionary<Control, Rectangle>();
         private readonly Dictionary<Control, Font> originalReceiverFonts = new Dictionary<Control, Font>();
         private bool connectRequested;
@@ -215,25 +216,32 @@ namespace opentuner
             spectrumCardPanel = spectrumCard;
             work.Controls.Add(spectrumCard);
 
+            // Up to 4 columns x 2 rows: 1, 2 and 4 receivers use the first two columns as before;
+            // 5 to 8 receivers are tiles, 4 to a row (ApplyReceiverCount).
             TableLayoutPanel tunerGrid = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 2,
+                ColumnCount = 4,
                 RowCount = 2,
                 BackColor = Bg,
                 Padding = new Padding(0, 10, 0, 0)
             };
             tunerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             tunerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            tunerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 0));
+            tunerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 0));
             tunerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             tunerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             work.Controls.Add(tunerGrid);
             tunerGrid.BringToFront();
 
-            tunerGrid.Controls.Add(BuildTunerCard(0), 0, 0);
-            tunerGrid.Controls.Add(BuildTunerCard(1), 1, 0);
-            tunerGrid.Controls.Add(BuildTunerCard(2), 0, 1);
-            tunerGrid.Controls.Add(BuildTunerCard(3), 1, 1);
+            for (int rx = 0; rx < MaxRx; rx++)
+            {
+                Point cell = CellFor(rx, 4);
+                Panel card = BuildTunerCard(rx);
+                tunerGrid.Controls.Add(card, cell.X, cell.Y);
+                if (rx >= 4) card.Visible = false;
+            }
             receiverGrid = tunerGrid;
         }
 
@@ -407,7 +415,7 @@ namespace opentuner
             p.Controls.Add(batcSpectrumBox);
             // Each receiver gets an independent opt-in auto scan checkbox in
             // its own half of the BATC spectrum (above/below the RX divider).
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < MaxRx; rx++)
             {
                 int index = rx;
                 CheckBox check = new CheckBox
@@ -436,7 +444,7 @@ namespace opentuner
 
             // Both receivers can independently rotate between eligible stations.
             // Place the second checkbox in the same row as each Auto Scan option.
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < MaxRx; rx++)
             {
                 int index = rx;
                 CheckBox rotate = new CheckBox
@@ -473,7 +481,7 @@ namespace opentuner
             {
                 const int gap = 8;
                 const int rightMargin = 18;
-                for (int rx = 0; rx < 4; rx++)
+                for (int rx = 0; rx < MaxRx; rx++)
                 {
                     CheckBox scan = autoScanEnabled[rx];
                     CheckBox rotate = rotate30Seconds[rx];
@@ -920,7 +928,7 @@ namespace opentuner
             bool ok = backend.BackendConnectSource(sourceCombo.SelectedIndex);
             Serilog.Log.Information("[CONNECT-DIAG] BackendConnectSource result={Result}, initialised={Initialised}, transport={Transport}", ok, backend.BackendSourceInitialised, backend.BackendTransportConnected);
             if (!ok) { connectRequested = false; connectionPill.Text = "ERROR"; return; }
-            visibleTuners = Math.Max(1, Math.Min(4, backend.BackendTunerCount));
+            visibleTuners = Math.Max(1, Math.Min(MaxRx, backend.BackendTunerCount));
             RefreshLayoutOptions();
             ApplyReceiverCount();
             if (!audioInitialised)
@@ -954,7 +962,7 @@ namespace opentuner
         /// <summary>R: tune the receiver again to what its tune box says (a lost lock, an LNB drift).</summary>
         internal void ShortcutRetune(int tuner)
         {
-            if (tuner < 0 || tuner >= 4) return;
+            if (tuner < 0 || tuner >= MaxRx) return;
             LastShortcutTuner = tuner;
             Tune(tuner);
         }
@@ -1074,6 +1082,7 @@ namespace opentuner
                 if (count == 1) layoutCombo.Items.Add("1 RX");
                 if (count >= 2) layoutCombo.Items.Add("2 RX");
                 if (count >= 4) layoutCombo.Items.Add("4 RX");
+                if (count > 4) layoutCombo.Items.Add(count + " RX");
                 layoutCombo.SelectedIndex = 0;
                 layoutCombo.Enabled = count > 0;
             }
@@ -1135,26 +1144,44 @@ namespace opentuner
                 if (selection == "1 RX") displayed = Math.Min(1, visibleTuners);
                 else if (selection == "2 RX") displayed = Math.Min(2, visibleTuners);
                 else if (selection == "4 RX") displayed = Math.Min(4, visibleTuners);
+                else if (selection != null && selection.EndsWith(" RX") && selection != "AUTO")
+                { int n; if (int.TryParse(selection.Split(' ')[0], out n)) displayed = Math.Min(n, visibleTuners); }
             }
             bool dual = displayed > 1;
             bool four = displayed > 2;
+            bool tiles = displayed > 4;     // 5-8 receivers: video tiles, 4 to a row, no tuning panels
             if (receiverGrid != null)
             {
                 receiverGrid.SuspendLayout();
                 for (int i = 0; i < receiverCards.Length; i++)
-                    if (receiverCards[i] != null) receiverCards[i].Visible = i < displayed;
-                receiverGrid.ColumnStyles[0].Width = dual ? 50f : 100f;
-                receiverGrid.ColumnStyles[1].Width = dual ? 50f : 0f;
+                {
+                    if (receiverCards[i] == null) continue;
+                    Point cell = CellFor(i, displayed);
+                    receiverGrid.SetCellPosition(receiverCards[i], new TableLayoutPanelCellPosition(cell.X, cell.Y));
+                    receiverCards[i].Visible = i < displayed;
+                    receiverCards[i].Margin = tiles ? new Padding(2, 0, 2, 4) : i % 2 == 0 ? new Padding(0, 0, 6, 4) : new Padding(6, 0, 0, 4);
+                    receiverCards[i].Padding = tiles ? new Padding(4) : new Padding(10);
+                }
+                receiverGrid.ColumnStyles[0].Width = tiles ? 25f : dual ? 50f : 100f;
+                receiverGrid.ColumnStyles[1].Width = tiles ? 25f : dual ? 50f : 0f;
+                receiverGrid.ColumnStyles[2].Width = tiles ? 25f : 0f;
+                receiverGrid.ColumnStyles[3].Width = tiles ? 25f : 0f;
                 receiverGrid.RowStyles[0].Height = four ? 50f : 100f;
                 receiverGrid.RowStyles[1].Height = four ? 50f : 0f;
                 receiverGrid.ResumeLayout(true);
             }
-            if (spectrumCardPanel != null) spectrumCardPanel.Height = four ? 200 : 319;
+            TileMode = tiles;
+            if (spectrumCardPanel != null) spectrumCardPanel.Height = tiles ? 236 : four ? 200 : 319;
             for (int i = 0; i < receiverControls.Length; i++)
-                if (receiverControls[i] != null) ApplyCompactReceiverLayout(i, four);
+            {
+                if (receiverControls[i] == null) continue;
+                receiverControls[i].Visible = !tiles;
+                if (!tiles) ApplyCompactReceiverLayout(i, four);
+                else PositionReceiverVideo(i);
+            }
             if (activeQuickTuneSpectrum != null)
                 activeQuickTuneSpectrum.SetReceiverCount(displayed);
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < MaxRx; rx++)
             {
                 bool show = rx < displayed;
                 if (autoScanEnabled[rx] != null) autoScanEnabled[rx].Visible = show;
@@ -1168,6 +1195,17 @@ namespace opentuner
             ModernReceiverBottomLayoutPass.Relayout(this);
             // The modern spectrum pass owns additional RX-colour indicators.
             ModernBatcSpectrumPass.SetReceiverIndicatorVisibility(displayed);
+        }
+
+        /// <summary>5-8 receivers on screen: tiles (video and a one-line header, tuning from the spectrum).</summary>
+        internal bool TileMode { get; private set; }
+
+        /// <summary>The grid cell of a receiver: 2 x 2 for up to 4 (RX A B / C D), 4 x 2 for more (A-D / E-H).</summary>
+        private static Point CellFor(int rx, int displayed)
+        {
+            if (displayed > 4) return new Point(rx % 4, rx / 4);
+            if (rx < 4) return new Point(rx % 2, rx / 2);
+            return new Point(2 + rx % 2, (rx - 4) / 2);   // hidden
         }
 
         private void ApplyCompactReceiverLayout(int rx, bool compact)
@@ -1237,9 +1275,9 @@ namespace opentuner
             if (host.Parent != card)
                 return;
 
-            if (sidebar.Dock != DockStyle.Left)
+            if (sidebar.Dock != DockStyle.Left || !sidebar.Visible)
             {
-                // Restore the original responsive fill layout for 1/2 RX.
+                // Restore the original responsive fill layout for 1/2 RX (and the tiles).
                 if (host.Dock != DockStyle.Fill)
                 {
                     host.Anchor = AnchorStyles.Top | AnchorStyles.Bottom |
@@ -1376,14 +1414,14 @@ namespace opentuner
             if (data.frequency > 0) liveFreq[tuner].Text = (data.frequency / 1000M).ToString("0.000") + " MHz";
         }
 
-        private readonly bool[] tuneBoxForStream = new bool[4];
+        private readonly bool[] tuneBoxForStream = new bool[MaxRx];
         private readonly ToolTip tuneBoxTip = new ToolTip();
 
         /// <summary>A window playing a stream has no tuner: its tune box (FREQ, LO, SR, RF input,
         /// TUNE) is greyed out, and comes back when the stream stops.</summary>
         private void TuneBoxForStream(int tuner, bool stream)
         {
-            if (tuner < 0 || tuner >= 4 || tuneBoxForStream[tuner] == stream) return;
+            if (tuner < 0 || tuner >= MaxRx || tuneBoxForStream[tuner] == stream) return;
             tuneBoxForStream[tuner] = stream;
             Control[] found = Controls.Find("ModernTunerControlBox" + tuner, true);
             Control box = found.Length > 0 ? found[0] : (freqInputs[tuner] != null ? freqInputs[tuner].Parent : null);
@@ -1397,7 +1435,7 @@ namespace opentuner
         private void AutoScanTick()
         {
             if (IsDisposed || Disposing) return;
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < MaxRx; rx++)
             {
                 if (autoScanEnabled[rx] != null && autoScanEnabled[rx].Checked &&
                     autoScanState[rx] == "ARMED")
@@ -1407,7 +1445,7 @@ namespace opentuner
             catch (Exception ex)
             {
                 Serilog.Log.Warning(ex, "QO100 Auto Scan tick failed");
-                for (int rx = 0; rx < 4; rx++)
+                for (int rx = 0; rx < MaxRx; rx++)
                     if (autoScanEnabled[rx] != null && autoScanEnabled[rx].Checked)
                         SetAutoScanState(rx, "SCAN ERROR");
             }
@@ -1423,7 +1461,7 @@ namespace opentuner
 
             if (!backend.BackendSourceInitialised || !backend.BackendTransportConnected || activeQuickTuneSpectrum == null)
             {
-                for (int rx = 0; rx < 4; rx++) SetAutoScanState(rx, "WAITING FOR RX");
+                for (int rx = 0; rx < MaxRx; rx++) SetAutoScanState(rx, "WAITING FOR RX");
                 return;
             }
 
@@ -1431,14 +1469,14 @@ namespace opentuner
                 autoScanEnabled[rx] != null && autoScanEnabled[rx].Checked);
             if (!any)
             {
-                for (int rx = 0; rx < 4; rx++) SetAutoScanState(rx, "OFF");
+                for (int rx = 0; rx < MaxRx; rx++) SetAutoScanState(rx, "OFF");
                 return;
             }
 
             List<signal.Sig> detected;
             if (!activeQuickTuneSpectrum.TryDetectedSignalsSnapshot(out detected))
             {
-                for (int rx = 0; rx < 4; rx++) SetAutoScanState(rx, "NO BATC DATA");
+                for (int rx = 0; rx < MaxRx; rx++) SetAutoScanState(rx, "NO BATC DATA");
                 return;
             }
             var candidates = detected
@@ -1659,7 +1697,7 @@ namespace opentuner
 
         internal void ModernAutoScanChanged(int receiver, bool enabled)
         {
-            if (receiver < 0 || receiver >= 4) return;
+            if (receiver < 0 || receiver >= MaxRx) return;
             noLockSince[receiver] = DateTime.MinValue;
             spectrumMissingSince[receiver] = DateTime.MinValue;
             rotationStartedUtc[receiver] = DateTime.MinValue;
@@ -1679,7 +1717,7 @@ namespace opentuner
 
         private void SetAutoScanState(int receiver, string state)
         {
-            if (receiver < 0 || receiver >= 4) return;
+            if (receiver < 0 || receiver >= MaxRx) return;
             if (autoScanState[receiver] == state) return;
             autoScanState[receiver] = state;
             CheckBox cb = autoScanEnabled[receiver];
@@ -1743,7 +1781,7 @@ namespace opentuner
 
         internal void AdoptVideoControls()
         {
-            for (int i = 0; i < Math.Min(4, visibleTuners); i++)
+            for (int i = 0; i < Math.Min(MaxRx, visibleTuners); i++)
             {
                 Control[] controls = backend.BackendTakeVideoControls(i);
                 if (controls == null) continue;

@@ -154,7 +154,7 @@ namespace opentuner
             // dark menu-backed button used elsewhere in the modern theme.
             // Unlike the old RX1/2-only pass, apply to all four receivers
             // and keep proxies exactly in sync with the real control bounds.
-            for (int tuner = 0; tuner < 4; tuner++)
+            for (int tuner = 0; tuner < GlobalDefines.MaxReceivers; tuner++)
             {
                 ComboBox sr = FindControl<ComboBox>(form, "ModernSrCombo" + tuner);
                 ComboBox rf = FindControl<ComboBox>(form, "ModernRfInput" + tuner);

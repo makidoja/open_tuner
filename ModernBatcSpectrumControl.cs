@@ -19,10 +19,10 @@ namespace opentuner
         private readonly signal detector;
         private ushort[] fft;
         private List<signal.Sig> signals = new List<signal.Sig>();
-        private readonly signal.Sig?[] tuned = new signal.Sig?[4];
-        private readonly double[] lockedFrequencyMHz = new double[4];
-        private readonly string[] lockedServiceName = new string[4];
-        private readonly DateTime[] lockedAtUtc = new DateTime[4];
+        private readonly signal.Sig?[] tuned = new signal.Sig?[GlobalDefines.MaxReceivers];
+        private readonly double[] lockedFrequencyMHz = new double[GlobalDefines.MaxReceivers];
+        private readonly string[] lockedServiceName = new string[GlobalDefines.MaxReceivers];
+        private readonly DateTime[] lockedAtUtc = new DateTime[GlobalDefines.MaxReceivers];
         private bool connected;
         private int receiverCount = 2;
         private DateTime lastFrame = DateTime.MinValue;
@@ -285,7 +285,7 @@ namespace opentuner
 
         internal void SetReceiverCount(int count)
         {
-            receiverCount = Math.Max(1, Math.Min(4, count));
+            receiverCount = Math.Max(1, Math.Min(GlobalDefines.MaxReceivers, count));
             lock (signalLock)
             {
                 detector.set_num_rx(receiverCount);
@@ -472,8 +472,7 @@ namespace opentuner
 
         private void DrawTunedMarkers(Graphics g, Rectangle plot)
         {
-            Color[] colours = { Green, Color.Gold, Color.FromArgb(255, 142, 72),
-                Color.FromArgb(194, 128, 255) };
+            Color[] colours = ModernLastHeard.RxColours;
             for (int rx = 0; rx < receiverCount; rx++)
             {
                 signal.Sig? item = tuned[rx];

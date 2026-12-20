@@ -447,7 +447,7 @@ namespace opentuner
                     }
                     catch { }
                 }
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < GlobalDefines.MaxReceivers; i++)
                     try { form.PositionReceiverVideo(i); } catch { }
                 quadWindow = null;
             };

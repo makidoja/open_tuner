@@ -57,5 +57,28 @@ namespace opentuner
         public int gui_window_y = -1;
         public int gui_window_state = 0;
         public int gui_main_splitter_position = 436;
+
+        // Settings saved for 4 receivers: one per receiver for all 8 (the extra ones copy RX 1's).
+        public void Normalize()
+        {
+            int n = GlobalDefines.MaxReceivers;
+            show_video_info = Pad(show_video_info, n, true);
+            mediaplayer_preferences = Pad(mediaplayer_preferences, n, 0);
+            mediaplayer_windowed = Pad(mediaplayer_windowed, n, false);
+            auto_record = Pad(auto_record, n, false);
+            int oldHosts = streamer_udp_hosts?.Length ?? 0;
+            streamer_udp_hosts = Pad(streamer_udp_hosts, n, "127.0.0.1");
+            int oldPorts = streamer_udp_ports?.Length ?? 0;
+            streamer_udp_ports = Pad(streamer_udp_ports, n, 5000);
+            for (int i = System.Math.Max(1, oldPorts); i < n; i++) streamer_udp_ports[i] = streamer_udp_ports[0] + i;
+        }
+
+        private static T[] Pad<T>(T[] a, int n, T fill)
+        {
+            if (a != null && a.Length >= n) return a;
+            var r = new T[n];
+            for (int i = 0; i < n; i++) r[i] = a != null && i < a.Length ? a[i] : (a != null && a.Length > 0 ? a[0] : fill);
+            return r;
+        }
     }
 }

@@ -14,12 +14,12 @@ namespace opentuner
         private static ComboBox lnbB;
         private static ComboBox lnb2A;
         private static ComboBox lnb2B;
-        private static readonly Label[] detailLabels = new Label[4];
-        private static readonly ComboBox[] rfInputs = new ComboBox[4];
-        private static readonly TextBox[] freqText = new TextBox[4];
-        private static readonly TextBox[] loText = new TextBox[4];
-        private static readonly CheckBox[] loEnabled = new CheckBox[4];
-        private static readonly Panel[] tunerControlBoxes = new Panel[4];
+        private static readonly Label[] detailLabels = new Label[GlobalDefines.MaxReceivers];
+        private static readonly ComboBox[] rfInputs = new ComboBox[GlobalDefines.MaxReceivers];
+        private static readonly TextBox[] freqText = new TextBox[GlobalDefines.MaxReceivers];
+        private static readonly TextBox[] loText = new TextBox[GlobalDefines.MaxReceivers];
+        private static readonly CheckBox[] loEnabled = new CheckBox[GlobalDefines.MaxReceivers];
+        private static readonly Panel[] tunerControlBoxes = new Panel[GlobalDefines.MaxReceivers];
         private static readonly decimal[] preferredLo = new decimal[] { 9750M, 9750M, 9750M, 9750M };
 
         private static readonly Color Surface = Color.FromArgb(13, 28, 45);
@@ -139,7 +139,7 @@ namespace opentuner
 
                 NumericUpDown[] hiddenFreq = GetFreqInputs(form);
 
-                for (int tuner = 0; tuner < 4; tuner++)
+                for (int tuner = 0; tuner < GlobalDefines.MaxReceivers; tuner++)
                 {
                     if (rfInputs[tuner] != null && !rfInputs[tuner].DroppedDown)
                     {
@@ -261,7 +261,7 @@ namespace opentuner
 
             if (freq != null)
             {
-                for (int i = 0; i < 4 && i < freq.Length; i++)
+                for (int i = 0; i < GlobalDefines.MaxReceivers && i < freq.Length; i++)
                 {
                     if (freq[i] == null) continue;
                     freq[i].Minimum = 400;
@@ -271,7 +271,7 @@ namespace opentuner
                 }
             }
 
-            for (int tuner = 0; tuner < 4 && tuner < hosts.Length; tuner++)
+            for (int tuner = 0; tuner < GlobalDefines.MaxReceivers && tuner < hosts.Length; tuner++)
             {
                 int captured = tuner;
                 Control card = hosts[tuner] == null ? null : hosts[tuner].Parent;
@@ -553,7 +553,7 @@ namespace opentuner
             Panel[] hosts = GetVideoHosts(form);
             if (hosts == null) return;
 
-            for (int tuner = 0; tuner < 4 && tuner < hosts.Length; tuner++)
+            for (int tuner = 0; tuner < GlobalDefines.MaxReceivers && tuner < hosts.Length; tuner++)
             {
                 Control card = hosts[tuner] == null ? null : hosts[tuner].Parent;
                 if (card != null) detailLabels[tuner] = FindDetailLabel(card);

@@ -250,7 +250,7 @@ namespace opentuner
         private opentuner.MediaSources.Network.StreamBrowserForm _streamBrowser;
 
         // ---- Auto Record: each locked station to its own file, named with its callsign
-        private readonly DateTime[] _autoRecordLockSince = new DateTime[4];
+        private readonly DateTime[] _autoRecordLockSince = new DateTime[GlobalDefines.MaxReceivers];
 
         public bool BackendAutoRecord(int tuner)
         {
@@ -259,8 +259,8 @@ namespace opentuner
 
         public void BackendSetAutoRecord(int tuner, bool on)
         {
-            if (_settings == null || tuner < 0 || tuner >= 4) return;
-            if (_settings.auto_record == null || _settings.auto_record.Length != 4) _settings.auto_record = new bool[4];
+            if (_settings == null || tuner < 0 || tuner >= GlobalDefines.MaxReceivers) return;
+            if (_settings.auto_record == null || _settings.auto_record.Length < GlobalDefines.MaxReceivers) _settings.Normalize();
             if (_settings.auto_record[tuner] == on) return;
             _settings.auto_record[tuner] = on;
             try { _settingsManager.SaveSettings(_settings); } catch { }
@@ -433,7 +433,7 @@ namespace opentuner
 
         public void BackendSetVideoHosts(Control[] hosts)
         {
-            external_video_panels = new Control[4];
+            external_video_panels = new Control[GlobalDefines.MaxReceivers];
 
             if (hosts == null)
                 return;
