@@ -1275,9 +1275,10 @@ namespace opentuner
             if (host.Parent != card)
                 return;
 
-            if (sidebar.Dock != DockStyle.Left || !sidebar.Visible)
+            bool tile = TileMode;   // 5-8 receivers: the video under the header, the card's whole width
+            if (!tile && sidebar.Dock != DockStyle.Left)
             {
-                // Restore the original responsive fill layout for 1/2 RX (and the tiles).
+                // Restore the original responsive fill layout for 1/2 RX.
                 if (host.Dock != DockStyle.Fill)
                 {
                     host.Anchor = AnchorStyles.Top | AnchorStyles.Bottom |
@@ -1293,7 +1294,7 @@ namespace opentuner
             Panel header = card.Controls.OfType<Panel>()
                 .FirstOrDefault(x => x.Name == "ModernReceiverHeader" + rx);
             int top = header == null ? card.Padding.Top : header.Bottom;
-            int left = sidebar.Right + 4;
+            int left = tile ? card.Padding.Left : sidebar.Right + 4;
             int right = card.ClientSize.Width - card.Padding.Right;
             int bottom = card.ClientSize.Height - card.Padding.Bottom;
             Rectangle wanted = new Rectangle(left, top,
