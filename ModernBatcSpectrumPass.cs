@@ -80,13 +80,13 @@ namespace opentuner
 
         // Compact control strip to the right of the spectrum: one row per
         // receiver under column headers (RX | AUTO SCAN | ROTATE 30s | AUTO REC | STATUS).
-        private const int StripWidth = 380;
+        private const int StripWidth = 410;
         private const int HeaderHeight = 16;
         private const int RowHeight = 19;
         private const int ColRx = 0;           // colour square + "RX1"
         private const int ColScan = 46;        // first of three equal columns
         // AUTO SCAN, ROTATE 30s and AUTO REC are narrow tick-box columns; STATUS takes the rest.
-        private const int ColWidth = 60;
+        private const int ColWidth = 72;
         private const int StatusWidth = StripWidth - ColScan - 3 * ColWidth;
         private const int ScanColWidth = ColWidth;
         private const int RotateColWidth = ColWidth;
@@ -463,7 +463,8 @@ namespace opentuner
             display.Size = new Size(width, height);
             display.Location = new Point(margin, displayTop);
 
-            int headerTop = displayTop;
+            // 5-8 receivers: the strip starts at the top of the card (beside the title), so all rows fit.
+            int headerTop = receivers > 4 ? 4 : displayTop;
             if (scanHeader != null && !scanHeader.IsDisposed)
                 scanHeader.SetBounds(stripLeft + ColScan, headerTop, ScanColWidth, HeaderHeight);
             if (rotateHeader != null && !rotateHeader.IsDisposed)

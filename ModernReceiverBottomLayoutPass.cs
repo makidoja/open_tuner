@@ -491,7 +491,7 @@ namespace opentuner
             if (header.Height != tileHeight) header.Height = tileHeight;
             if (udp != null) udp.Visible = false;   // U over the video
             int width = header.ClientSize.Width;
-            bool showVolume = width >= 470, showButtons = width >= 400;
+            bool showVolume = width >= 400, showButtons = width >= 340;
             Label title = FindByName<Label>(header, "ModernReceiverHeaderTitle" + tuner);
             int x = 2;
             if (title != null)
@@ -510,7 +510,7 @@ namespace opentuner
             if (volume != null)
             {
                 volume.Visible = showVolume;
-                if (showVolume) { volume.Bounds = new Rectangle(x, 5, 58, 30); x += 60; }
+                if (showVolume) { volume.Bounds = new Rectangle(x, 5, 52, 30); x += 54; }
             }
             foreach (Button b in new[] { record, snapshot })
             {
@@ -519,8 +519,8 @@ namespace opentuner
                 if (!showButtons) continue;
                 if (Math.Abs(b.Font.Size - 7f) > 0.1f) b.Font = CachedFont("Segoe UI Semibold", 7f);
                 if (b == snapshot && b.Text == "▣ SNAPSHOT") b.Text = "SNAPSHOT";
-                b.Bounds = new Rectangle(x, 5, 60, 23);
-                x += 62;
+                b.Bounds = new Rectangle(x, 5, 58, 23);
+                x += 60;
             }
             int right = width - 2;
             if (fullscreen != null) { fullscreen.Bounds = new Rectangle(right - 24, 4, 24, 25); right -= 27; }
