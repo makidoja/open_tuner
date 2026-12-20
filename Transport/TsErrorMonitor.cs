@@ -110,8 +110,8 @@ namespace opentuner
         public const string OldDefaultTemplate = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {SR} - {FREQ}";
         public const string DefaultTemplate = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {MODCOD} - {CODEC} - {SR} - {FREQ} - TS err: {TSERR}";
 
-        private static readonly string[] _codec = new string[Receivers];
-        private static readonly string[] _modcod = new string[Receivers];
+        private static readonly string[] _codec = new string[GlobalDefines.MaxReceivers];
+        private static readonly string[] _modcod = new string[GlobalDefines.MaxReceivers];
 
         public static void Update(int rx, OTSourceData data)
         {
@@ -132,8 +132,8 @@ namespace opentuner
         public static string Apply(string template, int rx)
         {
             if (string.IsNullOrWhiteSpace(template) || template.Trim() == OldDefaultTemplate) template = DefaultTemplate;
-            string codec = rx >= 0 && rx < Receivers && !string.IsNullOrWhiteSpace(_codec[rx]) ? _codec[rx] : "—";
-            string modcod = rx >= 0 && rx < Receivers && !string.IsNullOrWhiteSpace(_modcod[rx]) ? _modcod[rx] : "—";
+            string codec = rx >= 0 && rx < GlobalDefines.MaxReceivers && !string.IsNullOrWhiteSpace(_codec[rx]) ? _codec[rx] : "—";
+            string modcod = rx >= 0 && rx < GlobalDefines.MaxReceivers && !string.IsNullOrWhiteSpace(_modcod[rx]) ? _modcod[rx] : "—";
             return template
                 .Replace("{CODEC}", codec)
                 .Replace("{MODCOD}", modcod)
