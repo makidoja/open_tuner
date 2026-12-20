@@ -1200,6 +1200,19 @@ namespace opentuner
         /// <summary>5-8 receivers on screen: tiles (video and a one-line header, tuning from the spectrum).</summary>
         internal bool TileMode { get; private set; }
 
+        /// <summary>With tiles: the receiver whose details the top panel's tabs show (click a tile's header),
+        /// and the tab (-1 the spectrum, 0 Current, 1 TS Info, 2 Tuner Data, 3 Signal, 4 PIDs).</summary>
+        internal int DetailsTuner;
+        internal int DetailsPage = -1;
+
+        internal void SelectDetailsTuner(int tuner)
+        {
+            if (tuner < 0 || tuner >= MaxRx || DetailsTuner == tuner) return;
+            DetailsTuner = tuner;
+            ModernBatcSpectrumPass.RefreshDetails(this);
+            ModernReceiverBottomLayoutPass.Relayout(this);
+        }
+
         /// <summary>The grid cell of a receiver: 2 x 2 for up to 4 (RX A B / C D), 4 x 2 for more (A-D / E-H).</summary>
         private static Point CellFor(int rx, int displayed)
         {

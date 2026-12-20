@@ -22,6 +22,43 @@ namespace opentuner
         // The spectrum's source: QO-100 (BATC wideband spectrum) or SDR (sdrwh on this PC).
         public class SpectrumSourceSettings { public bool Sdr = false; }
         private static Button sourceQo, sourceSdr, heardButton;
+        // 5-8 receivers: tabs on the top panel, the spectrum or the selected receiver's details.
+        private static readonly string[] DetailTabNames = { "SPECTRUM", "CURRENT", "TS INFO", "TUNER DATA", "SIGNAL", "PIDs" };
+        private static Button[] detailTabs;
+        private static Panel detailsHost, spectrumCard;
+        internal static Panel DetailsHost => detailsHost != null && !detailsHost.IsDisposed && detailsHost.Visible ? detailsHost : null;
+
+        internal static void RefreshDetails(ModernConceptForm form)
+        {
+            if (spectrumCard != null && !spectrumCard.IsDisposed) LayoutDisplay(spectrumCard);
+        }
+
+        private static void EnsureDetailTabs(Panel card)
+        {
+            if (detailTabs != null) return;
+            spectrumCard = card;
+            detailsHost = new Panel { Name = "ModernDetailsHost", BackColor = Color.FromArgb(13, 28, 45), Visible = false };
+            card.Controls.Add(detailsHost);
+            detailTabs = new Button[DetailTabNames.Length];
+            for (int i = 0; i < detailTabs.Length; i++)
+            {
+                int page = i - 1;
+                Button b = MakeSourceButton(card, DetailTabNames[i]);
+                b.Visible = false;
+                b.Width = i == 0 ? 76 : i == 3 ? 84 : 66;
+                b.Click += delegate
+                {
+                    ModernConceptForm f = card.FindForm() as ModernConceptForm;
+                    if (f == null) return;
+                    f.DetailsPage = page;
+                    LayoutDisplay(card);
+                    ModernReceiverBottomLayoutPass.Relayout(f);
+                };
+                stripTips?.SetToolTip(b, page < 0 ? "The spectrum (click a signal to tune)"
+                    : "The selected receiver's " + DetailTabNames[i].ToLowerInvariant() + " (click a receiver's header to choose it)");
+                detailTabs[i] = b;
+            }
+        }
         private static string qoTitle;
 
         private static readonly Color SwitchOn = Color.FromArgb(28, 139, 253);
@@ -462,6 +499,36 @@ namespace opentuner
 
             display.Size = new Size(width, height);
             display.Location = new Point(margin, displayTop);
+
+            // 5-8 receivers: SPECTRUM | CURRENT | TS INFO | TUNER DATA | SIGNAL | PIDs on the title row; a
+            // receiver's details take the spectrum's place (the auto-scan strip stays).
+            EnsureDetailTabs(card);
+            bool tiles = form != null && form.TileMode;
+            if (!tiles && form != null) form.DetailsPage = -1;
+            bool details = tiles && form.DetailsPage >= 0;
+            int tabX = heardButton != null ? heardButton.Right + 18 : 220;
+            for (int i = 0; i < detailTabs.Length; i++)
+            {
+                Button b = detailTabs[i];
+                b.Visible = tiles;
+                if (!tiles) continue;
+                b.Location = new Point(tabX, 3);
+                tabX = b.Right + 2;
+                bool on = form.DetailsPage == i - 1;
+                b.BackColor = on ? SwitchOn : SwitchOff;
+                b.BringToFront();
+            }
+            if (spectrumTitle != null && !spectrumTitle.IsDisposed)
+            {
+                if (qoTitle == null) qoTitle = spectrumTitle.Text;
+                if (details) spectrumTitle.Text = "RX " + (char)('A' + form.DetailsTuner) + " — " + DetailTabNames[form.DetailsPage + 1];
+                else if (spectrumTitle.Text.StartsWith("RX ")) spectrumTitle.Text = display.SdrMode ? "SDR SPECTRUM (THIS PC) — QUICK TUNE" : qoTitle;
+                if (tiles) { spectrumTitle.Left = tabX + 12; spectrumTitle.Width = Math.Max(100, stripLeft - 16 - spectrumTitle.Left); }
+            }
+            display.Visible = !details;
+            detailsHost.Bounds = new Rectangle(margin, displayTop, width, Math.Max(40, card.ClientSize.Height - displayTop - 4));
+            detailsHost.Visible = details;
+            if (details) detailsHost.BringToFront();
 
             // 5-8 receivers: the strip starts at the top of the card (beside the title), so all rows fit.
             int headerTop = receivers > 4 ? 4 : displayTop;

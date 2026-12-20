@@ -60,6 +60,8 @@ namespace opentuner
         private static bool applyingLayout;
         // 5-8 receivers: tiles (a one-line header, no tuning panel).
         private static bool tileMode;
+        private static ModernConceptForm layoutForm;
+        private static readonly HashSet<Control> tileClickHooked = new HashSet<Control>();
         private static readonly Label[] tileMer = new Label[GlobalDefines.MaxReceivers];
         private static readonly Color Text = Color.FromArgb(242, 247, 252);
         private static readonly Color Muted = Color.FromArgb(142, 165, 190);
@@ -104,6 +106,7 @@ namespace opentuner
             if (form == null || form.IsDisposed || applyingLayout) return;
             applyingLayout = true;
             tileMode = form.TileMode;
+            layoutForm = form;
             try
             {
             for (int tuner = 0; tuner < GlobalDefines.MaxReceivers; tuner++)
@@ -356,7 +359,8 @@ namespace opentuner
                 if (tileMode)
                 {
                     LayoutTileHeader(header, tuner, volIcon, volume, record, snapshot, udp, fullscreen, locked, service);
-                    return;   // no tuning or information panel in a tile
+                    LayoutTileDetails(controls, tunerBox, header, tuner);
+                    return;   // no tuning panel in a tile: its details are on the top panel's tabs
                 }
                 if (tileMer[tuner] != null) tileMer[tuner].Visible = false;
                 if (header.Height != 38) header.Height = 38;
@@ -558,6 +562,35 @@ namespace opentuner
             info.Bounds = new Rectangle(6, line + 1, Math.Max(0, width - 10), tileHeight - line - 3);
         }
 
+        /// <summary>Tiles: a click on the header chooses the receiver for the top panel's tabs (its header
+        /// lights up); the chosen receiver's information panel moves into the top panel while a tab other
+        /// than SPECTRUM is open, and goes back to its own (hidden) place otherwise.</summary>
+        private static void LayoutTileDetails(Panel controls, Panel tunerBox, Panel header, int tuner)
+        {
+            ModernConceptForm form = layoutForm;
+            if (form == null) return;
+            foreach (Control c in new Control[] { header, FindByName<Label>(header, "ModernReceiverHeaderTitle" + tuner), tileMer[tuner] })
+            {
+                if (c == null || !tileClickHooked.Add(c)) continue;
+                int rx = tuner;
+                c.Click += delegate { form.SelectDetailsTuner(rx); };
+                c.Cursor = Cursors.Hand;
+            }
+            bool chosen = form.DetailsTuner == tuner;
+            Color back = chosen ? Color.FromArgb(28, 56, 86) : Color.FromArgb(14, 30, 48);
+            if (header.BackColor != back) header.BackColor = back;
+
+            Panel host = ModernBatcSpectrumPass.DetailsHost;
+            bool show = chosen && host != null && form.DetailsPage >= 0;
+            if (show)
+            {
+                LayoutInfoTabs(controls, tunerBox, tuner, true, host);
+                SelectInfoPage(tuner, form.DetailsPage);
+            }
+            else if (infoTabs[tuner] != null && !infoTabs[tuner].IsDisposed && infoTabs[tuner].Parent != controls)
+                controls.Controls.Add(infoTabs[tuner]);   // back to its own place
+        }
+
         /// <summary>A tile's second line: the receiver's data, as DH1RK's video header.</summary>
         private static string TileInfo(int tuner, OTSourceData data)
         {
@@ -577,7 +610,7 @@ namespace opentuner
         // The left-hand bottom section is selectable. Reparent existing live
         // telemetry controls, rather than creating duplicates or changing any
         // receiver event handlers.
-        private static void LayoutInfoTabs(Panel controls, Panel tunerBox, int tuner, bool compact4)
+        private static void LayoutInfoTabs(Panel controls, Panel tunerBox, int tuner, bool compact4, Panel host = null)
         {
             Panel tabs = infoTabs[tuner];
             if (tabs == null || tabs.IsDisposed)
@@ -709,6 +742,12 @@ namespace opentuner
                 SelectInfoPage(tuner, 0);
             }
 
+            // In the top panel (tiles): the whole host, its own tab row hidden (the top panel has the tabs).
+            Control parent = host ?? (Control)controls;
+            if (tabs.Parent != parent) { parent.Controls.Add(tabs); tabs.BringToFront(); }
+            for (int page = 0; page < 5; page++)
+                if (tabButtons[tuner, page] != null) tabButtons[tuner, page].Visible = host == null;
+
             // Fill the space between the left edge and Tuner Control,
             // retaining a consistent 9px visual gap instead of capping the
             // information panel at 438px.
@@ -717,7 +756,8 @@ namespace opentuner
             int available = compact4
                 ? Math.Max(160, controls.ClientSize.Width - 8)
                 : Math.Max(200, tunerBox.Left - gapToTuner - infoLeft);
-            tabs.Bounds = compact4
+            tabs.Bounds = host != null ? new Rectangle(0, 0, host.ClientSize.Width, host.ClientSize.Height)
+                : compact4
                 ? new Rectangle(infoLeft, 4, available,
                     Math.Max(85, tunerBox.Top - 8))
                 : new Rectangle(infoLeft, 4, available,
@@ -727,7 +767,7 @@ namespace opentuner
             // not clipped when Windows display scaling enlarges the font.
             // Measure text with descenders ("Signal") and allow for the flat
             // button's own padding so the tails of g/p are not clipped.
-            int tabHeight = Math.Max(compact4 ? 22 : 24,
+            int tabHeight = host != null ? 0 : Math.Max(compact4 ? 22 : 24,
                 TextRenderer.MeasureText("Signal Tuner Data", tabButtons[tuner, 0].Font).Height + 9);
             for (int page = 0; page < 5; page++)
             {
