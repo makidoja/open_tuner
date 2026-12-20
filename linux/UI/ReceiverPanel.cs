@@ -33,6 +33,8 @@ namespace OpenTuner.Linux.UI
         public event Action<int, int> VolumeChanged;
         public event Action<int, int> RfPortChanged;
         public event Action<int, long> OffsetChanged;            // rx, LO kHz
+        /// <summary>5-8 receivers: the tile's header was clicked (its SIGNAL / INFO go in the top panel).</summary>
+        public event Action<int> TileSelected;
 
         private readonly TextBlock _dot, _title, _service, _bigFreq, _merText, _marginText, _data1, _data2;
         /// <summary>A stream's URL under the two columns, wrapped (and selectable) so it is never cut off.</summary>
@@ -60,7 +62,16 @@ namespace OpenTuner.Linux.UI
         private readonly DockPanel _right;
         private readonly Button _tune;
         private readonly TextBlock _freqLabel, _loLabel, _srLabel, _rfLabel;
-        private bool _quad, _videoOnly;
+        private bool _quad, _videoOnly, _tile, _selected;
+        // ---- 5-8 receivers (tiles, as the Windows 2.0.0): a data line under the header,
+        //      "OK" / "TS err n" (after DH1RK's OpenReceiver), and the tabs lent to the top panel.
+        private readonly TextBlock _tileData, _streamState;
+        private readonly StackPanel _headerStack;
+        private TabItem _tabCurrent, _tabTs, _tabData, _tabSignal, _tabPids;
+        private Control _current, _data, _pidsView;
+        private bool _lent;
+        private long _lastErrors;
+        private DateTime _errorsAt = DateTime.MinValue;
         private TabControl _tabs;
         private readonly SignalMeterView _signal;
         private readonly TsInfoView _tsInfo;
@@ -85,6 +96,9 @@ namespace OpenTuner.Linux.UI
             // ---- header
             _dot = new TextBlock { Text = "●", FontSize = 14, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center };
             _title = new TextBlock { Text = "RX " + (char)('A' + rx), FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
+            _tileData = new TextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Muted), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0, 4, 4), IsVisible = false, Text = "—" };
+            _streamState = new TextBlock { FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0), Text = "" };
+            ToolTip.SetTip(_streamState, "The TS: OK while it comes in clean, \"TS err n\" for 10 s after new TS errors (the count since tuning)");
             _speakerBody = new Avalonia.Controls.Shapes.Path
             {
                 Data = Geometry.Parse("M1,8 L5,8 L11,3 L11,19 L5,14 L1,14 Z"), Fill = LTheme.B(LTheme.Text), Stretch = Stretch.None
@@ -144,15 +158,20 @@ namespace OpenTuner.Linux.UI
             _lockBadge = new Border { Child = _lockText, Background = LTheme.B(LTheme.Surface2), CornerRadius = new CornerRadius(3), Padding = new Thickness(10, 4), MinWidth = 86, Margin = new Thickness(8, 0, 10, 0) };
             _service = new TextBlock { Text = "", FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
-            var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*"), Height = 34, Margin = new Thickness(0, 0, 0, 6) };
+            var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto"), Height = 34, Margin = new Thickness(0, 0, 0, 6) };
             Add(header, _dot, 0); Add(header, _title, 1); Add(header, _speaker, 2); Add(header, _volume, 3);
             _lockBadge.PointerPressed += (s, e) => { if (_showingStream) StopStreamRequested?.Invoke(Rx); };
-            Add(header, _snapshot, 4); Add(header, _udp, 5); Add(header, _full, 6); Add(header, _lockBadge, 7); Add(header, _service, 8);
+            Add(header, _snapshot, 4); Add(header, _udp, 5); Add(header, _full, 6); Add(header, _lockBadge, 7); Add(header, _service, 8); Add(header, _streamState, 9);
             _udp.Margin = new Thickness(0, 2, 4, 2);
             _speaker.Margin = new Thickness(0, 2, 0, 2);
             _snapshot.Margin = new Thickness(4, 2, 4, 2);
             _full.Margin = new Thickness(0, 2, 0, 2);
-            Header = header;
+            // Header + (tiles) the data line; a click on it in tile mode picks this receiver.
+            _headerStack = new StackPanel { Background = Brushes.Transparent };
+            _headerStack.Children.Add(header);
+            _headerStack.Children.Add(_tileData);
+            _headerStack.PointerPressed += (s, e) => { if (_tile) TileSelected?.Invoke(Rx); };
+            Header = _headerStack;
 
             // ---- video
             _videoHost = new Border { Background = Brushes.Black, MinHeight = 120, ClipToBounds = true };
@@ -181,15 +200,18 @@ namespace OpenTuner.Linux.UI
             Grid.SetColumnSpan(_dataUrl, 2);
             Place(data, _dataUrl, 1, 0);
 
+            _current = current;
+            _data = data;
+            _pidsView = new ScrollViewer { Content = _pids = new TextBlock { FontFamily = new FontFamily("DejaVu Sans Mono, Monospace"), FontSize = 11, Foreground = LTheme.B(LTheme.Text), LineHeight = 15, Margin = new Thickness(10, 6), Text = "Waiting for the PAT…" } };
             var tabs = _tabs = new TabControl
             {
                 Items =
                 {
-                    new TabItem { Header = Tab("Current"), Content = current },
-                    new TabItem { Header = Tab("TS Info"), Content = _tsInfo = new TsInfoView() },
-                    new TabItem { Header = Tab("Tuner Data"), Content = data },
-                    new TabItem { Header = Tab("Signal"), Content = _signal = new SignalMeterView(rx) },
-                    new TabItem { Header = Tab("PIDs"), Content = new ScrollViewer { Content = _pids = new TextBlock { FontFamily = new FontFamily("DejaVu Sans Mono, Monospace"), FontSize = 11, Foreground = LTheme.B(LTheme.Text), LineHeight = 15, Margin = new Thickness(10, 6), Text = "Waiting for the PAT…" } } }
+                    (_tabCurrent = new TabItem { Header = Tab("Current"), Content = current }),
+                    (_tabTs = new TabItem { Header = Tab("TS Info"), Content = _tsInfo = new TsInfoView() }),
+                    (_tabData = new TabItem { Header = Tab("Tuner Data"), Content = data }),
+                    (_tabSignal = new TabItem { Header = Tab("Signal"), Content = _signal = new SignalMeterView(rx) }),
+                    (_tabPids = new TabItem { Header = Tab("PIDs"), Content = _pidsView })
                 },
                 Background = LTheme.B(Color.FromRgb(10, 23, 38)),
                 Padding = new Thickness(0)
@@ -237,7 +259,7 @@ namespace OpenTuner.Linux.UI
 
             _root = new DockPanel();
             DockPanel.SetDock(_exitStrip, Dock.Top);
-            DockPanel.SetDock(header, Dock.Top);
+            DockPanel.SetDock(_headerStack, Dock.Top);
             DockPanel.SetDock(bottom, Dock.Bottom);
             DockPanel.SetDock(_side, Dock.Left);
             Child = _root;
@@ -255,20 +277,34 @@ namespace OpenTuner.Linux.UI
             if (p != null) p.Children.Remove(c);
             var b = c.Parent as Decorator;
             if (b != null) b.Child = null;
+            var cc = c.Parent as ContentControl;
+            if (cc != null) cc.Content = null;
         }
 
         /// <summary>Normal: header, video, tabs + tune box underneath. Quad: tabs + tune box left, header + video right.</summary>
         private void Arrange(bool quad)
         {
-            foreach (var c in new Control[] { _exitStrip, _header, _videoHost, _tabsBorder, _tuneBorder, _bottom, _side, _right }) Detach(c);
+            foreach (var c in new Control[] { _exitStrip, _headerStack, _videoHost, _tabsBorder, _tuneBorder, _bottom, _side, _right }) Detach(c);
             Grid.SetRow(_tabsBorder, 0); Grid.SetColumn(_tabsBorder, 0);
+            _tileData.IsVisible = _tile;
+            _headerStack.Cursor = _tile ? new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) : Avalonia.Input.Cursor.Default;
+            ToolTip.SetTip(_headerStack, _tile ? "Click: this receiver's SIGNAL and INFO in the top panel" : null);
+            if (_tile)
+            {
+                // 5-8 receivers: header, data line and the video; the tabs and tune box are lent to the top panel.
+                _root.Children.Add(_exitStrip);
+                _root.Children.Add(_headerStack);
+                _root.Children.Add(_videoHost);
+                _side.IsVisible = _bottom.IsVisible = false;
+                return;
+            }
             if (quad)
             {
                 Grid.SetRow(_tuneBorder, 1); Grid.SetColumn(_tuneBorder, 0);
                 _tuneBorder.Margin = new Thickness(0, 8, 0, 0);
                 _side.Children.Add(_tabsBorder);
                 _side.Children.Add(_tuneBorder);
-                _right.Children.Add(_header);
+                _right.Children.Add(_headerStack);
                 _right.Children.Add(_videoHost);
                 _root.Children.Add(_exitStrip);
                 _root.Children.Add(_side);
@@ -281,7 +317,7 @@ namespace OpenTuner.Linux.UI
                 _bottom.Children.Add(_tabsBorder);
                 _bottom.Children.Add(_tuneBorder);
                 _root.Children.Add(_exitStrip);
-                _root.Children.Add(_header);
+                _root.Children.Add(_headerStack);
                 _root.Children.Add(_bottom);
                 _root.Children.Add(_videoHost);
             }
@@ -364,6 +400,74 @@ namespace OpenTuner.Linux.UI
             if (quad == _quad) return;
             _quad = quad;
             Arrange(quad);
+        }
+
+        /// <summary>1, 2, 4 (2 x 2, tabs left of the video) or 5-8 receivers (4 x 2 tiles).</summary>
+        public void SetLayout(int windows)
+        {
+            bool tile = windows > 4;
+            if (tile != _tile)
+            {
+                if (!tile) ReturnDetails();
+                _tile = tile;
+                _quad = !tile && windows == 4;
+                _videoHost.MinHeight = _quad ? 60 : 120;
+                Arrange(_quad);
+            }
+            else SetQuad(!tile && windows == 4);
+            if (tile) { _videoHost.MinHeight = 40; SetCompact(true); _udp.IsVisible = false; _title.FontSize = 15; }
+            else { _udp.IsVisible = true; _title.FontSize = 18; }
+            _title.Foreground = LTheme.B(tile ? QuickTuneView.ReceiverColour(Rx) : LTheme.Text);
+            SetSelected(_selected && tile);
+        }
+
+        public bool IsTile => _tile;
+
+        /// <summary>Tiles: the picked receiver has a frame in its colour.</summary>
+        public void SetSelected(bool on)
+        {
+            _selected = on;
+            BorderBrush = on && _tile ? LTheme.B(QuickTuneView.ReceiverColour(Rx)) : null;
+            BorderThickness = on && _tile ? new Thickness(2) : new Thickness(0);
+            _headerStack.Background = on && _tile ? LTheme.B(LTheme.Surface2) : Brushes.Transparent;
+        }
+
+        /// <summary>
+        /// Tiles: this receiver's tabs for the top panel. 1: SIGNAL (Tuner Data and Signal side by side);
+        /// 2: INFO (Current, TS Info and PIDs, and the tune box). The controls move; ReturnDetails gives them back.
+        /// </summary>
+        public Control LendDetails(int page)
+        {
+            ReturnDetails();
+            _lent = true;
+            foreach (var ti in new[] { _tabCurrent, _tabTs, _tabData, _tabSignal, _tabPids }) ti.Content = null;
+            Detach(_tuneBorder);
+            Control[] parts = page == 1 ? new Control[] { _data, _signal } : new Control[] { _current, _tsInfo, _pidsView, _tuneBorder };
+            string[] cols = page == 1 ? new[] { "*", "*" } : new[] { "*", "*", "*", "Auto" };
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", cols)) };
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var box = new Border
+                {
+                    Child = parts[i], BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1),
+                    Background = LTheme.B(Color.FromRgb(10, 23, 38)), Margin = new Thickness(i == 0 ? 0 : 6, 0, 0, 0)
+                };
+                if (parts[i] == _tuneBorder) { _tuneBorder.Margin = new Thickness(0); ArrangeTuneBox(true); box.Width = 300; box.VerticalAlignment = VerticalAlignment.Top; }
+                Grid.SetColumn(box, i);
+                g.Children.Add(box);
+            }
+            return g;
+        }
+
+        /// <summary>The lent tabs back where they belong.</summary>
+        public void ReturnDetails()
+        {
+            if (!_lent) return;
+            _lent = false;
+            foreach (var c in new Control[] { _current, _tsInfo, _data, _signal, _pidsView, _tuneBorder }) Detach(c);
+            _tabCurrent.Content = _current; _tabTs.Content = _tsInfo; _tabData.Content = _data;
+            _tabSignal.Content = _signal; _tabPids.Content = _pidsView;
+            if (!_tile) { bool q = _quad; Arrange(q); }
         }
 
         /// <summary>Quad mode: width of the tabs / tune column (narrower on small screens).</summary>
@@ -502,6 +606,11 @@ namespace OpenTuner.Linux.UI
             if (connected) { _signal.Update(st); _tsInfo.UpdateStatus(st); }
             else _signal.Clear();
 
+            _tileData.Text = !connected ? "Offline" : !locked ? (st.FrequencyKHz > 0 ? (st.FrequencyKHz / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + " MHz  ·  " : "") + (st.ScanState == 1 ? "header" : "no lock")
+                : "MER " + (hasMer ? mer.ToString("0.0", CultureInfo.InvariantCulture) : "—") + "  ·  D " + (hasMargin ? margin.ToString("0.0", CultureInfo.InvariantCulture) : "—") +
+                  "  ·  " + (st.FrequencyKHz / 1000.0).ToString("0.000", CultureInfo.InvariantCulture) + "  ·  " + (st.SymbolRate > 0 ? st.SymbolRate + " kS" : "—") +
+                  (string.IsNullOrWhiteSpace(st.Modcod) ? "" : "  ·  " + st.Modcod.Trim()) + (ShortCodec(st).Length > 0 ? "  ·  " + ShortCodec(st) : "");
+            _tileData.Foreground = LTheme.B(locked ? LTheme.Text : LTheme.Muted);
             _dataUrl.IsVisible = false;
             _data1.Text =
                 "Demod: " + (locked ? "LOCKED (" + st.StateText + ")" : st.StateText) + "\n" +
@@ -530,6 +639,8 @@ namespace OpenTuner.Linux.UI
             _lockText.Foreground = LTheme.B(playing ? LTheme.Green : LTheme.Muted);
             _lockBadge.Background = LTheme.B(playing ? LTheme.GreenFill : LTheme.Surface2);
             _service.Text = hasStream ? (st.Service ?? "").Trim() : connected ? "Choose a stream: STREAMS" : "";
+            _tileData.Text = hasStream ? "Stream  ·  " + Or(st.StreamState) + (string.IsNullOrEmpty(st.StreamSize) ? "" : "  ·  " + st.StreamSize) + (ShortCodec(st).Length > 0 ? "  ·  " + ShortCodec(st) : "") : "No stream";
+            _tileData.Foreground = LTheme.B(playing ? LTheme.Text : LTheme.Muted);
             // Current: the stream's name, and its input rate and buffer where MER and margin are.
             TuneBoxForStream(true);
             _bigFreq.Text = hasStream ? (string.IsNullOrWhiteSpace(st.Service) ? "Stream" : st.Service.Trim()) : "No stream";
@@ -552,10 +663,48 @@ namespace OpenTuner.Linux.UI
 
         private static string Or(string s) { return string.IsNullOrWhiteSpace(s) ? "—" : s.Trim(); }
 
+        /// <summary>"H.265/AAC": the video and audio codecs, short (after DH1RK's OpenReceiver).</summary>
+        public static string ShortCodec(ReceiverStatus st)
+        {
+            string v = Short(st.VideoType), a = Short(st.AudioType);
+            return v.Length > 0 && a.Length > 0 ? v + "/" + a : v + a;
+        }
+
+        public static string Short(string codec)
+        {
+            string c = (codec ?? "").Trim();
+            if (c.Length == 0 || c == "—") return "";
+            string u = c.ToUpperInvariant();
+            if (u.Contains("HEVC") || u.Contains("265")) return "H.265";
+            if (u.Contains("AVC") || u.Contains("264")) return "H.264";
+            if (u.Contains("VVC") || u.Contains("266")) return "H.266";
+            if (u.Contains("AV1")) return "AV1";
+            if (u.Contains("MPEG-2") || u.Contains("MPEG2") || u == "MP2V") return "MPEG-2";
+            if (u.Contains("AAC")) return "AAC";
+            if (u.Contains("OPUS")) return "Opus";
+            if (u.Contains("AC3") || u.Contains("AC-3")) return "AC-3";
+            if (u.Contains("MP2") || u.Contains("MPEG AUDIO") || u.Contains("LAYER")) return "MP2";
+            int sp = c.IndexOf(' ');
+            return sp > 0 ? c.Substring(0, sp) : c;
+        }
+
+        /// <summary>Once a second: "OK", or "TS err n" for 10 s after new TS errors; nothing without a TS.</summary>
+        private void ShowStreamState(TsStats stats)
+        {
+            if (stats == null || stats.Kbps <= 0) { _streamState.Text = ""; return; }
+            long errors = stats.Errors;
+            if (errors < _lastErrors) _lastErrors = errors;                 // retuned: the count starts again
+            if (errors > _lastErrors) { _errorsAt = DateTime.UtcNow; _lastErrors = errors; }
+            bool recent = _errorsAt != DateTime.MinValue && (DateTime.UtcNow - _errorsAt).TotalSeconds < 10;
+            _streamState.Text = recent ? "TS err " + errors.ToString(CultureInfo.InvariantCulture) : "OK";
+            _streamState.Foreground = LTheme.B(recent ? LTheme.Amber : LTheme.Green);
+        }
+
         /// <summary>Once a second: measured TS bitrate for the TS Info tab.</summary>
         public void ShowTsStats(TsStats stats)
         {
             _tsInfo.UpdateStats(stats);
+            ShowStreamState(stats);
             if (_pids != null && stats != null) _pids.Text = PidText(stats.Psi, _quad);
         }
 
@@ -656,8 +805,8 @@ namespace OpenTuner.Linux.UI
         {
             _videoOnly = on;
             Header.IsVisible = !on;
-            _bottom.IsVisible = !on && !_quad;
-            _side.IsVisible = !on && _quad;
+            _bottom.IsVisible = !on && !_quad && !_tile;
+            _side.IsVisible = !on && _quad && !_tile;
             ShowExitStripFor5s(on && ShowExitBar);
             Padding = on ? new Thickness(0) : new Thickness(10, 8, 10, 10);
             CornerRadius = on ? new CornerRadius(0) : new CornerRadius(4);

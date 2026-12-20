@@ -259,6 +259,23 @@ namespace OpenTuner.Linux.Core
                 Check("Stream output: a bad address is refused", !outp.Start("not-an-ip", 5000, out err) && err != null);
             }
             Check("BATC WinterHill is not SDR", !whs.SdrMode && whs.IpHost == "192.168.1.50");
+            // ---- up to 8 receivers: two PicoTuners and a third unit (as the Windows 2.0.0)
+            var eight = new LinuxSettings { ReceiverType = 0, SecondPicoTuner = true, ThirdUnitKind = 2, ThirdUnitSdrReceivers = 4 };
+            eight.Normalise();
+            Check("8 RX: two PicoTuners + SDR are 8 receivers in 4 x 2 tiles", eight.ActiveReceivers == 8 && eight.ScreenWindows == 8 &&
+                eight.FrequencyKHz.Length == 8 && eight.Volume.Length == 8 && eight.UdpOutPort[7] == 5007);
+            Check("8 RX: RX E-H are the third unit at base 10100", PicoTunerIp.UnitCount(eight) == 3 && PicoTunerIp.UnitOf(eight, 4) == 2 &&
+                PicoTunerIp.LocalOf(eight, 5) == 1 && PicoTunerIp.UnitOf(eight, 3) == 1 && PicoTunerIp.LocalOf(eight, 3) == 1 &&
+                PicoTunerIp.BasePortOf(eight, 2) == 10100 && PicoTunerIp.FirstOf(eight, 2) == 4 && SdrService.SdrBase(eight) == 10100);
+            Check("8 RX: RX G tunes the third unit's receiver 3",
+                PicoTunerIp.TuneCommand(eight, 6, 10493250, 333).StartsWith("[to@wh] rcv=3,", StringComparison.Ordinal));
+            var six = new LinuxSettings { ReceiverType = 0, ThirdUnitKind = 1, ThirdUnitHost = "192.168.1.60" };
+            six.Normalise();
+            Check("8 RX: one PicoTuner + Winter Hill are RX A-F", six.ActiveReceivers == 6 && PicoTunerIp.FirstOf(six, 1) == 2 &&
+                PicoTunerIp.UnitOf(six, 2) == 1 && PicoTunerIp.LocalOf(six, 2) == 0 && PicoTunerIp.UnitOf(six, 1) == 0 && !six.ThirdUnitSdr);
+            var noThird = new LinuxSettings { ReceiverType = 2, ThirdUnitKind = 1 };
+            noThird.Normalise();
+            Check("8 RX: the third unit only goes with the PicoTuner type", !noThird.ThirdUnit && noThird.ActiveReceivers == 4);
             Check("Combined: network side can be a BATC WinterHill", cs.UsesWinterHill && netWh.WinterHillMode &&
                 netWh.IpHost == "192.168.1.50" && netWh.IpBasePort == 9900 && netWh.ActiveReceivers == 2);
 

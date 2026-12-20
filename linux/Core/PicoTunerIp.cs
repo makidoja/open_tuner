@@ -101,21 +101,22 @@ namespace OpenTuner.Linux.Core
         /// <summary>(unit, address): unit 0 = first PicoTuner, 1 = second.</summary>
         public event Action<int, string> HostLearned;
 
-        public const int MaxReceivers = 4;
-        public TsPipe[] Pipes { get; } = { new TsPipe(), new TsPipe(), new TsPipe(), new TsPipe() };
-        public TsStats[] Stats { get; } = { new TsStats(), new TsStats(), new TsStats(), new TsStats() };
-        private readonly ReceiverStatus[] _status = { new ReceiverStatus(), new ReceiverStatus(), new ReceiverStatus(), new ReceiverStatus() };
+        public const int MaxReceivers = LinuxSettings.MaxReceivers;
+        public TsPipe[] Pipes { get; } = Enumerable.Range(0, MaxReceivers).Select(i => new TsPipe()).ToArray();
+        public TsStats[] Stats { get; } = Enumerable.Range(0, MaxReceivers).Select(i => new TsStats()).ToArray();
+        private readonly ReceiverStatus[] _status = Enumerable.Range(0, MaxReceivers).Select(i => new ReceiverStatus()).ToArray();
+        private const int MaxUnits = 3;
         private readonly long[] _pendingKHz = new long[MaxReceivers];
 
         // Unit 0 = first PicoTuner / WinterHill (RX A, B), unit 1 = second PicoTuner (RX C, D).
         private LinuxSettings _s;
-        private readonly string[] _host = { "", "" };
-        private readonly UdpClient[] _statusSock = new UdpClient[2];
+        private readonly string[] _host = { "", "", "" };
+        private readonly UdpClient[] _statusSock = new UdpClient[MaxUnits];
         private UdpClient _discoverSock;
         private readonly UdpClient[] _tsSock = new UdpClient[MaxReceivers];
         private readonly UdpClient _cmdSock = new UdpClient();
         private CancellationTokenSource _cts;
-        private readonly long[] _lastStatusTicks = new long[2];
+        private readonly long[] _lastStatusTicks = new long[MaxUnits];
         private long _lastBroadcastTicks;
         private readonly HashSet<string> _unknownLogged = new HashSet<string>();
 
@@ -126,20 +127,37 @@ namespace OpenTuner.Linux.Core
         public bool Dual => _s != null && _s.DualPico;
 
         /// <summary>A PicoTuner broadcast was heard recently (it is powered and on the network).</summary>
-        public bool Seen => Ago(_lastBroadcastTicks) < 10 || UnitLive(0, 10) || UnitLive(1, 10);
+        public bool Seen => Ago(_lastBroadcastTicks) < 10 || UnitLive(0, 10) || UnitLive(1, 10) || UnitLive(2, 10);
 
         /// <summary>Status packets are arriving: the receiver(s) are talking to this PC.</summary>
-        public bool Live => UnitLive(0, 4) || UnitLive(1, 4);
+        public bool Live => UnitLive(0, 4) || UnitLive(1, 4) || UnitLive(2, 4);
 
         /// <summary>Status arriving from this unit within the last <paramref name="seconds"/>.</summary>
         public bool UnitLive(int unit, double seconds = 4) { return Ago(_lastStatusTicks[unit]) < seconds; }
 
-        // ---- receiver -> unit mapping (same as the Windows dual PicoTuner support)
+        // ---- receiver -> unit mapping (as the Windows 2.0.0)
         // A BATC WinterHill is one unit with receivers 1-4 (local = rx); two PicoTuners are two
-        // units with receivers 1-2 each.
-        public static int UnitOf(LinuxSettings s, int rx) { return s.DualPico && rx >= 2 ? 1 : 0; }
-        public static int LocalOf(LinuxSettings s, int rx) { return s.DualPico ? rx % 2 : rx; }
-        public static int BasePortOf(LinuxSettings s, int unit) { return unit == 1 ? s.SecondBasePort : s.IpBasePort; }
+        // units with receivers 1-2 each; a third unit (a BATC Winter Hill or the SDR on this PC)
+        // follows them: up to 8 receivers, numbered one after another.
+        public static int UnitCount(LinuxSettings s) { return 1 + (s.DualPico ? 1 : 0) + (s.ThirdUnit ? 1 : 0); }
+        public static bool IsThird(LinuxSettings s, int unit) { return s.ThirdUnit && unit == UnitCount(s) - 1; }
+        public static int FirstOf(LinuxSettings s, int unit) { return unit == 0 ? 0 : unit == 1 && s.DualPico ? 2 : s.DualPico ? 4 : 2; }
+        public static int CountOf(LinuxSettings s, int unit)
+        {
+            if (IsThird(s, unit)) return s.ThirdUnitReceivers;
+            return s.DualPico || s.ThirdUnit ? 2 : s.ActiveReceivers;
+        }
+        public static int UnitOf(LinuxSettings s, int rx)
+        {
+            for (int u = UnitCount(s) - 1; u > 0; u--) if (rx >= FirstOf(s, u)) return u;
+            return 0;
+        }
+        public static int LocalOf(LinuxSettings s, int rx) { return UnitCount(s) > 1 ? rx - FirstOf(s, UnitOf(s, rx)) : rx; }
+        public static int BasePortOf(LinuxSettings s, int unit)
+        {
+            if (IsThird(s, unit)) return s.ThirdUnitBasePort;
+            return unit == 1 ? s.SecondBasePort : s.IpBasePort;
+        }
 
         private static double Ago(long ticks)
         {
@@ -408,9 +426,19 @@ namespace OpenTuner.Linux.Core
             _host[1] = _s.SecondHost ?? "";
             if (Dual && !LinuxSettings.BasePortsCompatible(_s.BasePort, _s.SecondBasePort))
                 throw new InvalidOperationException("the second PicoTuner's base port must be at least 100 away from " + _s.BasePort);
+            int units = UnitCount(_s);
+            if (_s.ThirdUnit)
+            {
+                int third = units - 1;
+                _host[third] = _s.ThirdUnitKind == 2 ? "127.0.0.1" : (_s.ThirdUnitHost ?? "").Trim();
+                for (int u = 0; u < third; u++)
+                    if (!LinuxSettings.BasePortsCompatible(BasePortOf(_s, u), _s.ThirdUnitBasePort))
+                        throw new InvalidOperationException("receivers 5-8 need a base port at least 100 away from " + BasePortOf(_s, u));
+                Log.Information("Receivers: RX {From}-{To} from {Unit} {Host}:{Port}", FirstOf(_s, third) + 1, FirstOf(_s, third) + CountOf(_s, third),
+                    _s.ThirdUnitKind == 2 ? "the SDR on this PC" : "Winter Hill", _host[third], _s.ThirdUnitBasePort);
+            }
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
-            int units = Dual ? 2 : 1;
             try
             {
                 for (int unit = 0; unit < units; unit++)
@@ -456,7 +484,7 @@ namespace OpenTuner.Linux.Core
             if (!Running) return;
             Running = false;
             try { _cts?.Cancel(); } catch { }
-            for (int unit = 0; unit < 2; unit++)
+            for (int unit = 0; unit < MaxUnits; unit++)
             {
                 try { _statusSock[unit]?.Close(); } catch { }
                 _statusSock[unit] = null;
@@ -499,7 +527,8 @@ namespace OpenTuner.Linux.Core
                 catch (OperationCanceledException) { return; }
                 catch (ObjectDisposedException) { return; }
                 catch (SocketException ex) { Log.Warning("RX{Rx} TS socket: {Msg}", rx + 1, ex.Message); return; }
-                if (_s.SdrMode && !IPAddress.IsLoopback(r.RemoteEndPoint.Address)) continue;   // not ours (see StatusLoop)
+                if ((_s.SdrMode || (_s.ThirdUnitSdr && UnitOf(_s, rx) == UnitCount(_s) - 1)) &&
+                    !IPAddress.IsLoopback(r.RemoteEndPoint.Address)) continue;   // not ours (see StatusLoop)
                 Pipes[rx].Write(r.Buffer, 0, r.Buffer.Length);
                 Stats[rx].Add(r.Buffer, r.Buffer.Length);
             }
@@ -522,11 +551,13 @@ namespace OpenTuner.Linux.Core
                 // SDR receiver type: only this PC's virtual Winter Hill. A PicoTuner or Winter Hill
                 // on the network that still sends this PC its status would otherwise overwrite it
                 // (lock flapping every second).
-                if (_s.SdrMode && !IPAddress.IsLoopback(r.RemoteEndPoint.Address)) continue;
-                if ((_s.AutoDiscover || string.IsNullOrWhiteSpace(_host[unit])) && sender != _host[unit])
+                bool sdrUnit = _s.SdrMode || (_s.ThirdUnitSdr && IsThird(_s, unit));
+                if (sdrUnit && !IPAddress.IsLoopback(r.RemoteEndPoint.Address)) continue;
+                if (!sdrUnit && (_s.AutoDiscover || string.IsNullOrWhiteSpace(_host[unit])) && sender != _host[unit])
                 {
                     _host[unit] = sender;
-                    if (unit == 1) _s.SecondHost = sender;
+                    if (IsThird(_s, unit)) _s.ThirdUnitHost = sender;
+                    else if (unit == 1) _s.SecondHost = sender;
                     else if (_s.WinterHillMode && !_s.SdrMode) _s.WinterHillHost = sender;
                     Log.Information("PicoTuner {Unit} control address learned from status packets: {Sender}", unit + 1, sender);
                     HostLearned?.Invoke(unit, sender);
@@ -541,11 +572,13 @@ namespace OpenTuner.Linux.Core
         /// <summary>Parse one status packet (may hold several receivers) and raise events.</summary>
         public void ApplyStatusPacket(string data, int unit = 0)
         {
-            int unitReceivers = Dual ? 2 : _s.ActiveReceivers;   // 4 for a BATC WinterHill
+            bool multi = UnitCount(_s) > 1;
+            int unitReceivers = multi ? CountOf(_s, unit) : _s.ActiveReceivers;   // 4 for a BATC WinterHill
             var updates = StatusParser.Parse(data, BasePortOf(_s, unit), unitReceivers, _unknownLogged);
             foreach (var u in updates)
             {
-                int rx = (Dual ? unit * 2 : 0) + u.Key;
+                int rx = (multi ? FirstOf(_s, unit) : 0) + u.Key;
+                if (rx < 0 || rx >= MaxReceivers) continue;
                 bool lockedBefore, lockedAfter;
                 ReceiverStatus snapshot;
                 lock (_status)
@@ -636,8 +669,9 @@ namespace OpenTuner.Linux.Core
         public void Reset()
         {
             if (_s == null) return;
-            for (int unit = 0; unit < (Dual ? 2 : 1); unit++)
-                Send(unit, (BasePortOf(_s, unit) / 100) * 100 + 20, "[to@wh] reset=147", "RESET " + (unit + 1));
+            for (int unit = 0; unit < UnitCount(_s); unit++)
+                if (!(_s.ThirdUnitSdr && IsThird(_s, unit)))
+                    Send(unit, (BasePortOf(_s, unit) / 100) * 100 + 20, "[to@wh] reset=147", "RESET " + (unit + 1));
         }
 
         private void Send(int unit, int port, string text, string what)

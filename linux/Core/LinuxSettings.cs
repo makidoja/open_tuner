@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -48,8 +49,8 @@ namespace OpenTuner.Linux.Core
         public bool SpectrumSdr { get; set; } = false;
 
         // ---- stream output (as the original OpenTuner's UDP Stream): each receiver's TS to an address
-        public string[] UdpOutHost { get; set; } = { "127.0.0.1", "127.0.0.1", "127.0.0.1", "127.0.0.1" };
-        public int[] UdpOutPort { get; set; } = { 5000, 5001, 5002, 5003 };
+        public string[] UdpOutHost { get; set; } = Enumerable.Repeat("127.0.0.1", MaxReceivers).ToArray();
+        public int[] UdpOutPort { get; set; } = Enumerable.Range(5000, MaxReceivers).ToArray();
 
         // ---- 3 = MiniTiouner on USB (RX A / B) + a network receiver (RX C / D)
         [JsonIgnore]
@@ -88,7 +89,7 @@ namespace OpenTuner.Linux.Core
         /// <summary>With a tuner: extra windows beside the receivers that play streams (0 to 2).</summary>
         public int StreamExtraWindows { get; set; } = 0;
         /// <summary>With a tuner: receiver windows switched to play a stream instead (from STREAMS).</summary>
-        public bool[] StreamOverride { get; set; } = new bool[4];
+        public bool[] StreamOverride { get; set; } = new bool[MaxReceivers];
         public int StreamCachingMs { get; set; } = 1500;
         public bool StreamAutoReconnect { get; set; } = true;
         public int StreamReconnectSeconds { get; set; } = 10;
@@ -96,7 +97,7 @@ namespace OpenTuner.Linux.Core
         public string StreamGroup { get; set; } = "All";
         public List<string> StreamFavourites { get; set; } = new List<string>();
         public List<StreamEntry> StreamRecent { get; set; } = new List<StreamEntry>();
-        public StreamEntry[] StreamAssigned { get; set; } = new StreamEntry[4];
+        public StreamEntry[] StreamAssigned { get; set; } = new StreamEntry[MaxReceivers];
 
         // ---- MiniTiouner default tuner settings (as the Windows MiniTiouner settings)
         /// <summary>Apply these at every connect (true, as Windows), or keep the last used values (false).</summary>
@@ -116,6 +117,19 @@ namespace OpenTuner.Linux.Core
         // automatically when both are heard on the same base port.
         public bool AutoMoveSecondBasePort { get; set; } = true;
 
+        // ---- receivers 5-8 with the PicoTuners (up to 8, as the Windows 2.0.0): a third unit,
+        //      0 none, 1 a BATC Winter Hill on the network (4 RX), 2 the SDR on this PC (1-4 RX).
+        public const int MaxReceivers = 8;
+        public int ThirdUnitKind { get; set; } = 0;
+        public string ThirdUnitHost { get; set; } = "";
+        public int ThirdUnitBasePort { get; set; } = 10100;
+        public int ThirdUnitSdrReceivers { get; set; } = 4;
+        /// <summary>The third unit is in use: PicoTuner receiver type with one chosen.</summary>
+        [JsonIgnore] public bool ThirdUnit => ReceiverType == 0 && ThirdUnitKind != 0;
+        [JsonIgnore] public int ThirdUnitReceivers => ThirdUnitKind == 1 ? 4 : Math.Max(1, Math.Min(4, ThirdUnitSdrReceivers));
+        /// <summary>The SDR on this PC is receivers 5-8.</summary>
+        [JsonIgnore] public bool ThirdUnitSdr => ThirdUnit && ThirdUnitKind == 2;
+
         /// <summary>Receivers on screen: 4 with a second PicoTuner, otherwise 1 or 2.</summary>
         [JsonIgnore]
         public int ActiveReceivers
@@ -125,6 +139,7 @@ namespace OpenTuner.Linux.Core
                 int n = StreamMode ? StreamWindows
                       : UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers))
                       : SdrMode ? Math.Max(1, Math.Min(4, SdrReceivers))
+                      : ThirdUnit ? (DualPico ? 4 : 2) + ThirdUnitReceivers
                       : WinterHillMode || DualPico || CombinedMode ? 4 : Receivers;
                 return ReceiverLimit > 0 ? Math.Min(n, ReceiverLimit) : n;
             }
@@ -142,7 +157,7 @@ namespace OpenTuner.Linux.Core
                 int n = ActiveReceivers;
                 if (StreamMode || ReceiverLimit > 0) return n;
                 int extra = Math.Max(0, Math.Min(2, StreamExtraWindows));
-                if (extra == 0 || n >= 4) return n;
+                if (extra == 0 || n >= 4) return n > 4 ? MaxReceivers : n;   // 5-8 receivers: the 4 x 2 tiles
                 return n + extra >= 3 ? 4 : n + extra;    // 3 windows would not tile: 2 x 2 instead
             }
         }
@@ -191,17 +206,17 @@ namespace OpenTuner.Linux.Core
         public static bool BasePortsCompatible(int first, int second) { return Math.Abs(first - second) >= 100; }
 
         // ---- per receiver (index 0 = RX A)
-        public long[] FrequencyKHz { get; set; } = { 10491500, 10491500, 10491500, 10491500 };
-        public int[] SymbolRate { get; set; } = { 1500, 1500, 1500, 1500 };
-        public long[] OffsetKHz { get; set; } = { 9750000, 9750000, 9750000, 9750000 };
-        public int[] RfPort { get; set; } = { 0, 0, 0, 0 };          // 0 = A (top), 1 = B
-        public int[] Volume { get; set; } = { 70, 70, 70, 70 };
-        public bool[] Muted { get; set; } = { false, false, false, false };
+        public long[] FrequencyKHz { get; set; } = Enumerable.Repeat(10491500L, MaxReceivers).ToArray();
+        public int[] SymbolRate { get; set; } = Enumerable.Repeat(1500, MaxReceivers).ToArray();
+        public long[] OffsetKHz { get; set; } = Enumerable.Repeat(9750000L, MaxReceivers).ToArray();
+        public int[] RfPort { get; set; } = new int[MaxReceivers];          // 0 = A (top), 1 = B
+        public int[] Volume { get; set; } = Enumerable.Repeat(70, MaxReceivers).ToArray();
+        public bool[] Muted { get; set; } = new bool[MaxReceivers];
         /// <summary>Pop-out video windows: "x,y,width,height" per receiver ("" = not yet placed).</summary>
-        public string[] PopOutBounds { get; set; } = { "", "", "", "" };
+        public string[] PopOutBounds { get; set; } = Enumerable.Repeat("", MaxReceivers).ToArray();
 
         // ---- LNB supply per input (0 = off, 13 = vertical, 18 = horizontal); C/D = second PicoTuner
-        public int[] LnbVoltage { get; set; } = { 0, 0, 0, 0 };
+        public int[] LnbVoltage { get; set; } = new int[MaxReceivers];
 
         // ---- app
         /// <summary>"VLC" or "MPV".</summary>
@@ -288,37 +303,41 @@ namespace OpenTuner.Linux.Core
         /// <summary>Keep arrays the right length after loading an older or edited file.</summary>
         internal void Normalise()
         {
-            FrequencyKHz = Fit(FrequencyKHz, 4, 10491500L);
-            SymbolRate = Fit(SymbolRate, 4, 1500);
-            OffsetKHz = Fit(OffsetKHz, 4, 9750000L);
-            RfPort = Fit(RfPort, 4, 0);
-            Volume = Fit(Volume, 4, 70);
-            Muted = Fit(Muted, 4, false);
-            PopOutBounds = Fit(PopOutBounds, 4, "");
-            LnbVoltage = Fit(LnbVoltage, 4, 0);
+            FrequencyKHz = Fit(FrequencyKHz, MaxReceivers, 10491500L);
+            SymbolRate = Fit(SymbolRate, MaxReceivers, 1500);
+            OffsetKHz = Fit(OffsetKHz, MaxReceivers, 9750000L);
+            RfPort = Fit(RfPort, MaxReceivers, 0);
+            Volume = Fit(Volume, MaxReceivers, 70);
+            Muted = Fit(Muted, MaxReceivers, false);
+            PopOutBounds = Fit(PopOutBounds, MaxReceivers, "");
+            LnbVoltage = Fit(LnbVoltage, MaxReceivers, 0);
             if (SecondHost == null) SecondHost = "";
             if (ChatNick == null) ChatNick = "";
             UsbDefaultLoKHz = Fit(UsbDefaultLoKHz, 2, 9750000L);
             UsbDefaultLnbVolts = Fit(UsbDefaultLnbVolts, 2, 0);
             if (ReceiverType < 0 || ReceiverType > 5) ReceiverType = 0;
             if (SdrDevice < 0 || SdrDevice > 4) SdrDevice = 1;
-            UdpOutHost = Fit(UdpOutHost, 4, "127.0.0.1");
-            UdpOutPort = Fit(UdpOutPort, 4, 5000);
-            for (int i = 0; i < 4; i++)
+            UdpOutHost = Fit(UdpOutHost, MaxReceivers, "127.0.0.1");
+            UdpOutPort = Fit(UdpOutPort, MaxReceivers, 0);   // new ones: 5000 + i below
+            for (int i = 0; i < MaxReceivers; i++)
             {
                 if (string.IsNullOrWhiteSpace(UdpOutHost[i])) UdpOutHost[i] = "127.0.0.1";
                 if (UdpOutPort[i] < 1 || UdpOutPort[i] > 65535) UdpOutPort[i] = 5000 + i;
             }
             if (SdrReceivers < 1 || SdrReceivers > 4) SdrReceivers = 2;
             if (SdrRollOff < 0 || SdrRollOff > 2) SdrRollOff = 0;
-            if (StreamWindows != 1 && StreamWindows != 2) StreamWindows = 4;
-            if (StreamOverride == null || StreamOverride.Length != 4) StreamOverride = new bool[4];
+            if (StreamWindows != 1 && StreamWindows != 2 && StreamWindows != 8) StreamWindows = 4;
+            StreamOverride = Fit(StreamOverride, MaxReceivers, false);
             StreamExtraWindows = Math.Max(0, Math.Min(2, StreamExtraWindows));
             StreamCachingMs = Math.Max(200, Math.Min(20000, StreamCachingMs));
             StreamReconnectSeconds = Math.Max(3, Math.Min(300, StreamReconnectSeconds));
             if (StreamFavourites == null) StreamFavourites = new List<string>();
             if (StreamRecent == null) StreamRecent = new List<StreamEntry>();
-            if (StreamAssigned == null || StreamAssigned.Length != 4) StreamAssigned = new StreamEntry[4];
+            StreamAssigned = Fit(StreamAssigned, MaxReceivers, null);
+            if (ThirdUnitKind < 0 || ThirdUnitKind > 2) ThirdUnitKind = 0;
+            if (ThirdUnitHost == null) ThirdUnitHost = "";
+            if (ThirdUnitBasePort < 1024 || ThirdUnitBasePort > 65000) ThirdUnitBasePort = 10100;
+            if (ThirdUnitSdrReceivers < 1 || ThirdUnitSdrReceivers > 4) ThirdUnitSdrReceivers = 4;
             if (string.IsNullOrWhiteSpace(StreamGroup)) StreamGroup = "All";
             if (CombinedNetType < 0 || CombinedNetType > 2) CombinedNetType = 0;
             if (WinterHillHost == null) WinterHillHost = "";

@@ -132,6 +132,13 @@ namespace OpenTuner.Linux
             for (int rx = 0; rx < 4; rx++) quad.SelectTabForScreenshot(rx, 1);
             Shot(quad, "main-quad-tsinfo");
             for (int rx = 0; rx < 4; rx++) quad.SelectTabForScreenshot(rx, 0);
+            for (int page = 0; page < 3; page++)
+            {
+                var eight = new MainWindow(demo: true) { Width = 1920, Height = 1080 };
+                eight.DemoEight(page);
+                Shot(eight, page == 0 ? "main-8rx" : page == 1 ? "main-8rx-signal" : "main-8rx-info");
+            }
+            Shot(new SettingsWindow(new LinuxSettings { SecondPicoTuner = true, ThirdUnitKind = 2 }) { Height = 1400 }, "settings-8rx");
             var chatWin = quad.DemoChat(); chatWin.Width = 1400; Shot(chatWin, "chat");
             var settings = new SettingsWindow(new LinuxSettings());
             Shot(settings, "settings");

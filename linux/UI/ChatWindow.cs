@@ -41,7 +41,7 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _nick, _message, _dish;
         private readonly Button _send, _setNick;
         private readonly TextBlock _connected;
-        private readonly Button[] _report = new Button[4];
+        private readonly Button[] _report = new Button[LinuxSettings.MaxReceivers];
         private SocketIO _client;
         private int _lines;
         private string _rightClickText = "";
@@ -101,14 +101,14 @@ namespace OpenTuner.Linux.UI
             target = rightBar;
             Add(LTheme.Label("DISH (m):", 12, true, LTheme.Muted), 6);
             Add(_dish, 14);
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 int r = rx;
                 _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 52; _report[rx].Height = 30; _report[rx].Padding = new Thickness(2, 0); _report[rx].MinWidth = 0;
                 ToolTip.SetTip(_report[rx], "Put a signal report for RX " + (char)('A' + rx) + " in the message box (and the clipboard)");
                 _report[rx].Click += async (s, e) => await SignalReport(r);
                 if (rx == 0) Add(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted), 6);
-                Add(_report[rx], rx == 3 ? 16 : 6);
+                Add(_report[rx], rx == LinuxSettings.MaxReceivers - 1 ? 16 : 6);
             }
             Add(_connected, 0);
 
@@ -230,7 +230,7 @@ namespace OpenTuner.Linux.UI
         private void UpdateReportButtons()
         {
             int n = _receivers();
-            for (int rx = 0; rx < 4; rx++) _report[rx].IsVisible = rx < n;
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++) _report[rx].IsVisible = rx < n;
         }
 
         // ------------------------------------------------------------ connection
@@ -525,7 +525,9 @@ namespace OpenTuner.Linux.UI
                 .Replace("{SR}", st.SymbolRate > 0 ? st.SymbolRate.ToString(CultureInfo.InvariantCulture) : "—")
                 .Replace("{FREQ}", freq)
                 .Replace("{MODCOD}", ModcodText(st))
-                .Replace("{CODEC}", string.IsNullOrWhiteSpace(st.VideoType) ? "—" : st.VideoType.Trim())
+                .Replace("{CODEC}", ReceiverPanel.ShortCodec(st).Length > 0 ? ReceiverPanel.ShortCodec(st) : "—")      // "H.265/AAC"
+                .Replace("{VCODEC}", ReceiverPanel.Short(st.VideoType).Length > 0 ? ReceiverPanel.Short(st.VideoType) : "—")
+                .Replace("{ACODEC}", ReceiverPanel.Short(st.AudioType).Length > 0 ? ReceiverPanel.Short(st.AudioType) : "—")
                 .Replace("{TSERR}", st.TsErrors >= 0 ? st.TsErrors.ToString(CultureInfo.InvariantCulture) : "—");
             string d = FormatDish(dish);
             if (report.Contains("{DISH}")) report = report.Replace("{DISH}", d);

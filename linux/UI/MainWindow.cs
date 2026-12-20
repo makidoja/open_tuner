@@ -32,10 +32,10 @@ namespace OpenTuner.Linux.UI
         /// <summary>SDR receiver type: the virtual Winter Hill this PC runs.</summary>
         private readonly SdrService _sdr = new SdrService();
         /// <summary>Stream output: each receiver's TS by UDP (the UDP button).</summary>
-        private readonly UdpTsOutput[] _udpOut = { new UdpTsOutput(), new UdpTsOutput(), new UdpTsOutput(), new UdpTsOutput() };
+        private readonly UdpTsOutput[] _udpOut = Enumerable.Range(0, LinuxSettings.MaxReceivers).Select(i => new UdpTsOutput()).ToArray();
         private IReceiverSource Current => _active ?? (_settings.StreamMode ? _net : _settings.CombinedMode ? _combined : _settings.UsbMode ? (IReceiverSource)_usb : _pico);
-        private readonly ReceiverPanel[] _panels = new ReceiverPanel[4];
-        private readonly IVideoPlayer[] _players = new IVideoPlayer[4];
+        private readonly ReceiverPanel[] _panels = new ReceiverPanel[LinuxSettings.MaxReceivers];
+        private readonly IVideoPlayer[] _players = new IVideoPlayer[LinuxSettings.MaxReceivers];
         private readonly QuickTuneView _spectrum = new QuickTuneView();
         private readonly Border _spectrumCard, _topBar, _statusBar;
         private readonly Grid _receiversGrid;
@@ -43,10 +43,10 @@ namespace OpenTuner.Linux.UI
         private readonly ComboBox _lnbA, _lnbB, _lnbC, _lnbD;
         private TextBlock _specTitle;
         private readonly AutoScan _scan = new AutoScan();
-        private readonly ReceiverStatus[] _lastStatus = new ReceiverStatus[4];
-        private readonly CheckBox[] _scanChecks = new CheckBox[4], _rotateChecks = new CheckBox[4];
-        private readonly TextBlock[] _scanStatus = new TextBlock[4];
-        private readonly Control[] _scanRow = new Control[4];
+        private readonly ReceiverStatus[] _lastStatus = new ReceiverStatus[LinuxSettings.MaxReceivers];
+        private readonly CheckBox[] _scanChecks = new CheckBox[LinuxSettings.MaxReceivers], _rotateChecks = new CheckBox[LinuxSettings.MaxReceivers];
+        private readonly TextBlock[] _scanStatus = new TextBlock[LinuxSettings.MaxReceivers];
+        private readonly Control[] _scanRow = new Control[LinuxSettings.MaxReceivers];
         private bool _syncingScan;
         private readonly TextBlock _hw, _statusText;
         // SPECTRUM: a button, green when the spectrum is open, red when closed (as on Windows).
@@ -309,12 +309,35 @@ namespace OpenTuner.Linux.UI
                 _rotateChecks[rx].IsChecked = _scan.Rotate[rx];
                 _syncingScan = false;
             };
-            _spectrumCard = LTheme.Card(specStack, new Thickness(10, 6, 10, 8));
+            // 5-8 receivers: SPECTRUM | SIGNAL | INFO above the spectrum (as the Windows 2.0.0);
+            // SIGNAL and INFO show the receiver whose tile header was clicked, its callsign large.
+            _topTabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 0, 6), IsVisible = false };
+            string[] pages = { "SPECTRUM", "SIGNAL", "INFO" };
+            for (int i = 0; i < 3; i++)
+            {
+                int page = i;
+                var b = _topTabButtons[i] = LTheme.Button(pages[i]);
+                b.FontSize = 11; b.Padding = new Thickness(12, 2); b.Height = 26; b.MinWidth = 84;
+                b.Click += (o, e) => ShowTopPage(page);
+                _topTabs.Children.Add(b);
+            }
+            ToolTip.SetTip(_topTabButtons[1], "Tuner Data and the signal meters of the receiver picked (click a tile's header)");
+            ToolTip.SetTip(_topTabButtons[2], "Current, TS Info, PIDs and the tune box of the receiver picked (click a tile's header)");
+            _topCallsign = new TextBlock { FontSize = 22, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            _topTabs.Children.Add(_topCallsign);
+            _specStack = specStack;
+            _detailsHost = new Border { IsVisible = false, Height = 196 };
+            var topStack = new DockPanel();
+            DockPanel.SetDock(_topTabs, Dock.Top);
+            topStack.Children.Add(_topTabs);
+            topStack.Children.Add(_detailsHost);
+            topStack.Children.Add(specStack);
+            _spectrumCard = LTheme.Card(topStack, new Thickness(10, 6, 10, 8));
             _spectrumCard.Margin = new Thickness(10, 10, 10, 0);
 
             // ---- receivers
             _receiversGrid = new Grid { Margin = new Thickness(10, 10, 10, 0) };
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 var p = new ReceiverPanel(rx);
                 _panels[rx] = p;
@@ -333,6 +356,7 @@ namespace OpenTuner.Linux.UI
                 p.ExitFullScreenRequested += r => ExitFullScreen();
                 p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
                 p.OffsetChanged += (r, lo) => _settings.OffsetKHz[r] = lo;
+                p.TileSelected += r => SelectTile(r);
             }
 
             // ---- status bar
@@ -388,14 +412,15 @@ namespace OpenTuner.Linux.UI
                 if (low.Contains(" debug:")) return;
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (!_settings.SdrMode) return;
+                    if (!_settings.SdrMode && !_settings.ThirdUnitSdr) return;
                     _statusText.Text = "SDR: " + l;
                     if (low.Contains("ended") || low.Contains("overloaded") || low.Contains("level ok")) UpdateHardwareLabel();
                 });
             };
             _pico.HostLearned += (unit, ip) => Dispatcher.UIThread.Post(() =>
             {
-                if (unit == 1) _settings.SecondHost = ip;
+                if (PicoTunerIp.IsThird(_settings, unit)) { if (_settings.ThirdUnitKind == 1) _settings.ThirdUnitHost = ip; }
+                else if (unit == 1) _settings.SecondHost = ip;
                 else if (_settings.SdrMode) { }
                 else if (_settings.UsesWinterHill) _settings.WinterHillHost = ip;
                 else _settings.Host = ip;
@@ -439,7 +464,7 @@ namespace OpenTuner.Linux.UI
             }
             UpdateHardwareLabel();
             RefreshConnectionState();
-            for (int rx = 0; rx < 4; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++) _panels[rx].ShowStatus(new ReceiverStatus { FrequencyKHz = _settings.FrequencyKHz[rx] }, false);
             _statusText.Text = "DATV-OT for Linux " + Updater.Version + "  •  Receiver: " + (_settings.CombinedMode ? "MiniTiouner (USB) + " + (_settings.CombinedNetType == 1 ? "second USB device" : (_settings.CombinedNetType == 2 ? "BATC WinterHill" : "PicoTuner") + " (IP)")
                     : _settings.UsbMode ? "MiniTiouner (USB)" : _settings.SdrMode ? "SDR (" + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrDevice))] + ")"
                     : _settings.WinterHillMode ? "BATC WinterHill (IP, 4 RX)" : "PicoTuner (IP)") + "  •  Player: " + _settings.Player +
@@ -525,7 +550,7 @@ namespace OpenTuner.Linux.UI
             var g = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("64,80,80,*"),
-                RowDefinitions = new RowDefinitions("20,24,24,24,24"),
+                RowDefinitions = new RowDefinitions("20,24,24,24,24,24,24,24,24"),
                 Width = 340, Margin = new Thickness(14, 4, 0, 0), VerticalAlignment = VerticalAlignment.Top
             };
             string[] heads = { "", "AUTO SCAN", "ROTATE 30s", "STATUS" };
@@ -535,7 +560,7 @@ namespace OpenTuner.Linux.UI
                 h.HorizontalAlignment = HorizontalAlignment.Center;
                 Grid.SetColumn(h, c); g.Children.Add(h);
             }
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 int r = rx;
                 var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
@@ -561,6 +586,49 @@ namespace OpenTuner.Linux.UI
 
         private Grid _scanGrid;
 
+        // ---- 5-8 receivers: the top panel's tabs
+        private StackPanel _topTabs;
+        private readonly Button[] _topTabButtons = new Button[3];
+        private TextBlock _topCallsign;
+        private Control _specStack;
+        private Border _detailsHost;
+        private int _topPage, _detailsRx;
+        private bool Tiles => _settings.ScreenWindows > 4;
+
+        /// <summary>0 SPECTRUM, 1 SIGNAL (Tuner Data + Signal), 2 INFO (Current + TS Info + PIDs + tune box).</summary>
+        private void ShowTopPage(int page)
+        {
+            if (!Tiles) page = 0;
+            _topPage = page;
+            for (int i = 0; i < 3; i++)
+                LTheme.Paint(_topTabButtons[i], i == page ? LTheme.Accent : LTheme.Surface2, i == page ? LTheme.Accent : LTheme.Border);
+            foreach (var p in _panels) p.ReturnDetails();
+            _detailsHost.Child = null;
+            int rx = Math.Max(0, Math.Min(_settings.ScreenWindows - 1, _detailsRx));
+            if (page > 0) _detailsHost.Child = _panels[rx].LendDetails(page);
+            _detailsHost.IsVisible = page > 0;
+            _specStack.IsVisible = page == 0;
+            ShowTopCallsign();
+        }
+
+        private void SelectTile(int rx)
+        {
+            _detailsRx = rx;
+            for (int i = 0; i < _panels.Length; i++) _panels[i].SetSelected(Tiles && i == rx);
+            ShowTopPage(_topPage);
+        }
+
+        /// <summary>The picked receiver's callsign, large and in its colour, so it is clear whose figures these are.</summary>
+        private void ShowTopCallsign()
+        {
+            if (_topCallsign == null) return;
+            int rx = _detailsRx;
+            var st = rx >= 0 && rx < _lastStatus.Length ? _lastStatus[rx] : null;
+            string name = st == null ? "" : st.StreamState != null ? (st.Service ?? "").Trim() : st.Locked ? (st.Service ?? "").Trim() : "";
+            _topCallsign.Text = "RX " + (char)('A' + rx) + (name.Length > 0 ? "   " + name : st != null && st.StreamState == null ? "   no lock" : "");
+            _topCallsign.Foreground = LTheme.B(QuickTuneView.ReceiverColour(rx));
+        }
+
         /// <summary>Tick box for the 24 px scan rows. The Fluent CheckBox wants 32 px of height,
         /// which clipped the bottom edge, so it is laid out at 28 px and scaled to 75 % (≈15 px box).</summary>
         private static CheckBox SmallCheck() => new CheckBox
@@ -578,6 +646,10 @@ namespace OpenTuner.Linux.UI
         /// <summary>Only the rows for receivers in use.</summary>
         private void ShowScanRows(int n)
         {
+            // Up to 4 rows of 24 px; 5-8 rows of 21 px (the spectrum grows to match).
+            double h = n > 4 ? 21 : 24;
+            for (int i = 1; i < _scanGrid.RowDefinitions.Count; i++) _scanGrid.RowDefinitions[i].Height = new GridLength(h);
+            _spectrum.Height = n > 4 ? 20 + n * h + 2 : 150;
             foreach (Control c in _scanGrid.Children)
             {
                 int row = Grid.GetRow(c);
@@ -589,8 +661,8 @@ namespace OpenTuner.Linux.UI
         {
             List<ScanSignal> signals;
             bool have = _spectrum.TryGetSignals(out signals);
-            var tuned = new long[4];
-            for (int rx = 0; rx < 4; rx++) tuned[rx] = _settings.FrequencyKHz[rx];
+            var tuned = new long[LinuxSettings.MaxReceivers];
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++) tuned[rx] = _settings.FrequencyKHz[rx];
             _scan.Tick(DateTime.UtcNow, Current.Running && Current.Live, _settings.ActiveReceivers, have ? signals : null, _lastStatus, tuned);
         }
 
@@ -654,7 +726,7 @@ namespace OpenTuner.Linux.UI
             if (_chat == null)
                 _chat = new ChatWindow(_settings, rx =>
                 {
-                    var st = rx >= 0 && rx < 4 ? _lastStatus[rx] : null;
+                    var st = rx >= 0 && rx < LinuxSettings.MaxReceivers ? _lastStatus[rx] : null;
                     if (st != null) try { st.TsErrors = rx < Current.Stats.Length ? Current.Stats[rx].Errors : -1; } catch { st.TsErrors = -1; }
                     return st;
                 }, () => _settings.ScreenWindows);
@@ -760,8 +832,9 @@ namespace OpenTuner.Linux.UI
             _receiversGrid.RowDefinitions.Clear();
             foreach (var panel in _panels) { Grid.SetColumn(panel, 0); Grid.SetColumnSpan(panel, 1); Grid.SetRow(panel, 0); Grid.SetRowSpan(panel, 1); }
             int n = _settings.ScreenWindows;
-            // 1 or 2 receivers side by side; 4 (two PicoTuners) as a 2 x 2 grid: A B / C D.
-            int cols = n == 4 ? 2 : n, rows = n == 4 ? 2 : 1;
+            // 1 or 2 receivers side by side; 4 (two PicoTuners) as a 2 x 2 grid: A B / C D;
+            // 5-8 (two PicoTuners and a third unit) as 4 x 2 tiles: A B C D / E F G H.
+            int cols = n > 4 ? 4 : n == 4 ? 2 : n, rows = n > 4 ? 2 : n == 4 ? 2 : 1;
             for (int c = 0; c < cols; c++) _receiversGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
             for (int r = 0; r < rows; r++) _receiversGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
             for (int i = 0; i < n; i++)
@@ -772,7 +845,7 @@ namespace OpenTuner.Linux.UI
                 Grid.SetColumn(p, c);
                 Grid.SetRow(p, r);
                 _receiversGrid.Children.Add(p);
-                p.SetQuad(n == 4);
+                p.SetLayout(n);
             }
             int tuners = Math.Min(n, _settings.ActiveReceivers);   // quick tune: receivers only, not stream windows
             _spectrum.Receivers = tuners;
@@ -780,6 +853,10 @@ namespace OpenTuner.Linux.UI
             _lnbC.IsVisible = _lnbD.IsVisible = _settings.DualPico || _settings.CombinedMode;
             LabelLnbs(_settings.DualPico || _settings.CombinedMode);
             ShowScanRows(tuners);
+            _topTabs.IsVisible = n > 4;
+            if (_detailsRx >= n) _detailsRx = 0;
+            for (int i = 0; i < _panels.Length; i++) _panels[i].SetSelected(n > 4 && i == _detailsRx);
+            ShowTopPage(n > 4 ? _topPage : 0);
             ApplySpectrumSource();
             FitToWidth(Bounds.Width > 0 ? Bounds.Width : Width);
         }
@@ -797,14 +874,16 @@ namespace OpenTuner.Linux.UI
         /// <summary>QO-100 (BATC) or SDR spectrum: the switch shows with the SDR receiver type.</summary>
         private void ApplySpectrumSource()
         {
-            bool sdr = _settings.SdrMode && _settings.SpectrumSdr;
-            _specSwitch.IsVisible = _settings.SdrMode;
+            bool hasSdr = _settings.SdrMode || _settings.ThirdUnitSdr;
+            bool sdr = hasSdr && _settings.SpectrumSdr;
+            _specSwitch.IsVisible = hasSdr;
             _spectrum.SdrSource = sdr;
             LTheme.Paint(_specQo, sdr ? LTheme.Surface2 : LTheme.Accent, sdr ? LTheme.Border : LTheme.Accent);
             LTheme.Paint(_specSdr, sdr ? LTheme.Accent : LTheme.Surface2, sdr ? LTheme.Accent : LTheme.Border);
             int tuners = _settings.ActiveReceivers;
             string name = sdr ? "SDR SPECTRUM" : "BATC WIDEBAND QUICK TUNE";
-            _specTitle.Text = tuners == 4 ? name + "  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
+            _specTitle.Text = tuners > 4 ? name + "  •  click a signal: the row you click (A to " + (char)('A' + tuners - 1) + " from the top) picks the receiver"
+                : tuners == 4 ? name + "  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
                 : tuners == 2 ? name + "  •  click a signal: top half tunes RX A, bottom half RX B"
                 : name + "  •  click a signal to tune";
         }
@@ -817,7 +896,7 @@ namespace OpenTuner.Linux.UI
             StopSdrSpectrum();
             try
             {
-                var sock = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, _settings.SdrBasePort + 50));
+                var sock = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, SdrService.SdrBase(_settings) + 50));
                 _sdrSpecSock = sock;
                 new System.Threading.Thread(() =>
                 {
@@ -859,7 +938,7 @@ namespace OpenTuner.Linux.UI
         private void CreatePlayers()
         {
             CloseAllPopOuts();
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 _players[rx]?.Dispose();
                 _players[rx] = null;
@@ -874,7 +953,7 @@ namespace OpenTuner.Linux.UI
 
         private void UpdateHardwareLabel()
         {
-            bool overload = _settings.SdrMode && _sdr.Running && _sdr.Overloaded;
+            bool overload = (_settings.SdrMode || _settings.ThirdUnitSdr) && _sdr.Running && _sdr.Overloaded;
             _hw.Foreground = LTheme.B(overload ? LTheme.Amber : LTheme.Muted);
             ToolTip.SetTip(_hw, overload
                 ? "The SDR is overloaded: its input reaches full scale, so stations break up.\nLower the SDR gain (SDRplay: a higher LNA state) in SETTINGS, or add an attenuator (about 10 dB).\n\nClick to switch receiver type."
@@ -913,6 +992,9 @@ namespace OpenTuner.Linux.UI
                 _hw.Text = "HW: PicoTuner " + first + " + " + (string.IsNullOrWhiteSpace(second) ? "?" : second);
             }
             else _hw.Text = "HW: PicoTuner " + first;
+            if (_settings.ThirdUnit)
+                _hw.Text += _settings.ThirdUnitSdr ? " + SDR " + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrDevice))] + (_sdr.Running ? (overload ? " · OVERLOAD" : "") : " (not running)")
+                    : " + WinterHill " + (string.IsNullOrWhiteSpace(_settings.ThirdUnitHost) ? "?" : _settings.ThirdUnitHost);
         }
 
         // ------------------------------------------------------------------ connection
@@ -921,7 +1003,7 @@ namespace OpenTuner.Linux.UI
         {
             if (Current.Running)
             {
-                for (int rx = 0; rx < 4; rx++) { _players[rx]?.Stop(); _lastStatus[rx] = null; }
+                for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++) { _players[rx]?.Stop(); _lastStatus[rx] = null; }
                 Current.Stop();
                 if (_net.Running) _net.Stop();
                 _sdr.Stop();
@@ -951,7 +1033,7 @@ namespace OpenTuner.Linux.UI
                     RefreshConnectionState();
                     return;
                 }
-                if (_settings.SdrMode)
+                if (_settings.SdrMode || _settings.ThirdUnitSdr)
                 {
                     string sdrError;
                     if (!_sdr.Start(_settings, out sdrError))
@@ -967,7 +1049,7 @@ namespace OpenTuner.Linux.UI
                 {
                     _pico.Start(_settings);
                     _active = _pico;
-                    if (_settings.SdrMode)
+                    if (_settings.SdrMode || _settings.ThirdUnitSdr)
                     {
                         // The SDR program starts with nothing tuned (a real Winter Hill remembers):
                         // send each receiver its last station once the program is listening. D to A,
@@ -976,14 +1058,18 @@ namespace OpenTuner.Linux.UI
                         once.Tick += (o, e) =>
                         {
                             once.Stop();
-                            if (!_settings.SdrMode || _active != _pico || !_pico.Running) return;
-                            for (int r = _settings.ActiveReceivers - 1; r >= 0; r--)
+                            if ((!_settings.SdrMode && !_settings.ThirdUnitSdr) || _active != _pico || !_pico.Running) return;
+                            int firstSdr = _settings.ThirdUnitSdr ? PicoTunerIp.FirstOf(_settings, PicoTunerIp.UnitCount(_settings) - 1) : 0;
+                            for (int r = _settings.ActiveReceivers - 1; r >= firstSdr; r--)
                                 if (!_settings.IsStreamWindow(r) && _settings.FrequencyKHz[r] > 0 && _settings.SymbolRate[r] > 0)
                                     Tune(r, _settings.FrequencyKHz[r], _settings.SymbolRate[r]);
                         };
                         once.Start();
                     }
-                    if (_settings.DualPico)
+                    if (_settings.ThirdUnit)
+                        Log.Information("Connected: {Units} units, {N} receivers (RX E-{Last} from {Third})", PicoTunerIp.UnitCount(_settings),
+                            _settings.ActiveReceivers, (char)('A' + _settings.ActiveReceivers - 1), _settings.ThirdUnitSdr ? "the SDR" : "a BATC WinterHill");
+                    else if (_settings.DualPico)
                         Log.Information("Connected to two PicoTuners: {Host} base {Port} (RX A/B), {Host2} base {Port2} (RX C/D)",
                             _pico.Host, _settings.BasePort, _pico.HostOf(1), _settings.SecondBasePort);
                     else
@@ -1043,7 +1129,7 @@ namespace OpenTuner.Linux.UI
         /// <summary>Stream browser STOP: a receiver window goes back to the receiver.</summary>
         private void StopStreamIn(int rx)
         {
-            if (rx < 0 || rx >= 4) return;
+            if (rx < 0 || rx >= LinuxSettings.MaxReceivers) return;
             _net.StopWindow(rx);
             if (!_settings.StreamMode && rx < _settings.ActiveReceivers && _settings.StreamOverride[rx])
             {
@@ -1097,9 +1183,10 @@ namespace OpenTuner.Linux.UI
             LastHeard.Record(rx, st);
             _panels[rx].ShowStatus(st, true);
             _spectrum.SetReceiver(rx, st.FrequencyKHz / 1000.0, st.Locked, st.Service);
+            if (rx == _detailsRx && Tiles) ShowTopCallsign();
         }
 
-        private readonly int[] _webGen = new int[4];
+        private readonly int[] _webGen = new int[LinuxSettings.MaxReceivers];
 
         private void OnLock(int rx, bool locked)
         {
@@ -1332,7 +1419,7 @@ namespace OpenTuner.Linux.UI
         /// <summary>TS on its way to a player: to the UDP output of the window it feeds (any thread).</summary>
         private void OnTsTap(TsPipe pipe, byte[] data, int offset, int length)
         {
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 var o = _udpOut[rx];
                 if (!o.Enabled) continue;
@@ -1344,7 +1431,7 @@ namespace OpenTuner.Linux.UI
 
         private void ToggleUdp(int rx)
         {
-            if (rx < 0 || rx > 3) return;
+            if (rx < 0 || rx >= LinuxSettings.MaxReceivers) return;
             var o = _udpOut[rx];
             string name = "RX " + (char)('A' + rx);
             if (o.Enabled)
@@ -1409,8 +1496,8 @@ namespace OpenTuner.Linux.UI
 
         // ------------------------------------------------------------------ pop-out windows
 
-        private readonly PopOutWindow[] _popOuts = new PopOutWindow[4];
-        private readonly IVideoPlayer[] _dockedPlayers = new IVideoPlayer[4];
+        private readonly PopOutWindow[] _popOuts = new PopOutWindow[LinuxSettings.MaxReceivers];
+        private readonly IVideoPlayer[] _dockedPlayers = new IVideoPlayer[LinuxSettings.MaxReceivers];
 
         /// <summary>
         /// The receiver's video in its own resizable window: a new player there takes over the
@@ -1472,7 +1559,7 @@ namespace OpenTuner.Linux.UI
 
         private void CloseAllPopOuts()
         {
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
                 if (_popOuts[rx] != null) { var w = _popOuts[rx]; w.Close(); DockBack(rx); }
         }
 
@@ -1508,7 +1595,7 @@ namespace OpenTuner.Linux.UI
             if (rx == AllWindows)
             {
                 // Every window's video in its usual grid place, nothing else.
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < LinuxSettings.MaxReceivers; i++)
                 {
                     _panels[i].IsVisible = i < _settings.ScreenWindows;
                     if (i < _settings.ScreenWindows) { _panels[i].ShowExitBar = _settings.ShowFullScreenBar; _panels[i].SetVideoOnly(true); _panels[i].Margin = new Thickness(1); }
@@ -1554,7 +1641,7 @@ namespace OpenTuner.Linux.UI
             else _panels[_fullScreenRx].SetVideoOnly(false);
             _fullScreenRx = -1;
             foreach (var p in _panels) p.IsVisible = true;
-            for (int i = 0; i < 4; i++) _panels[i].SetQuad(_settings.ScreenWindows == 4);
+            for (int i = 0; i < LinuxSettings.MaxReceivers; i++) _panels[i].SetLayout(_settings.ScreenWindows);
             _topBar.IsVisible = true;
             _statusBar.IsVisible = true;
             _spectrumCard.IsVisible = _settings.ShowSpectrum;
@@ -1630,7 +1717,7 @@ namespace OpenTuner.Linux.UI
                 _settings.WindowWidth = (int)Width;
                 _settings.WindowHeight = (int)Height;
             }
-            if (!_settings.RememberMute) for (int i = 0; i < 4; i++) _settings.Muted[i] = false;
+            if (!_settings.RememberMute) for (int i = 0; i < LinuxSettings.MaxReceivers; i++) _settings.Muted[i] = false;
             try { _chat?.Shutdown(); } catch { }
             try { _sdr.Stop(); } catch { }
             foreach (var o in _udpOut) o.Stop();
@@ -1709,6 +1796,32 @@ namespace OpenTuner.Linux.UI
             OnStatus(3, new ReceiverStatus { ScanState = 0, FrequencyKHz = 10498750, SymbolRate = 250 });
             _panels[2].LoadTuning(c.FrequencyKHz, c.SymbolRate, 9750000, 0);
             _panels[3].LoadTuning(10498750, 250, 9750000, 1);
+            UpdateHardwareLabel();
+        }
+
+        /// <summary>Screenshots: two PicoTuners and the SDR, 8 receivers as 4 x 2 tiles; page 0-2 on top.</summary>
+        public void DemoEight(int page)
+        {
+            _settings.SecondPicoTuner = true;
+            _settings.SecondHost = "192.168.1.92";
+            _settings.ThirdUnitKind = 2;
+            _settings.ThirdUnitSdrReceivers = 4;
+            LayoutReceivers();
+            CreatePlayers();
+            DemoLocked();
+            string[] calls = { "GB3HV", "", "M0CKE", "G8GKQ", "", "DH1RK", "G4EWJ", "" };
+            for (int rx = 2; rx < 8; rx++)
+            {
+                bool locked = calls[rx].Length > 0;
+                OnStatus(rx, new ReceiverStatus
+                {
+                    ScanState = locked ? 2 : 0, FrequencyKHz = 10491500 + rx * 750, SymbolRate = rx % 2 == 0 ? 333 : 250,
+                    Mer = locked ? (7.5 + rx).ToString("0.0", CultureInfo.InvariantCulture) : "", Margin = locked ? (2.1 + rx / 2.0).ToString("0.0", CultureInfo.InvariantCulture) : "",
+                    Service = calls[rx], Provider = "QO-100", Modcod = locked ? "QPSK 2/3" : "", VideoType = locked ? (rx % 3 == 0 ? "H.264" : "H.265") : "", AudioType = locked ? "AAC" : ""
+                });
+            }
+            SelectTile(5);
+            ShowTopPage(page);
             UpdateHardwareLabel();
         }
 

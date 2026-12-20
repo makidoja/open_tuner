@@ -61,9 +61,9 @@ namespace OpenTuner.Linux.Core
             var a = new List<string>
             {
                 "--sdr", Devices[dev],
-                "--receivers", Math.Max(1, Math.Min(4, s.SdrReceivers)).ToString(CultureInfo.InvariantCulture),
+                "--receivers", Math.Max(1, Math.Min(4, s.ThirdUnitSdr ? s.ThirdUnitSdrReceivers : s.SdrReceivers)).ToString(CultureInfo.InvariantCulture),
                 "--roll-off", RollOffs[Math.Max(0, Math.Min(RollOffs.Length - 1, s.SdrRollOff))],
-                "--base", s.SdrBasePort.ToString(CultureInfo.InvariantCulture),
+                "--base", SdrBase(s).ToString(CultureInfo.InvariantCulture),
             };
             if (Devices[dev] == "sdrplay") { a.Add("--lna-state"); a.Add(Math.Max(0, Math.Min(9, s.SdrLnaState)).ToString(CultureInfo.InvariantCulture)); }
             else if (s.SdrGain >= 0) { a.Add("--gain"); a.Add(s.SdrGain.ToString(CultureInfo.InvariantCulture)); }
@@ -71,6 +71,9 @@ namespace OpenTuner.Linux.Core
         }
 
         /// <summary>Start the script; false with a reason when it cannot.</summary>
+        /// <summary>The SDR's base port: its own, or the third unit's when it is receivers 5-8.</summary>
+        public static int SdrBase(LinuxSettings s) { return s.ThirdUnitSdr ? s.ThirdUnitBasePort : s.SdrBasePort; }
+
         public bool Start(LinuxSettings s, out string error)
         {
             error = null;

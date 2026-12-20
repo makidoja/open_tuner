@@ -65,7 +65,7 @@ namespace OpenTuner.Linux.UI
             top.Children.Add(_search); top.Children.Add(_group); top.Children.Add(_liveOnly); top.Children.Add(_refresh); top.Children.Add(_status);
 
             // ---- controls
-            for (int i = 0; i < 4; i++) _window.Items.Add("RX " + (char)('A' + i));
+            for (int i = 0; i < LinuxSettings.MaxReceivers; i++) _window.Items.Add("RX " + (char)('A' + i));
             _window.SelectedIndex = 0;
             _window.Width = 110;
             var row1 = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

@@ -37,7 +37,11 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _sdrGain, _sdrFolder;
         private readonly TextBlock _sdrGainLabelNote, _sdrKitFound;
         private Control[] _sdrSections = new Control[0];
-        private readonly TextBox[] _udpHost = new TextBox[4], _udpPort = new TextBox[4];
+        private readonly TextBox[] _udpHost = new TextBox[LinuxSettings.MaxReceivers], _udpPort = new TextBox[LinuxSettings.MaxReceivers];
+        // ---- receivers 5-8 (a third unit with the PicoTuners)
+        private ComboBox _thirdKind, _thirdSdrRx;
+        private TextBox _thirdHost, _thirdPort;
+        private Control[] _thirdSections = new Control[0];
 
         public SettingsWindow(LinuxSettings settings, PicoTunerIp pico = null)
         {
@@ -337,8 +341,8 @@ namespace OpenTuner.Linux.UI
             // ---- network streams
             var streams = new LTheme.FieldGrid(220);
             _streamWindows = LTheme.Combo();
-            _streamWindows.Items.Add("1"); _streamWindows.Items.Add("2"); _streamWindows.Items.Add("4");
-            _streamWindows.SelectedIndex = _s.StreamWindows == 1 ? 0 : _s.StreamWindows == 2 ? 1 : 2;
+            _streamWindows.Items.Add("1"); _streamWindows.Items.Add("2"); _streamWindows.Items.Add("4"); _streamWindows.Items.Add("8 (4 x 2 tiles)");
+            _streamWindows.SelectedIndex = _s.StreamWindows == 1 ? 0 : _s.StreamWindows == 2 ? 1 : _s.StreamWindows == 8 ? 3 : 2;
             streams.Add("Windows", _streamWindows);
             _streamBuffer = LTheme.TextBox(); _streamBuffer.Text = _s.StreamCachingMs.ToString(CultureInfo.InvariantCulture);
             streams.Add("Network buffer (ms)", _streamBuffer);
@@ -356,7 +360,7 @@ namespace OpenTuner.Linux.UI
 
             // ---- stream output: each receiver's TS by UDP (the UDP button on each receiver)
             var udp = new LTheme.FieldGrid(220);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < LinuxSettings.MaxReceivers; i++)
             {
                 _udpHost[i] = LTheme.TextBox(); _udpHost[i].Text = _s.UdpOutHost[i];
                 _udpPort[i] = LTheme.TextBox(); _udpPort[i].Text = _s.UdpOutPort[i].ToString(CultureInfo.InvariantCulture);
@@ -389,16 +393,53 @@ namespace OpenTuner.Linux.UI
             var extraCard = LTheme.Card(extra.Grid);
             _extraSections = new Control[] { extraHead, extraCard };
 
+            // ---- receivers 5-8: a BATC Winter Hill on the network, or the SDR on this PC (as the Windows 2.0.0)
+            var third = new LTheme.FieldGrid(220);
+            _thirdKind = LTheme.Combo();
+            _thirdKind.Items.Add("None");
+            _thirdKind.Items.Add("BATC Winter Hill on the network (4 receivers)");
+            _thirdKind.Items.Add("SDR on this PC (1-4 receivers)");
+            _thirdKind.SelectedIndex = Math.Max(0, Math.Min(2, _s.ThirdUnitKind));
+            third.Add("Receivers 5-8", _thirdKind);
+            _thirdHost = LTheme.TextBox(); _thirdHost.Text = _s.ThirdUnitHost;
+            _thirdHost.Watermark = "Winter Hill address, e.g. 192.168.1.50 (found automatically if blank)";
+            third.Add("Winter Hill address", _thirdHost);
+            _thirdPort = LTheme.TextBox(); _thirdPort.Text = _s.ThirdUnitBasePort.ToString(CultureInfo.InvariantCulture);
+            third.Add("UDP base port", _thirdPort);
+            _thirdSdrRx = LTheme.Combo();
+            foreach (var n in new[] { "1", "2", "3", "4" }) _thirdSdrRx.Items.Add(n);
+            _thirdSdrRx.SelectedIndex = Math.Max(0, Math.Min(3, _s.ThirdUnitSdrReceivers - 1));
+            third.Add("SDR receivers", _thirdSdrRx);
+            var thirdNote = LTheme.Label("After RX A-B (or A-D with a second PicoTuner) come the third unit's receivers, up to RX H: " +
+                "5-8 receivers show as 4 x 2 tiles, with SIGNAL and INFO of the tile you click above them. Its base port must be at " +
+                "least 100 away from the PicoTuners' (default 10100; set the Winter Hill to it). The SDR uses the device, gain and " +
+                "kit set under SDR below.", 11);
+            thirdNote.TextWrapping = TextWrapping.Wrap;
+            thirdNote.MaxWidth = 370;
+            third.Add("", thirdNote, 78);
+            var thirdHead = Section("RECEIVERS 5-8  (with the PicoTuners: RX E-H)");
+            var thirdCard = LTheme.Card(third.Grid);
+            _thirdSections = new Control[] { thirdHead, thirdCard };
+            void SyncThird()
+            {
+                int k = _thirdKind.SelectedIndex;
+                _thirdHost.IsEnabled = k == 1;
+                _thirdPort.IsEnabled = k != 0;
+                _thirdSdrRx.IsEnabled = k == 2;
+                ShowType();
+            }
+            _thirdKind.SelectionChanged += (o, e) => SyncThird();
+
             var combinedHead = Section("TWO RECEIVERS  (RX A / B on USB, RX C / D on the second)");
             var combinedCard = LTheme.Card(combined.Grid);
-            foreach (var c in new Control[] { streamHead, streamCard, udpHead, udpCard, extraHead, extraCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, whHead, whCard, sdrHead, sdrCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
+            foreach (var c in new Control[] { streamHead, streamCard, udpHead, udpCard, extraHead, extraCard, combinedHead, combinedCard, ipHead, ipCard, secondHead, secondCard, thirdHead, thirdCard, whHead, whCard, sdrHead, sdrCard, usbHead, usbCard, defHead, defCard }) stack.Children.Add(c);
             _ipSections = new Control[] { ipHead, ipCard };
             _secondSections = new Control[] { secondHead, secondCard };
             _whSections = new Control[] { whHead, whCard };
             _combinedSections = new Control[] { combinedHead, combinedCard };
             _usbSections = new Control[] { usbHead, usbCard, defHead, defCard };
             _type.SelectionChanged += (s, e) => ShowType();
-            ShowType();
+            SyncThird();
             stack.Children.Add(Section("APPLICATION"));
             stack.Children.Add(LTheme.Card(app.Grid));
 
@@ -502,7 +543,10 @@ namespace OpenTuner.Linux.UI
             foreach (var c in _secondSections) c.IsVisible = type == 0;   // two PicoTuners: PicoTuner type only
             foreach (var c in _usbSections) c.IsVisible = usb;
             foreach (var c in _whSections) c.IsVisible = winterHill;
-            foreach (var c in _sdrSections) c.IsVisible = type == 5;
+            foreach (var c in _thirdSections) c.IsVisible = type == 0;
+            bool thirdSdr = type == 0 && _thirdKind != null && _thirdKind.SelectedIndex == 2;
+            foreach (var c in _sdrSections) c.IsVisible = type == 5 || thirdSdr;
+            if (_sdrReceivers != null) _sdrReceivers.IsEnabled = type == 5;   // the third unit has its own count
             if (usb) RefreshUsb();
         }
 
@@ -611,7 +655,20 @@ namespace OpenTuner.Linux.UI
                 _s.UsbDefaultFrequencyKHz = defaultKHz;
                 _s.UsbDefaultLoKHz = new[] { loA, loB };
             }
-            if (_type.SelectedIndex == 5)
+            int thirdKind = _type.SelectedIndex == 0 ? _thirdKind.SelectedIndex : _s.ThirdUnitKind;
+            int thirdPort = _s.ThirdUnitBasePort;
+            string thirdHost = (_thirdHost.Text ?? "").Trim();
+            if (_type.SelectedIndex == 0 && thirdKind != 0)
+            {
+                if (!int.TryParse(_thirdPort.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out thirdPort) || thirdPort < 1024 || thirdPort > 65000)
+                { _error.Text = "Receivers 5-8: the base port must be a number between 1024 and 65000."; _thirdPort.Focus(); return false; }
+                if (!LinuxSettings.BasePortsCompatible(port, thirdPort) || (dual && !LinuxSettings.BasePortsCompatible(port2, thirdPort)))
+                { _error.Text = "Receivers 5-8: the base port must be at least 100 away from the PicoTuners' (for example 10100)."; _thirdPort.Focus(); return false; }
+                System.Net.IPAddress tip;
+                if (thirdKind == 1 && thirdHost.Length > 0 && !System.Net.IPAddress.TryParse(thirdHost, out tip))
+                { _error.Text = "Receivers 5-8: the Winter Hill address must be an IP address (or blank to find it automatically)."; _thirdHost.Focus(); return false; }
+            }
+            if (_type.SelectedIndex == 5 || (_type.SelectedIndex == 0 && thirdKind == 2))
             {
                 string g = (_sdrGain.Text ?? "").Trim();
                 double gain;
@@ -627,11 +684,11 @@ namespace OpenTuner.Linux.UI
                     _s.SdrGain = gain;
                 else { _error.Text = "Enter the SDR gain in dB, e.g. 40 (or leave it empty)."; _sdrGain.Focus(); return false; }
                 _s.SdrDevice = _sdrDevice.SelectedIndex;
-                _s.SdrReceivers = _sdrReceivers.SelectedIndex + 1;
+                if (_type.SelectedIndex == 5) _s.SdrReceivers = _sdrReceivers.SelectedIndex + 1;
                 _s.SdrRollOff = _sdrRollOff.SelectedIndex;
                 _s.SdrFolder = (_sdrFolder.Text ?? "").Trim();
             }
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < LinuxSettings.MaxReceivers; i++)
             {
                 System.Net.IPAddress uip;
                 int uport;
@@ -645,7 +702,14 @@ namespace OpenTuner.Linux.UI
             }
             _s.CheckUpdates = _checkUpdates.IsChecked == true;
             _s.ReceiverType = _type.SelectedIndex;
-            _s.StreamWindows = _streamWindows.SelectedIndex == 0 ? 1 : _streamWindows.SelectedIndex == 1 ? 2 : 4;
+            _s.StreamWindows = _streamWindows.SelectedIndex == 0 ? 1 : _streamWindows.SelectedIndex == 1 ? 2 : _streamWindows.SelectedIndex == 3 ? 8 : 4;
+            if (_type.SelectedIndex == 0)
+            {
+                _s.ThirdUnitKind = thirdKind;
+                _s.ThirdUnitHost = thirdHost;
+                _s.ThirdUnitBasePort = thirdPort;
+                _s.ThirdUnitSdrReceivers = _thirdSdrRx.SelectedIndex + 1;
+            }
             _s.StreamExtraWindows = Math.Max(0, _streamExtra.SelectedIndex);
             int buffer;
             if (int.TryParse(_streamBuffer.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out buffer))

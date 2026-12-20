@@ -31,8 +31,8 @@ namespace OpenTuner.Linux.Core
         }
 
         private static readonly object Sync = new object();
-        private static readonly List<Sample>[] History = { new List<Sample>(), new List<Sample>(), new List<Sample>(), new List<Sample>() };
-        private static readonly DateTime[] LastSample = new DateTime[4];
+        private static readonly List<Sample>[] History = Enumerable.Range(0, LinuxSettings.MaxReceivers).Select(i => new List<Sample>()).ToArray();
+        private static readonly DateTime[] LastSample = new DateTime[LinuxSettings.MaxReceivers];
         private static List<Station> _stations;
         private static bool _dirty;
         private static DateTime _lastSave = DateTime.UtcNow;
@@ -59,7 +59,7 @@ namespace OpenTuner.Linux.Core
         /// <summary>From each receiver's status.</summary>
         public static void Record(int rx, ReceiverStatus st)
         {
-            if (rx < 0 || rx >= 4 || st == null || st.StreamState != null) return;
+            if (rx < 0 || rx >= LinuxSettings.MaxReceivers || st == null || st.StreamState != null) return;
             DateTime now = DateTime.UtcNow;
             double mer = Num(st.Mer), margin = Num(st.Margin);
             lock (Sync)
@@ -113,7 +113,7 @@ namespace OpenTuner.Linux.Core
         /// <summary>On closing DATV-OT.</summary>
         public static void Save() { lock (Sync) { if (_dirty) SaveLocked(); } }
 
-        public static Sample[] HistoryOf(int rx) { lock (Sync) return rx >= 0 && rx < 4 ? History[rx].ToArray() : new Sample[0]; }
+        public static Sample[] HistoryOf(int rx) { lock (Sync) return rx >= 0 && rx < LinuxSettings.MaxReceivers ? History[rx].ToArray() : new Sample[0]; }
 
         public static Station[] Stations() { lock (Sync) { Load(); return _stations.OrderByDescending(s => s.LastHeard).ToArray(); } }
 

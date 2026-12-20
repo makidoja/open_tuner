@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Threading;
 using Serilog;
@@ -27,16 +28,16 @@ namespace OpenTuner.Linux.Core
         public event Action AssignmentsChanged;
 
         private LinuxSettings _s;
-        private readonly string[] _state = { "Idle", "Idle", "Idle", "Idle" };
-        private readonly string[] _video = new string[4], _size = new string[4], _audio = new string[4];
-        private readonly Timer[] _retry = new Timer[4];
-        private readonly ReceiverStatus[] _status = new ReceiverStatus[4];
+        private readonly string[] _state = Enumerable.Repeat("Idle", LinuxSettings.MaxReceivers).ToArray();
+        private readonly string[] _video = new string[LinuxSettings.MaxReceivers], _size = new string[LinuxSettings.MaxReceivers], _audio = new string[LinuxSettings.MaxReceivers];
+        private readonly Timer[] _retry = new Timer[LinuxSettings.MaxReceivers];
+        private readonly ReceiverStatus[] _status = new ReceiverStatus[LinuxSettings.MaxReceivers];
 
         public bool Running { get; private set; }
         public bool Live => Running;
         public bool Seen => true;
-        public TsPipe[] Pipes { get; } = { new TsPipe(), new TsPipe(), new TsPipe(), new TsPipe() };
-        public TsStats[] Stats { get; } = { new TsStats(), new TsStats(), new TsStats(), new TsStats() };
+        public TsPipe[] Pipes { get; } = Enumerable.Range(0, LinuxSettings.MaxReceivers).Select(i => new TsPipe()).ToArray();
+        public TsStats[] Stats { get; } = Enumerable.Range(0, LinuxSettings.MaxReceivers).Select(i => new TsStats()).ToArray();
 
         public void Bind(LinuxSettings settings) { _s = settings; }
 
@@ -48,7 +49,7 @@ namespace OpenTuner.Linux.Core
         {
             _s = settings;
             Running = true;
-            for (int rx = 0; rx < 4; rx++)
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 _state[rx] = Assigned(rx) != null ? "Connecting" : "Idle";
                 Publish(rx);
@@ -60,13 +61,13 @@ namespace OpenTuner.Linux.Core
         public void Stop()
         {
             Running = false;
-            for (int rx = 0; rx < 4; rx++) { CancelRetry(rx); _state[rx] = "Idle"; }
+            for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++) { CancelRetry(rx); _state[rx] = "Idle"; }
         }
 
         public void Dispose() { Stop(); }
         public void Tune(int rx, long downlinkKHz, int symbolRate) { }
         public void SetLnbVoltage(int input, int volts) { }
-        public ReceiverStatus GetStatus(int rx) { return rx >= 0 && rx < 4 ? _status[rx] : null; }
+        public ReceiverStatus GetStatus(int rx) { return rx >= 0 && rx < LinuxSettings.MaxReceivers ? _status[rx] : null; }
 
         public StreamEntry Assigned(int rx)
         {
@@ -75,12 +76,12 @@ namespace OpenTuner.Linux.Core
             return e != null && !string.IsNullOrWhiteSpace(e.Url) ? e : null;
         }
 
-        public string State(int rx) { return rx >= 0 && rx < 4 ? _state[rx] : ""; }
+        public string State(int rx) { return rx >= 0 && rx < LinuxSettings.MaxReceivers ? _state[rx] : ""; }
 
         /// <summary>Play a stream in a window (0 = RX A).</summary>
         public void Play(int rx, StreamEntry entry, bool remember = true)
         {
-            if (_s == null || rx < 0 || rx >= 4 || entry == null || string.IsNullOrWhiteSpace(entry.Url)) return;
+            if (_s == null || rx < 0 || rx >= LinuxSettings.MaxReceivers || entry == null || string.IsNullOrWhiteSpace(entry.Url)) return;
             CancelRetry(rx);
             _s.StreamAssigned[rx] = new StreamEntry(entry.Title, entry.Url);
             if (remember) AddRecent(entry);
@@ -94,7 +95,7 @@ namespace OpenTuner.Linux.Core
 
         public void StopWindow(int rx)
         {
-            if (_s == null || rx < 0 || rx >= 4) return;
+            if (_s == null || rx < 0 || rx >= LinuxSettings.MaxReceivers) return;
             CancelRetry(rx);
             _s.StreamAssigned[rx] = null;
             Save();
@@ -108,7 +109,7 @@ namespace OpenTuner.Linux.Core
         /// <summary>Main window: the player shows the stream (picture size known).</summary>
         public void MarkPlaying(int rx, string video, string size, string audio)
         {
-            if (rx < 0 || rx >= 4 || Assigned(rx) == null) return;
+            if (rx < 0 || rx >= LinuxSettings.MaxReceivers || Assigned(rx) == null) return;
             bool changed = _state[rx] != "Playing" || _size[rx] != size || _video[rx] != video;
             _state[rx] = "Playing"; _video[rx] = video; _size[rx] = size; _audio[rx] = audio;
             if (changed) { Publish(rx); AssignmentsChanged?.Invoke(); }
@@ -118,7 +119,7 @@ namespace OpenTuner.Linux.Core
         /// <summary>A web page's stream could not be found (yt-dlp): shown, then retried like a drop.</summary>
         public void Failed(int rx, string reason)
         {
-            if (rx < 0 || rx >= 4 || Assigned(rx) == null) return;
+            if (rx < 0 || rx >= LinuxSettings.MaxReceivers || Assigned(rx) == null) return;
             Ended(rx);
             if (!string.IsNullOrEmpty(reason))
             {
@@ -130,7 +131,7 @@ namespace OpenTuner.Linux.Core
 
         public void Ended(int rx)
         {
-            if (rx < 0 || rx >= 4 || Assigned(rx) == null || _retry[rx] != null) return;
+            if (rx < 0 || rx >= LinuxSettings.MaxReceivers || Assigned(rx) == null || _retry[rx] != null) return;
             Log.Warning("Network streams: RX {Rx} stream ended ({Url})", rx + 1, Assigned(rx).Url);
             ClearMedia(rx);
             if (Running) LockChanged?.Invoke(rx, false);

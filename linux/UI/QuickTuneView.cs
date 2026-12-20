@@ -45,8 +45,8 @@ namespace OpenTuner.Linux.UI
         private Point _mouse = new Point(-1, -1);
         private int _receivers = 2;
         private readonly double[] _rxMHz = { double.NaN, double.NaN, double.NaN, double.NaN };
-        private readonly bool[] _rxLocked = new bool[4];
-        private readonly string[] _rxName = { "", "", "", "" };
+        private readonly bool[] _rxLocked = new bool[LinuxSettings.MaxReceivers];
+        private readonly string[] _rxName = Enumerable.Repeat("", LinuxSettings.MaxReceivers).ToArray();
 
         /// <summary>Signals from the last BATC frame; false if no frame for 10 s.</summary>
         public bool TryGetSignals(out List<ScanSignal> signals)
@@ -62,23 +62,25 @@ namespace OpenTuner.Linux.UI
 
         public static Color ReceiverColour(int rx) { return RxColour[rx]; }
 
-        private static readonly Color[] RxColour = { Color.FromRgb(40, 222, 126), Color.FromRgb(240, 200, 40), Color.FromRgb(90, 190, 255), Color.FromRgb(240, 120, 200) };
+        // RX 5-8: orange, purple, cyan, white.
+        private static readonly Color[] RxColour = { Color.FromRgb(40, 222, 126), Color.FromRgb(240, 200, 40), Color.FromRgb(90, 190, 255), Color.FromRgb(240, 120, 200),
+            Color.FromRgb(255, 142, 72), Color.FromRgb(194, 128, 255), Color.FromRgb(64, 214, 230), Color.FromRgb(225, 230, 235) };
 
         public QuickTuneView()
         {
             Cursor = new Cursor(StandardCursorType.Hand);
             _detector = new opentuner.signal(_detectLock);
-            _detector.set_num_rx(4);
+            _detector.set_num_rx(LinuxSettings.MaxReceivers);
             _detector.set_num_rx_scan(4);
             _detector.set_avoidbeacon(true);
             _detector.debug += s => { };
         }
 
-        public int Receivers { get => _receivers; set { _receivers = Math.Max(1, Math.Min(4, value)); InvalidateVisual(); } }
+        public int Receivers { get => _receivers; set { _receivers = Math.Max(1, Math.Min(LinuxSettings.MaxReceivers, value)); InvalidateVisual(); } }
 
         public void SetReceiver(int rx, double downlinkMHz, bool locked, string name)
         {
-            if (rx < 0 || rx > 3) return;
+            if (rx < 0 || rx >= LinuxSettings.MaxReceivers) return;
             _rxMHz[rx] = downlinkMHz;
             _rxLocked[rx] = locked;
             _rxName[rx] = name ?? "";

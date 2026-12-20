@@ -27,7 +27,7 @@ namespace OpenTuner.Linux.Core
     public sealed class AutoScan
     {
         public const double BeaconMHz = 10491.5;
-        public const int Receivers = 4;
+        public const int Receivers = LinuxSettings.MaxReceivers;
 
         public readonly bool[] Enabled = new bool[Receivers];
         public readonly bool[] Rotate = new bool[Receivers];

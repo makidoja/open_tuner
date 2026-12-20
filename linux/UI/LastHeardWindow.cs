@@ -116,7 +116,7 @@ namespace OpenTuner.Linux.UI
                 g.FillRectangle(LTheme.B(LTheme.Surface), new Rect(0, 0, w, h));
                 var plot = new Rect(44, 24, Math.Max(20, w - 56), Math.Max(20, h - 48));
                 DateTime now = DateTime.UtcNow;
-                var all = Enumerable.Range(0, 4).Select(LastHeard.HistoryOf).ToArray();
+                var all = Enumerable.Range(0, LinuxSettings.MaxReceivers).Select(LastHeard.HistoryOf).ToArray();
                 double top = 15;
                 foreach (var hist in all) foreach (var s in hist) if (s.Locked) top = Math.Max(top, s.Mer + 2);
                 top = Math.Ceiling(top / 5) * 5;
@@ -137,7 +137,7 @@ namespace OpenTuner.Linux.UI
                 }
                 g.DrawRectangle(null, new Pen(LTheme.B(LTheme.Border), 1), plot);
 
-                for (int rx = 0; rx < 4; rx++)
+                for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
                 {
                     Color c = QuickTuneView.ReceiverColour(rx);
                     var pen = new Pen(new SolidColorBrush(c), 1.6);
