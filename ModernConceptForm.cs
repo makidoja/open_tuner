@@ -1205,6 +1205,14 @@ namespace opentuner
         internal int DetailsTuner;
         internal int DetailsPage = -1;
 
+        /// <summary>The station a receiver is showing (its callsign), or "" while waiting.</summary>
+        internal string ServiceName(int rx)
+        {
+            if (rx < 0 || rx >= MaxRx || serviceLabels[rx] == null) return "";
+            string t = serviceLabels[rx].Text ?? "";
+            return t == "Waiting" ? "" : t;
+        }
+
         internal void SelectDetailsTuner(int tuner)
         {
             if (tuner < 0 || tuner >= MaxRx || DetailsTuner == tuner) return;
@@ -1382,6 +1390,7 @@ namespace opentuner
         {
             if (tuner >= visibleTuners || tuner < 0) return;
             serviceLabels[tuner].Text = string.IsNullOrWhiteSpace(data.service_name) ? "Waiting" : data.service_name;
+            if (TileMode && DetailsPage >= 0 && tuner == DetailsTuner) ModernBatcSpectrumPass.SetDetailsTitle(this);
             lastSignalStatus[tuner] = DateTime.UtcNow;
             // Quick-tune markers for every receiver lane (RX1-RX4). The spectrum
             // control bounds-checks the receiver index against its lane count.

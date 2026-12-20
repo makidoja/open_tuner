@@ -29,6 +29,28 @@ namespace opentuner
         private static Panel detailsHost, spectrumCard;
         internal static Panel DetailsHost => detailsHost != null && !detailsHost.IsDisposed && detailsHost.Visible ? detailsHost : null;
 
+        private static Font titleFont, bigTitleFont;
+        private static Color titleColour;
+        private static int titleHeight;
+
+        /// <summary>The details tabs' title: the receiver and its station's callsign, large and in the
+        /// receiver's colour, so it is plain whose figures these are.</summary>
+        internal static void SetDetailsTitle(ModernConceptForm form)
+        {
+            if (spectrumTitle == null || spectrumTitle.IsDisposed || form == null || form.DetailsPage < 0 || !form.TileMode) return;
+            if (bigTitleFont == null) bigTitleFont = new Font("Segoe UI Semibold", 15f);
+            int rx = form.DetailsTuner;
+            string call = form.ServiceName(rx);
+            string text = "RX " + (char)('A' + rx) + "   " + (string.IsNullOrWhiteSpace(call) ? "—" : call.Trim()) +
+                          "   ·   " + DetailTabNames[form.DetailsPage + 1];
+            if (spectrumTitle.Text != text) spectrumTitle.Text = text;
+            if (spectrumTitle.Font != bigTitleFont) spectrumTitle.Font = bigTitleFont;
+            Color c = ModernLastHeard.RxColours[rx];
+            if (spectrumTitle.ForeColor != c) spectrumTitle.ForeColor = c;
+            if (spectrumTitle.Top != 0) spectrumTitle.Top = 0;
+            if (spectrumTitle.Height != 28) spectrumTitle.Height = 28;
+        }
+
         internal static void RefreshDetails(ModernConceptForm form)
         {
             if (spectrumCard != null && !spectrumCard.IsDisposed) LayoutDisplay(spectrumCard);
@@ -522,9 +544,15 @@ namespace opentuner
             }
             if (spectrumTitle != null && !spectrumTitle.IsDisposed)
             {
-                if (qoTitle == null) qoTitle = spectrumTitle.Text;
-                if (details) spectrumTitle.Text = "RX " + (char)('A' + form.DetailsTuner) + " — " + DetailTabNames[form.DetailsPage + 1];
-                else if (spectrumTitle.Text.StartsWith("RX ")) spectrumTitle.Text = display.SdrMode ? "SDR SPECTRUM (THIS PC) — QUICK TUNE" : qoTitle;
+                if (qoTitle == null) { qoTitle = spectrumTitle.Text; titleFont = spectrumTitle.Font; titleColour = spectrumTitle.ForeColor; titleHeight = spectrumTitle.Height; }
+                if (details) SetDetailsTitle(form);
+                else if (spectrumTitle.Text.StartsWith("RX "))
+                {
+                    spectrumTitle.Text = display.SdrMode ? "SDR SPECTRUM (THIS PC) — QUICK TUNE" : qoTitle;
+                    spectrumTitle.Font = titleFont;
+                    spectrumTitle.ForeColor = titleColour;
+                    spectrumTitle.Height = titleHeight;
+                }
                 if (tiles) { spectrumTitle.Left = tabX + 12; spectrumTitle.Width = Math.Max(100, stripLeft - 16 - spectrumTitle.Left); }
             }
             display.Visible = !details;
