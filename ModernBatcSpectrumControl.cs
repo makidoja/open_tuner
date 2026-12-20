@@ -344,7 +344,7 @@ namespace opentuner
                     float laneTop = plot.Top + (plot.Height * rx / (float)receiverCount);
                     if (rx > 0)
                         g.DrawLine(p, plot.Left, laneTop, plot.Right, laneTop);
-                    g.DrawString("RX" + (rx + 1), f, b, plot.Left + 5,
+                    g.DrawString("RX " + (char)('A' + rx), f, b, plot.Left + 5,
                         laneTop + 2);
                 }
             }
@@ -490,7 +490,7 @@ namespace opentuner
                     g.DrawLine(p, x, top, x, bottom);
                     g.DrawLine(p, x - 4, top + 3, x, top);
                     g.DrawLine(p, x + 4, top + 3, x, top);
-                    string label = "RX" + (rx + 1);
+                    string label = "RX " + (char)('A' + rx);
                     float labelX = Math.Max(plot.Left + 2,
                         Math.Min(plot.Right - g.MeasureString(label, f).Width - 2, x + 5));
                     // Tag sits just under the arrow head, clear of the frequency labels

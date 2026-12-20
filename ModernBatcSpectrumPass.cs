@@ -144,7 +144,7 @@ namespace opentuner
         private const int StripWidth = 410;
         private const int HeaderHeight = 16;
         private const int RowHeight = 19;
-        private const int ColRx = 0;           // colour square + "RX1"
+        private const int ColRx = 0;           // colour square + "RX A"
         private const int ColScan = 46;        // first of three equal columns
         // AUTO SCAN, ROTATE 30s and AUTO REC are narrow tick-box columns; STATUS takes the rest.
         private const int ColWidth = 72;
@@ -329,7 +329,7 @@ namespace opentuner
                         // Original controls may have been disposed with the old box.
                         check = new CheckBox
                         {
-                            Text = "RX" + (rx + 1) + " Auto Scan",
+                            Text = "RX " + (char)('A' + rx) + " Auto Scan",
                             Checked = false,
                             AutoSize = false,
                             Size = new Size(110, 22),
@@ -344,7 +344,7 @@ namespace opentuner
                     check.AutoSize = false;
                     check.Size = new Size(16, 16);
                     check.BackColor = Color.FromArgb(13, 28, 45);
-                    stripTips.SetToolTip(check, "RX" + (rx + 1) + ": Auto Scan QO-100 for a free signal");
+                    stripTips.SetToolTip(check, "RX " + (char)('A' + rx) + ": Auto Scan QO-100 for a free signal");
                     // The old checkbox was disposed with the legacy PictureBox.
                     // Wire the replacement control to the scan state machine.
                     check.CheckedChanged += delegate
@@ -371,9 +371,9 @@ namespace opentuner
                     Label name = new Label
                     {
                         Name = "AutoScanReceiverNameRX" + (rx + 1),
-                        Text = "RX" + (rx + 1),
+                        Text = "RX " + (char)('A' + rx),
                         AutoSize = false,
-                        Size = new Size(28, RowHeight),
+                        Size = new Size(32, RowHeight),
                         TextAlign = ContentAlignment.MiddleLeft,
                         ForeColor = Color.White,
                         BackColor = Color.FromArgb(13, 28, 45),
@@ -394,7 +394,7 @@ namespace opentuner
                         rotateChecks[rx].AutoSize = false;
                         rotateChecks[rx].Size = new Size(16, 16);
                         rotateChecks[rx].BackColor = Color.FromArgb(13, 28, 45);
-                        stripTips.SetToolTip(rotateChecks[rx], "RX" + (rx + 1) + ": rotate between stations every 30 s");
+                        stripTips.SetToolTip(rotateChecks[rx], "RX " + (char)('A' + rx) + ": rotate between stations every 30 s");
                         rotateChecks[rx].BringToFront();
                     }
                     form.ModernAutoScanChanged(index, check.Checked);
@@ -409,7 +409,7 @@ namespace opentuner
                         BackColor = Color.FromArgb(13, 28, 45),
                         Checked = form.Backend != null && form.Backend.BackendAutoRecord(rx)
                     };
-                    stripTips.SetToolTip(autoRec, "RX" + (rx + 1) + ": record every station that locks, one file each, named with its callsign, date and time");
+                    stripTips.SetToolTip(autoRec, "RX " + (char)('A' + rx) + ": record every station that locks, one file each, named with its callsign, date and time");
                     autoRec.CheckedChanged += delegate { form.Backend?.BackendSetAutoRecord(index, autoRec.Checked); };
                     autoRecordChecks[rx] = autoRec;
                     card.Controls.Add(autoRec);

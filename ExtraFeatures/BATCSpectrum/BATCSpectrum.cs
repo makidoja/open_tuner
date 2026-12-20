@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -422,7 +422,7 @@ namespace opentuner.ExtraFeatures.BATCSpectrum
                 {
                     int y = i * (spectrum_h / _tuners);
                     tmp.DrawLine(gridPen, 8, y, spectrum_w, y);
-                    tmp.DrawString("RX " + (i + 1), rxFont, textBrush, new PointF(4, y));
+                    tmp.DrawString("RX " + (char)('A' + i), rxFont, textBrush, new PointF(4, y));
                 }
             }
 

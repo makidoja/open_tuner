@@ -316,7 +316,7 @@ namespace opentuner
                         DrawRun(g, pen, run);
                     }
                     var last = all[rx].LastOrDefault();
-                    string label = "RX" + (rx + 1) + (all[rx].Length > 0 && last.Locked ? " " + last.Mer.ToString("0.0", CultureInfo.InvariantCulture) : " —");
+                    string label = "RX " + (char)('A' + rx) + (all[rx].Length > 0 && last.Locked ? " " + last.Mer.ToString("0.0", CultureInfo.InvariantCulture) : " —");
                     TextRenderer.DrawText(g, label, Small, new Point(legendX + rx * 80, 4), RxColours[rx]);
                 }
             }

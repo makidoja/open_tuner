@@ -420,7 +420,7 @@ namespace opentuner
                 int index = rx;
                 CheckBox check = new CheckBox
                 {
-                    Text = "RX" + (rx + 1) + " Auto Scan",
+                    Text = "RX " + (char)('A' + rx) + " Auto Scan",
                     Checked = false,
                     AutoSize = false,
                     Size = new Size(114, 22),
