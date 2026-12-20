@@ -282,10 +282,10 @@ namespace opentuner
 
             // Left: nick and options. Right (from DISH on): dish, signal reports, connected.
             Panel bar = new Panel { Name = "ModernChatTopBar", Dock = DockStyle.Top, BackColor = Surface, Padding = new Padding(8, 6, 8, 6) };
-            FlowLayoutPanel leftBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = Surface, Margin = Padding.Empty };
+            FlowLayoutPanel leftBar = new FlowLayoutPanel { Dock = DockStyle.None, WrapContents = true, BackColor = Surface, Margin = Padding.Empty };
             FlowLayoutPanel rightBar = new FlowLayoutPanel
             {
-                Dock = DockStyle.Right, WrapContents = false, AutoSize = true,
+                Dock = DockStyle.None, WrapContents = false, AutoSize = false,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Surface, Margin = Padding.Empty
             };
             bar.Controls.Add(leftBar);
@@ -485,22 +485,24 @@ namespace opentuner
                 sizing = true;
                 try
                 {
-                    int inner = bar.ClientSize.Width - bar.Padding.Horizontal;
+                    // Placed by hand, not docked: switching the right group between the right edge
+                    // and its own line by docking left it off the edge after maximising.
+                    Rectangle area = bar.DisplayRectangle;   // inside the padding
+                    int inner = area.Width;
                     int leftNeed = oneLine(leftBar), rightNeed = oneLine(rightBar);
-                    bool stacked = leftNeed + rightNeed + 12 > inner;
-                    DockStyle dock = stacked ? DockStyle.Bottom : DockStyle.Right;
-                    // Sized by hand: an auto-sized panel kept the full width it had while docked at the
-                    // bottom when it went back to the right (maximised after a narrow window), and was
-                    // pushed off the edge.
-                    if (rightBar.AutoSize) rightBar.AutoSize = false;
-                    if (rightBar.Dock != dock) rightBar.Dock = dock;
-                    int rightH = rightBar.GetPreferredSize(new Size(rightNeed + rightBar.Padding.Horizontal, 0)).Height;
-                    if (!stacked && rightBar.Width != rightNeed + rightBar.Padding.Horizontal) rightBar.Width = rightNeed + rightBar.Padding.Horizontal;
-                    if (rightBar.Height != rightH) rightBar.Height = rightH;
-                    int leftWidth = Math.Max(100, stacked ? inner : inner - rightBar.Width);
-                    int leftH = leftBar.GetPreferredSize(new Size(leftWidth, 0)).Height;
+                    int rightW = rightNeed + rightBar.Padding.Horizontal;
+                    bool stacked = leftNeed + rightW + 12 > inner;
+                    int rightH = rightBar.GetPreferredSize(new Size(rightW, 0)).Height;
+                    int leftW = Math.Max(100, stacked ? inner : inner - rightW - 12);
+                    int leftH = leftBar.GetPreferredSize(new Size(leftW, 0)).Height;
+                    Rectangle leftRect = new Rectangle(area.Left, area.Top, leftW, leftH);
+                    Rectangle rightRect = stacked
+                        ? new Rectangle(area.Left, area.Top + leftH + 6, Math.Min(rightW, inner), rightH)
+                        : new Rectangle(area.Right - rightW, area.Top + Math.Max(0, (leftH - rightH) / 2), rightW, rightH);
+                    if (leftBar.Bounds != leftRect) leftBar.Bounds = leftRect;
+                    if (rightBar.Bounds != rightRect) rightBar.Bounds = rightRect;
                     int want = (stacked ? leftH + rightH + 6 : Math.Max(leftH, rightH)) + bar.Padding.Vertical;
-                    if (bar.Height != want) bar.Height = want;
+                    if (bar.Height != want) { bar.Height = want; form.Invalidate(true); }
                     // Never narrower than the wider group on its own line.
                     int minWidth = Math.Max(640, Math.Max(leftNeed, rightNeed) + bar.Padding.Horizontal + (form.Width - form.ClientSize.Width) + 8);
                     if (form.MinimumSize.Width != minWidth) form.MinimumSize = new Size(minWidth, 420);
@@ -508,7 +510,8 @@ namespace opentuner
                 finally { sizing = false; }
             };
             bar.Resize += delegate { sizeBar(); };
-            rightBar.SizeChanged += delegate { sizeBar(); };
+            // Maximise / restore: once the window has its new size.
+            form.SizeChanged += delegate { if (form.IsHandleCreated) form.BeginInvoke((MethodInvoker)delegate { sizeBar(); }); };
             sizeBar();
             BuildMessageRow(form, split);
             // Right-click menus (Copy / Paste) are not in the control tree, so
