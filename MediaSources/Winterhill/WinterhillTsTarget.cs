@@ -1,3 +1,4 @@
+using System.Linq;
 ﻿using System.Collections.Generic;
 using System.Drawing;
 using Serilog;
@@ -8,7 +9,7 @@ namespace opentuner.MediaSources.WinterHill
     // second PC (e.g. a laptop) can take the stream from inside OpenTuner.
     public partial class WinterHillSource
     {
-        private readonly string[] _tsDestination = { "", "", "", "" };
+        private readonly string[] _tsDestination = System.Linq.Enumerable.Repeat("", GlobalDefines.MaxReceivers).ToArray();
 
         // WebSocket: once connected. UDP (Winter Hill / PicoTuner): as soon as we are
         // listening, because a receiver still sending to another PC sends its status

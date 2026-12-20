@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using opentuner.MediaSources;
 using opentuner.Utilities;
@@ -19,7 +20,7 @@ namespace opentuner
         private static int _generation;
 
         /// <summary>PAT / PMT / SDT / NIT details per receiver (the PIDs tab).</summary>
-        public static readonly TsPsi[] Psi = { new TsPsi(), new TsPsi(), new TsPsi(), new TsPsi() };
+        public static readonly TsPsi[] Psi = System.Linq.Enumerable.Range(0, GlobalDefines.MaxReceivers).Select(i => new TsPsi()).ToArray();
 
         public static long Errors(int rx) { return rx >= 0 && rx < Receivers ? Interlocked.Read(ref _errors[rx]) : 0; }
 

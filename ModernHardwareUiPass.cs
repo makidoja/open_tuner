@@ -20,7 +20,7 @@ namespace opentuner
         private static readonly TextBox[] loText = new TextBox[GlobalDefines.MaxReceivers];
         private static readonly CheckBox[] loEnabled = new CheckBox[GlobalDefines.MaxReceivers];
         private static readonly Panel[] tunerControlBoxes = new Panel[GlobalDefines.MaxReceivers];
-        private static readonly decimal[] preferredLo = new decimal[] { 9750M, 9750M, 9750M, 9750M };
+        private static readonly decimal[] preferredLo = System.Linq.Enumerable.Repeat(9750M, GlobalDefines.MaxReceivers).ToArray();
 
         private static readonly Color Surface = Color.FromArgb(13, 28, 45);
         private static readonly Color Surface2 = Color.FromArgb(18, 38, 60);

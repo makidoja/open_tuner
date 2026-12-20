@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Drawing;
 using System.Windows.Forms;
 using opentuner.MediaSources;
@@ -16,7 +17,7 @@ namespace opentuner
         private static ModernConceptForm attachedForm;
         // False when a narrow 2-RX Current tab has no room for the plot beside
         // the frequency and MER/Margin readings (small or highly scaled screens).
-        private static readonly bool[] roomForPlot = { true, true, true, true };
+        private static readonly bool[] roomForPlot = System.Linq.Enumerable.Repeat(true, GlobalDefines.MaxReceivers).ToArray();
 
         public static void Attach(ModernConceptForm form)
         {

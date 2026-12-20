@@ -31,7 +31,7 @@ namespace opentuner
         private readonly Label[] marginLabels = new Label[MaxRx];
         private readonly TrackBar[] volumeBars = new TrackBar[MaxRx];
         private readonly Button[] muteButtons = new Button[MaxRx];
-        private readonly int[] savedVolume = new int[] { 60, 60, 60, 60 };
+        private readonly int[] savedVolume = System.Linq.Enumerable.Repeat(60, GlobalDefines.MaxReceivers).ToArray();
 
         private ComboBox sourceCombo;
         private ComboBox layoutCombo;
@@ -81,7 +81,7 @@ namespace opentuner
         private readonly DateTime[] lastAutoTune = new DateTime[MaxRx];
         private readonly DateTime[] lastSignalStatus = new DateTime[MaxRx];
         private readonly double[] lastAutoFrequency = new double[MaxRx];
-        private readonly string[] autoScanState = new string[] { "OFF", "OFF", "OFF", "OFF" };
+        private readonly string[] autoScanState = System.Linq.Enumerable.Repeat("OFF", GlobalDefines.MaxReceivers).ToArray();
         private readonly Label[] autoScanStatusLabels = new Label[MaxRx];
         private readonly DateTime[] spectrumMissingSince = new DateTime[MaxRx];
         private DateTime lastAutoScanCheck = DateTime.MinValue;
