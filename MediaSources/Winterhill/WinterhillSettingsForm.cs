@@ -62,7 +62,7 @@ namespace opentuner.MediaSources.WinterHill
             groupBox2.Controls.Add(new Label
             {
                 Text = "Only the selected interface's settings are shown. For one or two PicoTuners " +
-                       "(up to 4 receivers) choose PicoTuner Ethernet (G4EWJ).",
+                       "(up to 4 receivers, 8 with receivers 5-8) choose PicoTuner Ethernet (G4EWJ).",
                 Location = new Point(24, 68), Size = new Size(440, 38),
                 ForeColor = Color.FromArgb(140, 160, 180)
             });
@@ -198,7 +198,7 @@ namespace opentuner.MediaSources.WinterHill
             GroupBox g = new GroupBox
             {
                 Name = "groupThirdUnit", Text = "Receivers 5-8 (optional, with the PicoTuners)",
-                Location = new Point(12, 314), Size = new Size(471, 196)
+                Location = new Point(12, 314), Size = new Size(471, 214)
             };
             const int fieldX = 191;
             int y = 24;
@@ -235,7 +235,7 @@ namespace opentuner.MediaSources.WinterHill
             {
                 Text = "Its base port must be 100 or more from the PicoTuners' (e.g. 10100). The SDR uses the gain and " +
                        "sample rate of its own settings (Receiver type: SDR on this PC).",
-                Location = new Point(24, y), Size = new Size(430, 40),
+                Location = new Point(24, y), Size = new Size(430, 58),
                 ForeColor = Color.FromArgb(140, 160, 180)
             });
             EventHandler kind = delegate
