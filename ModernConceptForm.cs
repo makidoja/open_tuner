@@ -1361,7 +1361,8 @@ namespace opentuner
             lastData[tuner] = data;
             ModernLastHeard.Record(tuner, data);   // MER history and the Last heard list
             if (IsDisposed) return;
-            if (InvokeRequired) BeginInvoke((MethodInvoker)delegate { ApplyData(tuner, data); }); else ApplyData(tuner, data);
+            if (InvokeRequired) BeginInvoke((MethodInvoker)delegate { ApplyData(tuner, data); ModernStreamState.Update(this, tuner, data); });
+            else { ApplyData(tuner, data); ModernStreamState.Update(this, tuner, data); }
         }
 
         private void ApplyData(int tuner, OTSourceData data)

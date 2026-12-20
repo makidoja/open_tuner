@@ -113,11 +113,38 @@ namespace opentuner
 
         private static readonly string[] _codec = new string[GlobalDefines.MaxReceivers];
         private static readonly string[] _modcod = new string[GlobalDefines.MaxReceivers];
+        private static readonly string[] _audio = new string[GlobalDefines.MaxReceivers];
+
+        /// <summary>A codec's short name for a report ("H.265", "AAC"), from the decoder's long one
+        /// ("H.265 / HEVC (High Efficiency Video Coding)"), after DH1RK's OpenReceiver.</summary>
+        public static string ShortCodec(string name)
+        {
+            string n = (name ?? "").Trim();
+            if (n.Length == 0) return "";
+            string u = n.ToUpperInvariant();
+            if (u.Contains("H.266") || u.Contains("VVC")) return "H.266";
+            if (u.Contains("H.265") || u.Contains("HEVC")) return "H.265";
+            if (u.Contains("H.264") || u.Contains("AVC")) return "H.264";
+            if (u.Contains("AV1")) return "AV1";
+            if (u.Contains("MPEG-2 VIDEO") || u.Contains("MPEG2VIDEO") || u == "MPEG-2") return "MPEG-2";
+            if (u.Contains("E-AC-3") || u.Contains("EAC3")) return "E-AC3";
+            if (u.Contains("AC-3") || u.Contains("AC3") || u.Contains("A/52")) return "AC3";
+            if (u.Contains("AAC")) return "AAC";
+            if (u.Contains("LAYER 2") || u == "MP2" || u.StartsWith("MP2 ")) return "MP2";
+            if (u.Contains("LAYER 3") || u == "MP3" || u.StartsWith("MP3 ")) return "MP3";
+            if (u.Contains("OPUS")) return "Opus";
+            int cut = n.IndexOf(" (", StringComparison.Ordinal);
+            if (cut > 0) n = n.Substring(0, cut);
+            cut = n.IndexOf(" / ", StringComparison.Ordinal);
+            if (cut > 0) n = n.Substring(0, cut);
+            return n.Trim();
+        }
 
         public static void Update(int rx, OTSourceData data)
         {
-            if (rx < 0 || rx >= 4 || data == null) return;
+            if (rx < 0 || rx >= GlobalDefines.MaxReceivers || data == null) return;
             if (!string.IsNullOrWhiteSpace(data.video_codec)) _codec[rx] = data.video_codec.Trim();
+            if (!string.IsNullOrWhiteSpace(data.audio_codec)) _audio[rx] = data.audio_codec.Trim();
             string mod = (data.modcode ?? "").Trim();
             if (mod.Length == 0 && string.Equals((data.delivery_system ?? "").Trim(), "DVB-S", StringComparison.OrdinalIgnoreCase))
                 mod = "QPSK";
@@ -126,17 +153,23 @@ namespace opentuner
 
         public static void Clear(int rx)
         {
-            if (rx < 0 || rx >= 4) return;
-            _codec[rx] = null; _modcod[rx] = null;
+            if (rx < 0 || rx >= GlobalDefines.MaxReceivers) return;
+            _codec[rx] = null; _modcod[rx] = null; _audio[rx] = null;
         }
 
         public static string Apply(string template, int rx)
         {
             if (string.IsNullOrWhiteSpace(template) || template.Trim() == OldDefaultTemplate) template = DefaultTemplate;
-            string codec = rx >= 0 && rx < GlobalDefines.MaxReceivers && !string.IsNullOrWhiteSpace(_codec[rx]) ? _codec[rx] : "—";
+            bool ok = rx >= 0 && rx < GlobalDefines.MaxReceivers;
+            string video = ok ? ShortCodec(_codec[rx]) : "";
+            string audio = ok ? ShortCodec(_audio[rx]) : "";
+            // {CODEC}: "H.265/AAC" (was the decoder's long name); {VCODEC} and {ACODEC} each alone.
+            string codec = video.Length > 0 ? (audio.Length > 0 ? video + "/" + audio : video) : "—";
             string modcod = rx >= 0 && rx < GlobalDefines.MaxReceivers && !string.IsNullOrWhiteSpace(_modcod[rx]) ? _modcod[rx] : "—";
             return template
                 .Replace("{CODEC}", codec)
+                .Replace("{VCODEC}", video.Length > 0 ? video : "—")
+                .Replace("{ACODEC}", audio.Length > 0 ? audio : "—")
                 .Replace("{MODCOD}", modcod)
                 .Replace("{TSERR}", TsErrorMonitor.Errors(rx).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }

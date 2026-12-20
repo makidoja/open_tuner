@@ -22,6 +22,7 @@ namespace opentuner
             ApplyModernSettingsStyle();
 
             _settings = settings;
+            _settings.Normalize();   // one entry per receiver for all 8
 
             comboDefaultSource.SelectedIndex = _settings.default_source;
             comboMediaPlayer1.SelectedIndex = _settings.mediaplayer_preferences[0];
@@ -70,6 +71,7 @@ namespace opentuner
                 Checked = _settings.record_through_lost_lock
             };
             Controls.Add(checkBoxRecordThrough);
+            BuildPlayerGrid();
 
             Shown += delegate
             {
@@ -78,6 +80,97 @@ namespace opentuner
                     ModernSelectorFixPass.StyleDialogSelectors(this);
                 });
             };
+        }
+
+        // ---- Media player per receiver for all 8 (after DH1RK's OpenReceiver): one player for all
+        // receivers, or a grid with a player and "own window" for each. Replaces the four rows.
+        private RadioButton radioOnePlayer, radioEachPlayer;
+        private ComboBox comboAllPlayers;
+        private RadioButton[,] playerChoice;
+        private CheckBox[] playerWindow;
+        private static readonly string[] PlayerNames = { "VLC", "FFmpeg", "MPV" };   // the settings' 0, 1, 2
+
+        private void BuildPlayerGrid()
+        {
+            int n = GlobalDefines.MaxReceivers;
+            Control box = comboMediaPlayer1.Parent;
+            foreach (Control c in new Control[] { comboMediaPlayer1, comboMediaPlayer2, comboMediaPlayer3, comboMediaPlayer4,
+                checkWindowed1, checkWindowed2, checkWindowed3, checkWindowed4, label1, label2, label7, label8 })
+                if (c != null) c.Visible = false;
+
+            int[] prefs = _settings.mediaplayer_preferences;
+            bool[] win = _settings.mediaplayer_windowed;
+            bool same = true;
+            for (int i = 1; i < n; i++) same &= prefs[i] == prefs[0] && win[i] == win[0];
+
+            int x0 = 18, y = comboMediaPlayer1.Top - 4;
+            radioOnePlayer = new RadioButton { Text = "One player for all receivers:", AutoSize = true, Location = new Point(x0, y + 3), Checked = same };
+            comboAllPlayers = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(250, y), Size = new Size(140, 24) };
+            comboAllPlayers.Items.AddRange(PlayerNames);
+            comboAllPlayers.SelectedIndex = Math.Max(0, Math.Min(2, prefs[0]));
+            box.Controls.Add(radioOnePlayer);
+            box.Controls.Add(comboAllPlayers);
+            y += 30;
+            radioEachPlayer = new RadioButton { Text = "A player for each receiver:", AutoSize = true, Location = new Point(x0, y), Checked = !same };
+            box.Controls.Add(radioEachPlayer);
+            y += 24;
+
+            const int colW = 30, labelW = 70;
+            int gx = x0 + labelW;
+            for (int i = 0; i < n; i++)
+                box.Controls.Add(new Label { Text = ((char)('A' + i)).ToString(), AutoSize = false, Size = new Size(colW, 18),
+                    Location = new Point(gx + i * colW, y), TextAlign = ContentAlignment.MiddleCenter });
+            y += 20;
+            playerChoice = new RadioButton[n, 3];
+            playerWindow = new CheckBox[n];
+            // One panel per receiver, so each column's buttons are one group.
+            for (int i = 0; i < n; i++)
+            {
+                var col = new Panel { Location = new Point(gx + i * colW, y), Size = new Size(colW, 3 * 22), BackColor = Color.Transparent };
+                for (int k = 0; k < 3; k++)
+                {
+                    var rb = new RadioButton { AutoSize = false, Size = new Size(18, 18), Location = new Point((colW - 14) / 2, k * 22 + 2),
+                        Checked = prefs[i] == k };
+                    playerChoice[i, k] = rb;
+                    col.Controls.Add(rb);
+                }
+                box.Controls.Add(col);
+                playerWindow[i] = new CheckBox { AutoSize = false, Size = new Size(18, 18), Location = new Point(gx + i * colW + (colW - 14) / 2, y + 3 * 22 + 4),
+                    Checked = win[i] };
+                box.Controls.Add(playerWindow[i]);
+            }
+            for (int k = 0; k < 3; k++)
+                box.Controls.Add(new Label { Text = PlayerNames[k], AutoSize = false, Size = new Size(labelW, 18), Location = new Point(x0, y + k * 22 + 2) });
+            box.Controls.Add(new Label { Text = "Window", AutoSize = false, Size = new Size(labelW, 18), Location = new Point(x0, y + 3 * 22 + 4) });
+
+            EventHandler mode = delegate
+            {
+                bool each = radioEachPlayer.Checked;
+                comboAllPlayers.Enabled = !each;
+                foreach (RadioButton rb in playerChoice) rb.Enabled = each;
+                foreach (CheckBox cb in playerWindow) cb.Enabled = each;
+            };
+            radioOnePlayer.CheckedChanged += mode;
+            radioEachPlayer.CheckedChanged += mode;
+            mode(null, EventArgs.Empty);
+        }
+
+        private void SavePlayerGrid()
+        {
+            if (playerChoice == null) return;
+            int n = GlobalDefines.MaxReceivers;
+            for (int i = 0; i < n; i++)
+            {
+                if (radioOnePlayer.Checked)
+                {
+                    _settings.mediaplayer_preferences[i] = Math.Max(0, comboAllPlayers.SelectedIndex);
+                    _settings.mediaplayer_windowed[i] = false;
+                    continue;
+                }
+                for (int k = 0; k < 3; k++)
+                    if (playerChoice[i, k].Checked) _settings.mediaplayer_preferences[i] = k;
+                _settings.mediaplayer_windowed[i] = playerWindow[i].Checked;
+            }
         }
 
         private void ApplyModernSettingsStyle()
@@ -160,6 +253,8 @@ namespace opentuner
             _settings.mediaplayer_windowed[2] = checkWindowed3.Checked;
             _settings.mediaplayer_windowed[3] = checkWindowed4.Checked;
 
+            _settings.Normalize();
+            SavePlayerGrid();
             _settings.media_path = txtSnapshotPath.Text;
             _settings.media_video_path = txtVideoPath.Text;
             _settings.default_source = comboDefaultSource.SelectedIndex;
