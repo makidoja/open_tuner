@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
@@ -38,9 +38,20 @@ namespace opentuner
                     Padding = new Padding(4, 1, 4, 1),
                     Visible = false
                 };
-                host.Resize += delegate { Place(host, label); };
+                host.Resize += delegate { Place(label); };
             }
-            if (label.Parent != host) { host.Controls.Add(label); }
+            // Tiles (5-8 receivers): on the header's data line, under the full screen button;
+            // otherwise in the top right of the video.
+            Panel tile = TileHeader(form, tuner);
+            Control target = tile ?? (Control)host;
+            if (label.Parent != target)
+            {
+                target.Controls.Add(label);
+                if (tile != null && hooked[tuner] != tile) { hooked[tuner] = tile; tile.Resize += delegate { Place(label); }; }
+            }
+            label.Tag = tile != null;
+            Color back = tile != null ? Color.Transparent : Color.FromArgb(10, 16, 24);
+            if (label.BackColor != back) label.BackColor = back;
 
             bool show = data.demod_locked && data.stream_stats == null;   // receivers only, not stream windows
             if (!show)
@@ -58,14 +69,28 @@ namespace opentuner
             if (label.Text != text) label.Text = text;
             if (label.ForeColor != colour) label.ForeColor = colour;
             if (!label.Visible) label.Visible = true;
-            Place(host, label);
+            Place(label);
             label.BringToFront();
         }
 
-        private static void Place(Panel host, Label label)
+        private static readonly Panel[] hooked = new Panel[GlobalDefines.MaxReceivers];
+
+        /// <summary>The receiver's header while it is a tile (two lines, 56 px), else null.</summary>
+        private static Panel TileHeader(ModernConceptForm form, int tuner)
         {
-            if (host.IsDisposed || label.IsDisposed) return;
-            var p = new Point(Math.Max(0, host.ClientSize.Width - label.Width - 6), 6);
+            Control[] found = form.Controls.Find("ModernReceiverHeaderTitle" + tuner, true);
+            Panel header = found.Length > 0 ? found[0].Parent as Panel : null;
+            return header != null && header.Height == ModernReceiverBottomLayoutPass.TileHeaderHeight ? header : null;
+        }
+
+        private static void Place(Label label)
+        {
+            Control parent = label.Parent;
+            if (parent == null || parent.IsDisposed || label.IsDisposed) return;
+            bool tile = label.Tag is bool && (bool)label.Tag;
+            var p = tile
+                ? new Point(Math.Max(0, parent.ClientSize.Width - label.Width - 3), ModernReceiverBottomLayoutPass.TileLine + Math.Max(0, (parent.ClientSize.Height - ModernReceiverBottomLayoutPass.TileLine - label.Height) / 2))
+                : new Point(Math.Max(0, parent.ClientSize.Width - label.Width - 6), 6);
             if (label.Location != p) label.Location = p;
         }
     }

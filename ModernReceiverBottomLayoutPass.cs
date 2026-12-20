@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Drawing;
@@ -488,10 +488,13 @@ namespace opentuner
         /// <summary>A tile's header (5-8 receivers, after DH1RK's OpenReceiver). Top line: RX, mute, volume,
         /// record, snapshot, lock, callsign, full screen (the volume, then the buttons, give way on a narrow
         /// tile). Second line, across the top of the video: MER, margin, frequency, SR, MODCOD and codecs.</summary>
+        /// <summary>A tile's header: two lines (ModernStreamState puts "OK" / "TS err n" at the end of the second).</summary>
+        internal const int TileHeaderHeight = 56, TileLine = 30;
+
         private static void LayoutTileHeader(Panel header, int tuner, Label volIcon, TrackBar volume, Button record,
             Button snapshot, Button udp, Button fullscreen, Label locked, Label service)
         {
-            const int line = 30, tileHeight = 56;
+            const int line = TileLine, tileHeight = TileHeaderHeight;
             if (header.Height != tileHeight) header.Height = tileHeight;
             if (udp != null) udp.Visible = false;   // U over the video
             int width = header.ClientSize.Width;
@@ -559,7 +562,7 @@ namespace opentuner
             }
             if (info.Parent != header) header.Controls.Add(info);
             info.Visible = true;
-            info.Bounds = new Rectangle(6, line + 1, Math.Max(0, width - 10), tileHeight - line - 3);
+            info.Bounds = new Rectangle(6, line + 1, Math.Max(0, width - 10 - 58), tileHeight - line - 3);   // room for "TS err n"
         }
 
         /// <summary>Tiles: a click on the header chooses the receiver for the top panel's tabs (its header
