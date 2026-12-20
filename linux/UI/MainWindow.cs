@@ -119,7 +119,41 @@ namespace OpenTuner.Linux.UI
             }
             _fullScreenKeyTimer.Start();
         }
-        private StackPanel _topLeft;
+        private StackPanel _topLeft, _topRight;
+        private Button _help;
+        private int _topStage = -1;
+
+        /// <summary>
+        /// The top bar on one line, as Windows: step down until it fits. 1 hide the HW label;
+        /// 2 short LNB labels ("1A: 18 V"); 3 short button labels, ♥ for DONATE; 4 hide the
+        /// DATV-OT name, narrower LNB boxes, "?" for HELP, tighter buttons.
+        /// </summary>
+        private void ApplyTopStage(int stage, bool fourLnbs, bool narrowPanels)
+        {
+            _hw.IsVisible = stage < 1;
+            bool compact = fourLnbs && stage >= 2;
+            if (compact != _lnbCompact) { _lnbCompact = compact; LabelLnbs(fourLnbs); }
+            _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width =
+                fourLnbs ? (compact ? (stage >= 4 ? 100 : 118) : 172) : stage >= 4 ? 124 : stage >= 2 ? 136 : 150;
+            bool shortLabels = stage >= 3;
+            _snapshotsButton.Content = shortLabels ? "SNAPS" : "SNAPSHOTS";
+            _chatButton.Content = shortLabels ? "CHAT" : "BATC CHAT";
+            if (_quadButton != null) _quadButton.Content = shortLabels ? "FULL" : "FULL SCREEN";
+            _donate.Content = shortLabels ? "♥" : "♥ DONATE";
+            _brand.IsVisible = stage < 4;
+            _help.Content = stage >= 4 ? "?" : "HELP";
+            double minW = stage >= 4 ? 44 : stage >= 3 ? 70 : 90;
+            var pad = stage >= 4 ? new Thickness(8, 0) : new Thickness(14, 0);
+            foreach (var c in _topLeft.Children.Concat(_topRight.Children))
+            {
+                var b = c as Button;
+                if (b == null || b == _connect) continue;
+                b.MinWidth = minW;
+                b.Padding = pad;
+            }
+            _topLeft.Spacing = stage >= 4 ? 4 : 6;
+            _connect.MinWidth = stage >= 4 ? 120 : 150;
+        }
         private Button _settingsButton, _snapshotsButton, _chatButton;
         private ChatWindow _chat;
         private Button _donate, _update;
@@ -137,20 +171,20 @@ namespace OpenTuner.Linux.UI
         {
             if (_brand == null) return;   // still building the window
             bool narrow = width < 1350, tight = width < 1150;
-            _hw.IsVisible = !narrow;
-            _brand.IsVisible = !tight;
-            _snapshotsButton.Content = narrow ? "SNAPS" : "SNAPSHOTS";
-            _chatButton.Content = narrow ? "CHAT" : "BATC CHAT";
-            if (_quadButton != null) _quadButton.Content = narrow ? "FULL" : "FULL SCREEN";
             _spectrumButton.Content = "SPECTRUM";
             bool four = _settings.ScreenWindows == 4;
             bool fourLnbs = _settings.DualPico || _settings.CombinedMode;   // a BATC WinterHill has 4 receivers but 2 LNB supplies
-            // Two PicoTuners: "1 LNB A: 18 V (H)" needs ~170 px; below 1900 px use the short form "1A: 18 V".
-            bool compact = fourLnbs && width < 1900;
-            if (compact != _lnbCompact) { _lnbCompact = compact; LabelLnbs(fourLnbs); }
-            _lnbA.Width = _lnbB.Width = _lnbC.Width = _lnbD.Width = fourLnbs ? (compact ? (narrow ? 104 : 118) : 172) : narrow ? 128 : 150;
-            if (four && width < 2100) _hw.IsVisible = false;
-            _donate.Content = narrow || (four && width < 1650) ? "♥" : "♥ DONATE";
+            // The first stage that fits: measured, not guessed from the width.
+            double room = width - 20 - 24 - 8;     // card margins and padding
+            int chosen = 4;
+            for (int stage = 0; stage <= 4; stage++)
+            {
+                ApplyTopStage(stage, fourLnbs, narrow);
+                var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
+                _topLeft.Measure(inf); _topRight.Measure(inf);
+                if (_topLeft.DesiredSize.Width + _topRight.DesiredSize.Width <= room) { chosen = stage; break; }
+            }
+            if (chosen != _topStage) { _topStage = chosen; Log.Information("Top bar fit: width {Width}, compact stage {Stage}", (int)width, chosen); }
             double panel = width / (four ? 2 : Math.Max(1, _settings.ScreenWindows));
             if (four)
             {
@@ -236,7 +270,7 @@ namespace OpenTuner.Linux.UI
             _quadButton = TopButton("FULL SCREEN");
             ToolTip.SetTip(_quadButton, "Every receiver's video full screen (key: F; Esc or F11 to go back)");
             _quadButton.Click += (s, e) => ToggleFullScreen(AllWindows);
-            var help = TopButton("HELP");
+            var help = _help = TopButton("HELP");
             help.Click += (s, e) => OpenManual();
             _connect = LTheme.Button("CONNECT", true);
             _connect.MinWidth = 150; _connect.Height = 34; _connect.FontSize = 13;
@@ -255,7 +289,7 @@ namespace OpenTuner.Linux.UI
             left.Children.Add(_lnbB);
             left.Children.Add(_lnbC);
             left.Children.Add(_lnbD);
-            var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var right = _topRight = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             right.Children.Add(_update);
             right.Children.Add(_donate);
             right.Children.Add(help);
@@ -955,6 +989,8 @@ namespace OpenTuner.Linux.UI
 
         private void UpdateHardwareLabel()
         {
+            // The label's length changes what fits on the top bar.
+            if (_brand != null) Dispatcher.UIThread.Post(() => FitToWidth(Bounds.Width > 0 ? Bounds.Width : Width), DispatcherPriority.Background);
             bool overload = (_settings.SdrMode || _settings.ThirdUnitSdr) && _sdr.Running && _sdr.Overloaded;
             _hw.Foreground = LTheme.B(overload ? LTheme.Amber : LTheme.Muted);
             ToolTip.SetTip(_hw, overload
