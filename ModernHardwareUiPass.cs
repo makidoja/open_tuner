@@ -180,10 +180,19 @@ namespace opentuner
             refresh.Start();
         }
 
+        /// <summary>Narrow windows: "1A: 18V" in place of "1 LNB A: 18V H" (ModernCompactUiPass).</summary>
+        internal static bool CompactLnb;
+        private static bool lastDual;
+
+        internal static void RelabelLnb() { SetLnbLabels(lastDual); }
+
         private static void SetLnbLabels(bool dual)
         {
+            lastDual = dual;
             // Preserve familiar labels for single-PicoTuner users.
-            string[] prefixes = dual ?
+            string[] prefixes = CompactLnb
+                ? (dual ? new string[] { "1A", "1B", "2A", "2B" } : new string[] { "A", "B", "2A", "2B" })
+                : dual ?
                 new string[] { "1 LNB A", "1 LNB B", "2 LNB A", "2 LNB B" } :
                 new string[] { "LNB A", "LNB B", "2 LNB A", "2 LNB B" };
             ComboBox[] combos = { lnbA, lnbB, lnb2A, lnb2B };
@@ -191,7 +200,7 @@ namespace opentuner
             {
                 ComboBox combo = combos[i];
                 if (combo == null || combo.Items.Count != 3) continue;
-                string[] values = { ": OFF", ": 13V V", ": 18V H" };
+                string[] values = CompactLnb ? new[] { ": OFF", ": 13V", ": 18V" } : new[] { ": OFF", ": 13V V", ": 18V H" };
                 bool rename = false;
                 for (int j = 0; j < 3; j++)
                     if (!string.Equals(combo.GetItemText(combo.Items[j]),

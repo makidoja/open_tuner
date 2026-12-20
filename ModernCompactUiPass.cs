@@ -212,7 +212,7 @@ namespace opentuner
             left.Controls.Add(qo100);
 
             // Keep HELP adjacent to CONNECTED, independent of left toolbar content.
-            Panel right = new Panel { Dock = DockStyle.Right, Width = 282, BackColor = Color.Transparent };
+            Panel right = topRight = new Panel { Name = "ModernTopRight", Dock = DockStyle.Right, Width = RightFull, BackColor = Color.Transparent };
             Button help = ToolButton("HELP", delegate { OpenUserManual(); });
             help.Name = "ModernCompactHelpButton";
             help.Dock = DockStyle.Left;
@@ -277,6 +277,10 @@ namespace opentuner
             { "RECORDINGS", "RECORDS" },
         };
         private static int topBarStage = -1;
+        // Stage 4: narrow LNB buttons ("1A: 18V") and tighter buttons. Stage 5: DONATE as a heart,
+        // HELP as "?", a narrower CONNECT (the right-hand group).
+        private const int MaxStage = 5, LnbFull = 122, LnbCompact = 84, RightFull = 282, RightCompact = 176;
+        private static Panel topRight;
         private static bool fittingTopBar;
 
         private static void HookTopBarFit(FlowLayoutPanel left)
@@ -302,10 +306,13 @@ namespace opentuner
             fittingTopBar = true;
             try
             {
-                int chosen = 3;
-                for (int stage = 0; stage <= 3; stage++)
+                int chosen = MaxStage;
+                int rightNow = topRight != null && !topRight.IsDisposed ? topRight.Width : RightFull;
+                for (int stage = 0; stage <= MaxStage; stage++)
                 {
-                    if (TopBarRequiredWidth(left, stage) <= left.ClientSize.Width) { chosen = stage; break; }
+                    // The room the left group gets at this stage (the right group is narrower at stage 5).
+                    int room = left.ClientSize.Width + rightNow - (stage >= 5 ? RightCompact : RightFull);
+                    if (TopBarRequiredWidth(left, stage) <= room) { chosen = stage; break; }
                 }
                 if (chosen != topBarStage)
                 {
@@ -317,8 +324,17 @@ namespace opentuner
             finally { fittingTopBar = false; }
         }
 
+        private static bool IsLnbButton(Control c) { return c.Name != null && c.Name.StartsWith("ModernLnb", StringComparison.Ordinal) && c is Button; }
+
         private static void ApplyTopBarStage(FlowLayoutPanel left, int stage)
         {
+            bool compactLnb = stage >= 4;
+            if (ModernHardwareUiPass.CompactLnb != compactLnb)
+            {
+                ModernHardwareUiPass.CompactLnb = compactLnb;
+                ModernHardwareUiPass.RelabelLnb();
+            }
+            ApplyRightStage(stage >= 5);
             left.SuspendLayout();
             foreach (Control c in left.Controls)
             {
@@ -334,11 +350,39 @@ namespace opentuner
                     continue;
                 }
                 if (!(c is Button) && !(c is CheckBox)) continue;
+                if (IsLnbButton(c))
+                {
+                    int w = compactLnb ? LnbCompact : LnbFull;
+                    if (c.Width != w) c.Width = w;
+                }
+                else if (c is Button)
+                {
+                    var pad = compactLnb ? new Padding(3, 0, 3, 0) : new Padding(6, 0, 6, 0);
+                    if (c.Padding != pad) c.Padding = pad;
+                }
+                Padding margin = new Padding(0, 0, compactLnb ? 3 : 5, 0);
+                if (c.Margin != margin) c.Margin = margin;
                 string wanted = LabelForStage(c.Text, stage);
                 if (wanted != null && c.Text != wanted)
                     c.Text = wanted;
             }
             left.ResumeLayout(true);
+        }
+
+        /// <summary>Stage 5: ♥ (DONATE), ? (HELP) and a narrower CONNECT.</summary>
+        private static void ApplyRightStage(bool compact)
+        {
+            if (topRight == null || topRight.IsDisposed) return;
+            int want = compact ? RightCompact : RightFull;
+            if (topRight.Width == want) return;
+            topRight.SuspendLayout();
+            Control help = topRight.Controls["ModernCompactHelpButton"];
+            Control donate = topRight.Controls["ModernCompactDonateButton"];
+            if (help != null) { help.Width = compact ? 36 : 64; help.Text = compact ? "?" : "HELP"; }
+            if (donate != null) { donate.Width = compact ? 34 : 92; donate.Invalidate(); }
+            if (connectButton != null) connectButton.Width = compact ? 94 : 118;
+            topRight.Width = want;
+            topRight.ResumeLayout(true);
         }
 
         // The label a top-bar button has at this stage (null: not one of the shortened buttons).
@@ -365,7 +409,11 @@ namespace opentuner
                 string wanted = (c is Button || c is CheckBox) ? LabelForStage(c.Text, stage) : null;
                 if (wanted != null && wanted != c.Text)
                     width += TextRenderer.MeasureText(wanted, c.Font).Width - TextRenderer.MeasureText(c.Text, c.Font).Width;
-                total += width + c.Margin.Horizontal;
+                bool compact = stage >= 4;
+                if (IsLnbButton(c)) width = compact ? LnbCompact : LnbFull;
+                else if (c is Button && c.AutoSize) width += (compact ? 6 : 12) - c.Padding.Horizontal;
+                int margin = (c is Button || c is CheckBox) ? (compact ? 3 : 5) : c.Margin.Horizontal;
+                total += width + margin;
             }
             return total;
         }
@@ -534,6 +582,13 @@ namespace opentuner
             Button b = (Button)sender;
             const TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
             Size heart = TextRenderer.MeasureText(e.Graphics, "\u2665", DonateHeartFont, Size.Empty, flags);
+            if (b.Width < 60)
+            {
+                // Narrow windows: the heart alone.
+                TextRenderer.DrawText(e.Graphics, "\u2665", DonateHeartFont, new Rectangle(0, 0, b.Width, b.Height), b.ForeColor,
+                    flags | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                return;
+            }
             Size word = TextRenderer.MeasureText(e.Graphics, "DONATE", b.Font, Size.Empty, flags);
             const int gap = 4;
             int x = (b.Width - heart.Width - gap - word.Width) / 2;
