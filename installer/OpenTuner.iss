@@ -1,7 +1,7 @@
 #define MyAppName "OpenTuner"
 #define MyAppDisplayName "DATV-OT"
-#define MyAppVersion "1.9.9"
-#define MyAppDisplayVersion "1.9.9"
+#define MyAppVersion "1.9.10"
+#define MyAppDisplayVersion "1.9.10"
 #define MyAppPublisher "M0CKE (based on OpenTuner by ZR6TG)"
 #define MyAppExeName "opentuner.exe"
 
@@ -23,7 +23,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\installer-output
-OutputBaseFilename=DATV-OT-1.9.9-Setup
+OutputBaseFilename=DATV-OT-1.9.10-Setup
 SetupIconFile=..\OpenTunerModern.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppDisplayName} V{#MyAppDisplayVersion}
@@ -34,11 +34,11 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=no
-VersionInfoVersion=1.9.9.0
+VersionInfoVersion=1.9.10.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppDisplayName} V{#MyAppDisplayVersion}
 VersionInfoProductName={#MyAppDisplayName}
-VersionInfoProductVersion=1.9.9.0
+VersionInfoProductVersion=1.9.10.0
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
