@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Reflection;
 using System.Linq;
@@ -194,6 +194,79 @@ namespace opentuner
             }
         }
 
+        public const string DefaultSigReport = "SigReport: {SN}/{SP} - {DBM} - ({MER}) - {MODCOD} - {CODEC} - {SR} - {FREQ} - TS err: {TSERR}";
+
+        /// <summary>
+        /// BATC Chat SETTINGS: the signal report text (with its {placeholders}) and the chat's font size.
+        /// Saved straight away to settings\qo100_webchat_settings.json.
+        /// </summary>
+        private static void ShowChatSettings(Form owner, WebChatSettings settings)
+        {
+            if (settings == null) return;
+            Color back = Color.FromArgb(10, 23, 38);
+            using (var f = new Form
+            {
+                Text = "BATC Chat - Settings", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
+                MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, ClientSize = new Size(760, 430),
+                Font = new Font("Segoe UI", 9.5f), BackColor = back, ForeColor = Text
+            })
+            {
+                ModernBranding.UseAppIcon(f);
+                var head = new Label { Text = "SIGNAL REPORT TEXT  (the RX A-H buttons)", AutoSize = true, Location = new Point(16, 14), ForeColor = Muted, Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold) };
+                var template = new TextBox
+                {
+                    Location = new Point(16, 38), Size = new Size(728, 52), Multiline = true, WordWrap = true,
+                    Text = string.IsNullOrWhiteSpace(settings.sigreport_template) ? DefaultSigReport : settings.sigreport_template,
+                    BackColor = Surface2, ForeColor = Text, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f)
+                };
+                template.KeyDown += (o, e) => { if (e.KeyCode == Keys.Enter) e.SuppressKeyPress = true; };   // one line
+                var help = new Label
+                {
+                    Location = new Point(16, 98), Size = new Size(728, 150), ForeColor = Text, Font = new Font("Consolas", 9.5f),
+                    Text = "{SN}     service (callsign)          {SP}     provider\r\n" +
+                           "{DBM}    D margin                     {MER}    MER (dB)\r\n" +
+                           "{MODCOD} modulation / FEC             {SR}     symbol rate (kS)\r\n" +
+                           "{FREQ}   frequency (MHz)              {TSERR}  TS errors since tuning\r\n" +
+                           "{CODEC}  codecs short, e.g. H.265/AAC  {VCODEC} video codec   {ACODEC} audio codec\r\n\r\n" +
+                           "Anything else is sent as typed. The dish size (DISH box) is added on the end as \"Dish: 1.2m\"."
+                };
+                var previewHead = new Label { Text = "EXAMPLE", AutoSize = true, Location = new Point(16, 254), ForeColor = Muted, Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold) };
+                var preview = new Label { Location = new Point(16, 276), Size = new Size(728, 40), ForeColor = Color.FromArgb(40, 222, 126), Font = new Font("Segoe UI", 9.5f) };
+                Action showPreview = delegate
+                {
+                    preview.Text = (template.Text ?? "")
+                        .Replace("{SN}", "M0CKE").Replace("{SP}", "QO-100").Replace("{DBM}", "D4.2").Replace("{MER}", "9.3 dB")
+                        .Replace("{MODCOD}", "QPSK 2/3").Replace("{CODEC}", "H.265/AAC").Replace("{VCODEC}", "H.265").Replace("{ACODEC}", "AAC")
+                        .Replace("{SR}", "333").Replace("{FREQ}", "10494.750").Replace("{TSERR}", "0")
+                        + (string.IsNullOrWhiteSpace(settings.dish_size) ? "" : " - Dish: " + settings.dish_size.Trim() + "m");
+                };
+                template.TextChanged += delegate { showPreview(); };
+                showPreview();
+                var fontLabel = new Label { Text = "Chat text size (reopen the chat to apply):", AutoSize = true, Location = new Point(16, 334), ForeColor = Text };
+                var font = new NumericUpDown
+                {
+                    Location = new Point(300, 331), Width = 60, Minimum = 8, Maximum = 24,
+                    Value = Math.Max(8, Math.Min(24, settings.chat_font_size)), BackColor = Surface2, ForeColor = Text
+                };
+                var reset = new Button { Text = "DEFAULT TEXT", Location = new Point(16, 382), Size = new Size(120, 32) };
+                var save = new Button { Text = "SAVE", DialogResult = DialogResult.OK, Location = new Point(560, 382), Size = new Size(88, 32) };
+                var cancel = new Button { Text = "CANCEL", DialogResult = DialogResult.Cancel, Location = new Point(656, 382), Size = new Size(88, 32) };
+                StyleButton(reset, Text, Border);
+                StyleButton(save, Green, Green);
+                StyleButton(cancel, Text, Border);
+                reset.Click += delegate { template.Text = DefaultSigReport; };
+                f.Controls.AddRange(new Control[] { head, template, help, previewHead, preview, fontLabel, font, reset, save, cancel });
+                f.AcceptButton = save; f.CancelButton = cancel;
+                if (f.ShowDialog(owner) != DialogResult.OK) return;
+                string t = (template.Text ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+                settings.sigreport_template = t.Length == 0 ? DefaultSigReport : t;
+                settings.chat_font_size = (int)font.Value;
+                try { new opentuner.Utilities.SettingsManager<WebChatSettings>("qo100_webchat_settings").SaveSettings(settings); }
+                catch (Exception ex) { Serilog.Log.Warning(ex, "[BATC-CHAT] Could not save the chat settings"); }
+                Serilog.Log.Information("[BATC-CHAT] Signal report text: {Template}", settings.sigreport_template);
+            }
+        }
+
         private static void BuildTopBar(WebChatForm form, WebChatSettings settings)
         {
             if (form.Controls.Find("ModernChatTopBar", false).Length > 0) return;
@@ -379,6 +452,12 @@ namespace opentuner
             add(setNickButton, 16);
             add(autoLogOn, 10);
             if (onTop != null) add(onTop, 16);
+            Button chatSettings = new Button { Name = "ModernChatSettings", Text = "SETTINGS", Width = 84, Height = RowHeight, Margin = Padding.Empty };
+            StyleButton(chatSettings, Text, Border);
+            chatSettings.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
+            tips.SetToolTip(chatSettings, "Chat settings: the signal report text, the chat's text size");
+            chatSettings.Click += delegate { ShowChatSettings(form, settings); };
+            add(chatSettings, 16);
             target = rightBar;
             add(Caption("DISH (m):"), 4);
             add(RowField(dish, 80), 16);
@@ -388,13 +467,37 @@ namespace opentuner
             add(connected, 0);
 
             form.Controls.Add(bar);
-            // Height follows the left group, which wraps only when the window is narrow.
+            // One line when both groups fit; otherwise the right group (dish, the RX A-H report
+            // buttons, connected) goes on a line of its own under the left one, instead of
+            // squeezing the left group into a narrow column (8 report buttons are ~600 px).
+            Func<FlowLayoutPanel, int> oneLine = panel =>
+            {
+                int w = 0;
+                foreach (Control c in panel.Controls) if (c.Visible) w += c.Width + c.Margin.Horizontal;
+                return w;
+            };
+            bool sizing = false;
             Action sizeBar = delegate
             {
-                int leftWidth = Math.Max(100, bar.ClientSize.Width - bar.Padding.Horizontal - rightBar.Width);
-                int h = Math.Max(leftBar.GetPreferredSize(new Size(leftWidth, 0)).Height, rightBar.PreferredSize.Height);
-                int want = h + bar.Padding.Vertical;
-                if (bar.Height != want) bar.Height = want;
+                if (sizing) return;
+                sizing = true;
+                try
+                {
+                    int inner = bar.ClientSize.Width - bar.Padding.Horizontal;
+                    int leftNeed = oneLine(leftBar), rightNeed = oneLine(rightBar);
+                    bool stacked = leftNeed + rightNeed + 12 > inner;
+                    DockStyle dock = stacked ? DockStyle.Bottom : DockStyle.Right;
+                    if (rightBar.Dock != dock) rightBar.Dock = dock;
+                    int leftWidth = Math.Max(100, stacked ? inner : inner - rightBar.Width);
+                    int leftH = leftBar.GetPreferredSize(new Size(leftWidth, 0)).Height;
+                    int rightH = rightBar.PreferredSize.Height;
+                    int want = (stacked ? leftH + rightH + 6 : Math.Max(leftH, rightH)) + bar.Padding.Vertical;
+                    if (bar.Height != want) bar.Height = want;
+                    // Never narrower than the wider group on its own line.
+                    int minWidth = Math.Max(640, Math.Max(leftNeed, rightNeed) + bar.Padding.Horizontal + (form.Width - form.ClientSize.Width) + 8);
+                    if (form.MinimumSize.Width != minWidth) form.MinimumSize = new Size(minWidth, 420);
+                }
+                finally { sizing = false; }
             };
             bar.Resize += delegate { sizeBar(); };
             rightBar.SizeChanged += delegate { sizeBar(); };
@@ -407,8 +510,7 @@ namespace opentuner
                 ContextMenuStrip menu = Field<ContextMenuStrip>(form, menuName);
                 if (menu != null) ModernWindowTheme.ThemeContextMenu(menu);
             }
-            // Narrower than this the transcript wraps into an unreadable column.
-            form.MinimumSize = new Size(900, 420);
+            // The minimum width follows the top bar (sizeBar): narrower, the transcript is unreadable.
             // Dock order: the Fill split container must be in front of the Top bar.
             if (split != null) split.BringToFront();
             if (box != null) box.Visible = false;
@@ -417,6 +519,7 @@ namespace opentuner
             // Only receivers that exist get a report button.
             for (int i = 0; i < reports.Length; i++)
                 if (reports[i] != null) reports[i].Visible = reports[i].Enabled;
+            sizeBar();
 
             Timer stateTimer = new Timer { Interval = 300 };
             stateTimer.Tick += delegate
