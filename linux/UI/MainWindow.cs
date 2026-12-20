@@ -330,8 +330,10 @@ namespace OpenTuner.Linux.UI
             var topStack = new DockPanel();
             DockPanel.SetDock(_topTabs, Dock.Top);
             topStack.Children.Add(_topTabs);
-            topStack.Children.Add(_detailsHost);
-            topStack.Children.Add(specStack);
+            var topPages = new Grid();               // SPECTRUM or SIGNAL / INFO, full width
+            topPages.Children.Add(_detailsHost);
+            topPages.Children.Add(specStack);
+            topStack.Children.Add(topPages);
             _spectrumCard = LTheme.Card(topStack, new Thickness(10, 6, 10, 8));
             _spectrumCard.Margin = new Thickness(10, 10, 10, 0);
 

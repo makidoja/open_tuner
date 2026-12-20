@@ -67,6 +67,8 @@ namespace OpenTuner.Linux.UI
         //      "OK" / "TS err n" (after DH1RK's OpenReceiver), and the tabs lent to the top panel.
         private readonly TextBlock _tileData, _streamState;
         private readonly StackPanel _headerStack;
+        private readonly Grid _tileRow;
+        private Grid _headerGrid;
         private TabItem _tabCurrent, _tabTs, _tabData, _tabSignal, _tabPids;
         private Control _current, _data, _pidsView;
         private bool _lent;
@@ -169,9 +171,12 @@ namespace OpenTuner.Linux.UI
             // Header + (tiles) the data line; a click on it in tile mode picks this receiver.
             _headerStack = new StackPanel { Background = Brushes.Transparent };
             _headerStack.Children.Add(header);
-            _headerStack.Children.Add(_tileData);
+            _tileRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), IsVisible = false };
+            _tileRow.Children.Add(_tileData);
+            _headerStack.Children.Add(_tileRow);
             _headerStack.PointerPressed += (s, e) => { if (_tile) TileSelected?.Invoke(Rx); };
             Header = _headerStack;
+            _headerGrid = header;
 
             // ---- video
             _videoHost = new Border { Background = Brushes.Black, MinHeight = 120, ClipToBounds = true };
@@ -287,6 +292,11 @@ namespace OpenTuner.Linux.UI
             foreach (var c in new Control[] { _exitStrip, _headerStack, _videoHost, _tabsBorder, _tuneBorder, _bottom, _side, _right }) Detach(c);
             Grid.SetRow(_tabsBorder, 0); Grid.SetColumn(_tabsBorder, 0);
             _tileData.IsVisible = _tile;
+            _tileRow.IsVisible = _tile;
+            // OK / TS err n: end of the header, or (tiles) end of the data line under the full screen button.
+            Detach(_streamState);
+            if (_tile) { Grid.SetColumn(_streamState, 1); _tileRow.Children.Add(_streamState); }
+            else { Grid.SetColumn(_streamState, 9); _headerGrid.Children.Add(_streamState); }
             _headerStack.Cursor = _tile ? new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) : Avalonia.Input.Cursor.Default;
             ToolTip.SetTip(_headerStack, _tile ? "Click: this receiver's SIGNAL and INFO in the top panel" : null);
             if (_tile)
