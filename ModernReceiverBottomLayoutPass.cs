@@ -514,7 +514,7 @@ namespace opentuner
             if (volume != null)
             {
                 volume.Visible = showVolume;
-                if (showVolume) { volume.Bounds = new Rectangle(x, 5, 52, 30); x += 54; }
+                if (showVolume) { volume.Bounds = new Rectangle(x, 5, 52, 24); x += 54; }
             }
             foreach (Button b in new[] { record, snapshot })
             {
@@ -579,6 +579,8 @@ namespace opentuner
             bool chosen = form.DetailsTuner == tuner;
             Color back = chosen ? Color.FromArgb(28, 56, 86) : Color.FromArgb(14, 30, 48);
             if (header.BackColor != back) header.BackColor = back;
+            foreach (Control c in header.Controls)   // the volume slider paints its own back
+                if (c is TrackBar && c.BackColor != back) c.BackColor = back;
 
             Panel host = ModernBatcSpectrumPass.DetailsHost;
             bool show = chosen && host != null && form.DetailsPage >= 0;

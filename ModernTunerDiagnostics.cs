@@ -45,12 +45,8 @@ namespace opentuner
     {
         private static readonly object Sync = new object();
         private static readonly ModernTunerDiagnosticSnapshot[] Snapshots =
-        {
-            new ModernTunerDiagnosticSnapshot(),
-            new ModernTunerDiagnosticSnapshot(),
-            new ModernTunerDiagnosticSnapshot(),
-            new ModernTunerDiagnosticSnapshot()
-        };
+            System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(
+                System.Linq.Enumerable.Range(0, GlobalDefines.MaxReceivers), i => new ModernTunerDiagnosticSnapshot()));
 
         // Set on a NIM thread: its tuners 0 / 1 are stored as Unit * 2 + tuner (two USB receivers).
         [ThreadStatic] public static int Unit;

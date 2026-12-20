@@ -35,7 +35,7 @@ namespace opentuner
 
         public string BackendUdpTarget(int tuner)
         {
-            if (_settings == null || tuner < 0 || tuner >= 4) return "";
+            if (_settings == null || tuner < 0 || tuner >= GlobalDefines.MaxReceivers) return "";
             return _settings.streamer_udp_hosts[tuner] + ":" + _settings.streamer_udp_ports[tuner];
         }
 

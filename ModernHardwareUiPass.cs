@@ -562,7 +562,7 @@ namespace opentuner
 
             backend.BackendSourceData += delegate(int tuner, OTSourceData data, string description)
             {
-                if (data == null || tuner < 0 || tuner > 3 || form.IsDisposed) return;
+                if (data == null || tuner < 0 || tuner >= GlobalDefines.MaxReceivers || form.IsDisposed) return;
 
                 form.BeginInvoke((MethodInvoker)delegate
                 {

@@ -273,7 +273,7 @@ namespace opentuner
 
         private void AutoRecordUpdate(int rx, OTSourceData d)
         {
-            if (d == null || rx < 0 || rx >= 4 || _ts_recorders == null || rx >= _ts_recorders.Count || _ts_recorders[rx] == null) return;
+            if (d == null || rx < 0 || rx >= GlobalDefines.MaxReceivers || _ts_recorders == null || rx >= _ts_recorders.Count || _ts_recorders[rx] == null) return;
             if (opentuner.MediaSources.Network.StreamMix.IsStreamWindow(rx)) return;
             TSRecorder rec = _ts_recorders[rx];
             if (!d.demod_locked)
