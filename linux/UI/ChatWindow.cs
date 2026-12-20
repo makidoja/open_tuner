@@ -56,7 +56,8 @@ namespace OpenTuner.Linux.UI
             Title = ChannelTitle + " Chat";
             Icon = LTheme.AppIcon();
             Width = Math.Max(600, settings.ChatWidth); Height = Math.Max(400, settings.ChatHeight);
-            MinWidth = 900; MinHeight = 320;   // narrower makes the transcript unreadable
+            MinWidth = 640; MinHeight = 320;   // FitTopBar raises it to the top bar's width
+            SizeChanged += (o, e) => FitTopBar();
             Background = LTheme.B(LTheme.Bg);
             Topmost = settings.ChatStayOnTop;
 
@@ -79,9 +80,10 @@ namespace OpenTuner.Linux.UI
             // One line, left to right: nick, set nick, auto log on, stay on top,
             // dish, signal reports, connected. Wraps only if the window is narrow.
             // Left: nick and options. Right (from DISH on): dish, signal reports, connected.
-            var leftBar = new WrapPanel { Orientation = Orientation.Horizontal };
+            var leftBar = new StackPanel { Orientation = Orientation.Horizontal };
             var rightBar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var top = new DockPanel { Margin = new Thickness(10, 8, 10, 6) };
+            _leftBar = leftBar; _rightBar = rightBar;
             DockPanel.SetDock(rightBar, Dock.Right);
             top.Children.Add(rightBar);
             top.Children.Add(leftBar);
@@ -96,6 +98,11 @@ namespace OpenTuner.Linux.UI
             Add(LTheme.Label("NICK:", 12, true, LTheme.Muted), 6);
             Add(_nick, 6); Add(_setNick, 14);
             Add(autoLogin); Add(onTop, 14);
+            // SETTINGS: the signal report text (its {placeholders}) and the chat's text size.
+            var chatSettings = LTheme.Button("SETTINGS"); chatSettings.Height = 30;
+            ToolTip.SetTip(chatSettings, "Chat settings: the signal report text, the chat's text size");
+            chatSettings.Click += async (s, e) => await ShowSettings();
+            Add(chatSettings, 14);
             _dish = LTheme.TextBox(); _dish.Width = 70; _dish.Text = settings.ChatDish ?? ""; _dish.Watermark = "e.g. 1.2";
             _dish.LostFocus += (s, e) => _settings.ChatDish = (_dish.Text ?? "").Trim();
             target = rightBar;
@@ -231,6 +238,93 @@ namespace OpenTuner.Linux.UI
         {
             int n = _receivers();
             for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++) _report[rx].IsVisible = rx < n;
+            FitTopBar();
+        }
+
+        private StackPanel _leftBar, _rightBar;
+
+        /// <summary>
+        /// One line when both groups fit; otherwise dish, the RX A-H report buttons and "connected"
+        /// go on a line of their own under the nick and options (8 report buttons are ~500 px),
+        /// rather than squeezing the left group. The window is never narrower than the wider group.
+        /// </summary>
+        private void FitTopBar()
+        {
+            if (_leftBar == null) return;
+            var inf = new Size(double.PositiveInfinity, double.PositiveInfinity);
+            _leftBar.Measure(inf); _rightBar.Measure(inf);
+            double left = _leftBar.DesiredSize.Width, right = _rightBar.DesiredSize.Width;
+            double inner = (Bounds.Width > 0 ? Bounds.Width : Width) - 20;
+            bool stacked = left + right + 12 > inner;
+            DockPanel.SetDock(_rightBar, stacked ? Dock.Bottom : Dock.Right);
+            _rightBar.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            _rightBar.Margin = new Thickness(0, stacked ? 4 : 0, 0, 0);
+            MinWidth = Math.Max(640, Math.Max(left, right) + 30);
+        }
+
+        /// <summary>The signal report text, with its {placeholders}, an example and DEFAULT; the text size.</summary>
+        private async System.Threading.Tasks.Task ShowSettings()
+        {
+            var w = new Window
+            {
+                Title = "BATC Chat - Settings", Width = 760, SizeToContent = SizeToContent.Height, CanResize = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = LTheme.B(LTheme.Bg), Icon = LTheme.AppIcon()
+            };
+            var template = LTheme.TextBox();
+            template.Text = string.IsNullOrWhiteSpace(_settings.ChatSigReport) ? LinuxSettings.DefaultSigReport : _settings.ChatSigReport;
+            template.TextWrapping = TextWrapping.Wrap; template.MinHeight = 52;
+            var help = new TextBlock
+            {
+                FontFamily = new FontFamily("monospace"), FontSize = 12, Foreground = LTheme.B(LTheme.Text), LineHeight = 18,
+                Text = "{SN}     service (callsign)           {SP}     provider\n" +
+                       "{DBM}    D margin                      {MER}    MER (dB)\n" +
+                       "{MODCOD} modulation / FEC              {SR}     symbol rate (kS)\n" +
+                       "{FREQ}   frequency (MHz)               {TSERR}  TS errors since tuning\n" +
+                       "{CODEC}  codecs short, e.g. H.265/AAC   {VCODEC} video   {ACODEC} audio\n\n" +
+                       "Anything else is sent as typed. The dish size (DISH box) is added on the end as \"Dish: 1.2m\"."
+            };
+            var preview = new TextBlock { Foreground = LTheme.B(LTheme.Green), TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
+            var sample = new ReceiverStatus
+            {
+                ScanState = 2, Service = "M0CKE", Provider = "QO-100", Margin = "4.2", Mer = "9.3", Modcod = "QPSK 2/3",
+                VideoType = "H.265", AudioType = "AAC", SymbolRate = 333, FrequencyKHz = 10494750, TsErrors = 0
+            };
+            void ShowPreview() { preview.Text = BuildReport(template.Text, sample, (_dish.Text ?? "").Trim()); }
+            template.TextChanged += (o, e) => ShowPreview();
+            ShowPreview();
+            var font = new NumericUpDown { Minimum = 8, Maximum = 30, Increment = 1, Value = _settings.ChatFontSize, Width = 120, FormatString = "0" };
+            var reset = LTheme.Button("DEFAULT TEXT");
+            reset.Click += (o, e) => template.Text = LinuxSettings.DefaultSigReport;
+            var save = LTheme.Button("SAVE", true); save.Width = 90;
+            var cancel = LTheme.Button("CANCEL"); cancel.Width = 90;
+            bool ok = false;
+            save.Click += (o, e) => { ok = true; w.Close(); };
+            cancel.Click += (o, e) => w.Close();
+            var sizeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            sizeRow.Children.Add(Centre(LTheme.Label("Chat text size:", 12, false, LTheme.Text)));
+            sizeRow.Children.Add(font);
+            var buttons = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            right.Children.Add(save); right.Children.Add(cancel);
+            DockPanel.SetDock(right, Dock.Right);
+            buttons.Children.Add(right); buttons.Children.Add(new StackPanel { Children = { reset } });
+            var stack = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
+            stack.Children.Add(LTheme.Label("SIGNAL REPORT TEXT  (the RX A-H buttons)", 11.5, true, LTheme.Muted));
+            stack.Children.Add(template);
+            stack.Children.Add(help);
+            stack.Children.Add(LTheme.Label("EXAMPLE", 11.5, true, LTheme.Muted));
+            stack.Children.Add(preview);
+            stack.Children.Add(sizeRow);
+            stack.Children.Add(buttons);
+            w.Content = stack;
+            await w.ShowDialog(this);
+            if (!ok) return;
+            string t = (template.Text ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            _settings.ChatSigReport = t.Length == 0 ? LinuxSettings.DefaultSigReport : t;
+            _settings.ChatFontSize = (int)(font.Value ?? 12);
+            _chat.FontSize = Math.Max(9, _settings.ChatFontSize);
+            try { _settings.Save(); } catch (Exception ex) { Log.Warning(ex, "[BATC-CHAT] Could not save the settings"); }
+            Log.Information("[BATC-CHAT] Signal report text: {Template}", _settings.ChatSigReport);
         }
 
         // ------------------------------------------------------------ connection
