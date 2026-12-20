@@ -310,7 +310,7 @@ namespace opentuner
                 Font = new Font("Segoe UI", 10f), Margin = new Padding(0, 4, 0, 0)
             };
             nick.HandleCreated += delegate { SendMessage(nick.Handle, EM_SETCUEBANNER, (IntPtr)1, "callsign"); };
-            Button setNickButton = new Button { Name = "ModernChatSetNick", Text = "SET NICK", Width = 84, Height = RowHeight, Margin = Padding.Empty };
+            Button setNickButton = new Button { Name = "ModernChatSetNick", Text = "SET NICK", Width = 68, Height = RowHeight, Margin = Padding.Empty };
             StyleButton(setNickButton, Green, Green);
             setNickButton.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
             tips.SetToolTip(setNickButton, "Log in to the BATC chat with this nickname, or change it");
@@ -394,7 +394,9 @@ namespace opentuner
                 reports[i].Text = "RX " + (char)('A' + i);
                 StyleButton(reports[i], Text, Border);
                 reports[i].AutoEllipsis = false;
-                reports[i].Size = new Size(56, RowHeight);
+                reports[i].Size = new Size(44, RowHeight);
+                reports[i].Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold);
+                reports[i].Padding = Padding.Empty;
                 reports[i].Margin = Padding.Empty;
                 tips.SetToolTip(reports[i], "Put a signal report for RX " + (char)('A' + i) + " in the message box (and the clipboard)");
             }
@@ -413,7 +415,7 @@ namespace opentuner
             // ---- channel: QO-100 wideband or any BATC stream's chat
             Button channel = new Button { Name = "ModernChatChannel", Text = form.ChannelTitle + "  ▾", AutoSize = false, Height = RowHeight, Margin = Padding.Empty };
             StyleButton(channel, Text, Border);
-            channel.Width = Math.Max(120, TextRenderer.MeasureText(channel.Text, channel.Font).Width + 24);
+            channel.Width = Math.Max(100, TextRenderer.MeasureText(channel.Text, channel.Font).Width + 16);
             tips.SetToolTip(channel, "Chat channel: the QO-100 wideband chat or a BATC stream's chat");
             channel.Click += async delegate
             {
@@ -422,7 +424,7 @@ namespace opentuner
                 {
                     form.SwitchRoom(room, title);
                     channel.Text = form.ChannelTitle + "  ▾";
-                    channel.Width = Math.Max(120, TextRenderer.MeasureText(channel.Text, channel.Font).Width + 24);
+                    channel.Width = Math.Max(100, TextRenderer.MeasureText(channel.Text, channel.Font).Width + 16);
                 };
                 menu.Items.Add(WebChatForm.WidebandTitle, null, (s, e) => choose("", ""));
                 menu.Items.Add(new ToolStripSeparator());
@@ -446,24 +448,24 @@ namespace opentuner
             };
 
             add(Caption("CHAT:"), 4);
-            add(channel, 16);
+            add(channel, 10);
             add(Caption("NICK:"), 4);
-            add(RowField(nick, 130), 6);
-            add(setNickButton, 16);
+            add(RowField(nick, 120), 4);
+            add(setNickButton, 10);
             add(autoLogOn, 10);
-            if (onTop != null) add(onTop, 16);
-            Button chatSettings = new Button { Name = "ModernChatSettings", Text = "SETTINGS", Width = 84, Height = RowHeight, Margin = Padding.Empty };
+            if (onTop != null) add(onTop, 10);
+            Button chatSettings = new Button { Name = "ModernChatSettings", Text = "SETTINGS", Width = 70, Height = RowHeight, Margin = Padding.Empty };
             StyleButton(chatSettings, Text, Border);
             chatSettings.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
             tips.SetToolTip(chatSettings, "Chat settings: the signal report text, the chat's text size");
             chatSettings.Click += delegate { ShowChatSettings(form, settings); };
-            add(chatSettings, 16);
+            add(chatSettings, 10);
             target = rightBar;
             add(Caption("DISH (m):"), 4);
-            add(RowField(dish, 80), 16);
+            add(RowField(dish, 80), 10);
             add(Caption("SIG REPORT:"), 4);
             for (int i = 0; i < reports.Length; i++)
-                if (reports[i] != null) add(reports[i], i == reports.Length - 1 ? 16 : 6);
+                if (reports[i] != null) add(reports[i], i == reports.Length - 1 ? 10 : 4);
             add(connected, 0);
 
             form.Controls.Add(bar);
