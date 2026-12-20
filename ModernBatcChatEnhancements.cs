@@ -489,10 +489,16 @@ namespace opentuner
                     int leftNeed = oneLine(leftBar), rightNeed = oneLine(rightBar);
                     bool stacked = leftNeed + rightNeed + 12 > inner;
                     DockStyle dock = stacked ? DockStyle.Bottom : DockStyle.Right;
+                    // Sized by hand: an auto-sized panel kept the full width it had while docked at the
+                    // bottom when it went back to the right (maximised after a narrow window), and was
+                    // pushed off the edge.
+                    if (rightBar.AutoSize) rightBar.AutoSize = false;
                     if (rightBar.Dock != dock) rightBar.Dock = dock;
+                    int rightH = rightBar.GetPreferredSize(new Size(rightNeed + rightBar.Padding.Horizontal, 0)).Height;
+                    if (!stacked && rightBar.Width != rightNeed + rightBar.Padding.Horizontal) rightBar.Width = rightNeed + rightBar.Padding.Horizontal;
+                    if (rightBar.Height != rightH) rightBar.Height = rightH;
                     int leftWidth = Math.Max(100, stacked ? inner : inner - rightBar.Width);
                     int leftH = leftBar.GetPreferredSize(new Size(leftWidth, 0)).Height;
-                    int rightH = rightBar.PreferredSize.Height;
                     int want = (stacked ? leftH + rightH + 6 : Math.Max(leftH, rightH)) + bar.Padding.Vertical;
                     if (bar.Height != want) bar.Height = want;
                     // Never narrower than the wider group on its own line.
@@ -560,7 +566,8 @@ namespace opentuner
                 for (int i = 4; i < reports.Length; i++)
                     if (reports[i] != null) reports[i].Enabled = i < form.ReportTunerCount;
                 for (int i = 0; i < reports.Length; i++)
-                    if (reports[i] != null && reports[i].Visible != reports[i].Enabled) reports[i].Visible = reports[i].Enabled;
+                    if (reports[i] != null && reports[i].Visible != reports[i].Enabled) { reports[i].Visible = reports[i].Enabled; sizeBar(); }
+                sizeBar();   // "Connected" / "Not connected" changes the right group's width
             };
             stateTimer.Start();
         }
