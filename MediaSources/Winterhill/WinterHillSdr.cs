@@ -21,6 +21,10 @@ namespace opentuner.MediaSources.WinterHill
 
         private Process _sdrProcess;
         private bool _sdrStartedHere;
+        // The SDR's base port and receivers for this connection: its own settings, or the third unit's (RX 5-8).
+        private int _sdrBase = -1, _sdrReceivers = -1;
+        private int SdrBaseInUse => _sdrBase > 0 ? _sdrBase : _settings.SdrBasePort;
+        private int SdrReceiversInUse => _sdrReceivers > 0 ? Math.Min(4, _sdrReceivers) : SdrReceiverCount;
 
         public bool IsSdrOnThisPc
         {
@@ -100,8 +104,8 @@ namespace opentuner.MediaSources.WinterHill
         {
             var a = new StringBuilder();
             if (!string.IsNullOrWhiteSpace(_settings.SdrRadio)) a.Append(" --radio ").Append(_settings.SdrRadio.Trim());
-            a.Append(" --receivers ").Append(SdrReceiverCount);
-            a.Append(" --base ").Append(_settings.SdrBasePort);
+            a.Append(" --receivers ").Append(SdrReceiversInUse);
+            a.Append(" --base ").Append(SdrBaseInUse);
             if (_settings.SdrGainDb >= 0) a.Append(" --gain ").Append(_settings.SdrGainDb);
             if (_settings.SdrRateKsps > 0) a.Append(" --rate ").Append(_settings.SdrRateKsps * 1000);
             return a.ToString().Trim();
@@ -111,7 +115,7 @@ namespace opentuner.MediaSources.WinterHill
         public bool StartSdr(out string error)
         {
             error = "";
-            int controlPort = _settings.SdrBasePort + 21;
+            int controlPort = SdrBaseInUse + 21;
             if (!UdpPortFree(controlPort))
             {
                 // Started by hand, or left over from a previous run: use it.
@@ -197,7 +201,7 @@ namespace opentuner.MediaSources.WinterHill
                     using (var u = new UdpClient())
                     {
                         byte[] quit = Encoding.ASCII.GetBytes("quit");
-                        u.Send(quit, quit.Length, new IPEndPoint(IPAddress.Loopback, _settings.SdrBasePort + 21));
+                        u.Send(quit, quit.Length, new IPEndPoint(IPAddress.Loopback, SdrBaseInUse + 21));
                     }
                     if (!p.WaitForExit(6000))
                     {

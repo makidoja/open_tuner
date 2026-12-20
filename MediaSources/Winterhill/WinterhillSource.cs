@@ -2,6 +2,7 @@
 using opentuner.Utilities;
 using Serilog;
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -28,9 +29,9 @@ namespace opentuner.MediaSources.WinterHill
         private CircularBuffer[] udp_buffer; // = new CircularBuffer(GlobalDefines.CircularBufferStartingCapacity);
         public CircularBuffer[] ts_data_queue; // = new CircularBuffer(GlobalDefines.CircularBufferStartingCapacity);
 
-        private OTMediaPlayer[] _media_player = new OTMediaPlayer[4];
-        private TSRecorder[] _recorders = new TSRecorder[4];
-        private TSUdpStreamer[] _streamer = new TSUdpStreamer[4];
+        private OTMediaPlayer[] _media_player = new OTMediaPlayer[MaxRx];
+        private TSRecorder[] _recorders = new TSRecorder[MaxRx];
+        private TSUdpStreamer[] _streamer = new TSUdpStreamer[MaxRx];
         private List<TunerControlForm> _tuner_forms;
 
         private int ts_devices = 4;
@@ -41,39 +42,41 @@ namespace opentuner.MediaSources.WinterHill
         private string _LocalIp = "";
         private List<string> _detectedIps = new List<string>();
 
-        private int[] _current_frequency = new int[4] {0, 0, 0, 0};
+        private int[] _current_frequency = new int[MaxRx];
         // Frequency (baseband kHz) requested by this app and not yet confirmed by
         // a status packet. PicoTuner status ($6) can keep reporting the previous
         // frequency after a retune; until it reports the requested one, the
         // requested value is shown (0 = nothing pending).
-        private int[] _pending_frequency = new int[4] { 0, 0, 0, 0 };
-        private bool[] _pending_mismatch_logged = new bool[4];
-        private int[] _current_offset = new int[4] { 0, 0, 0, 0 };
-        private int[] _current_sr = new int[4] { 0, 0, 0, 0 };
+        private int[] _pending_frequency = new int[MaxRx];
+        private bool[] _pending_mismatch_logged = new bool[MaxRx];
+        private int[] _current_offset = new int[MaxRx];
+        private int[] _current_sr = new int[MaxRx];
 
-        private string[] last_service_name = new string[4] { "", "", "", "" };
-        private string[] last_service_provider = new string[4] { "", "", "", "" };
-        private string[] last_dbm = new string[4] { "", "", "", "" };
-        private string[] last_mer = new string[4] { "", "", "", "" };
+        private string[] last_service_name = System.Linq.Enumerable.Repeat("", MaxRx).ToArray();
+        private string[] last_service_provider = System.Linq.Enumerable.Repeat("", MaxRx).ToArray();
+        private string[] last_dbm = System.Linq.Enumerable.Repeat("", MaxRx).ToArray();
+        private string[] last_mer = System.Linq.Enumerable.Repeat("", MaxRx).ToArray();
 
         // Actual transport bytes observed on the local four UDP TS sockets.
-        private readonly long[] tsReceivedBytes = new long[4];
-        private readonly long[] tsSampleBytes = new long[4];
-        private readonly DateTime[] tsSampleAt = new DateTime[4];
-        private readonly double[] tsActualMbps = new double[4];
-        private readonly object[] tsSampleLocks = new object[] { new object(), new object(), new object(), new object() };
-        private readonly string[] receivedVideoCodec = new string[4];
-        private readonly string[] receivedVideoResolution = new string[4];
-        private readonly string[] receivedAudioCodec = new string[4];
-        private readonly string[] receivedAudioRate = new string[4];
+        private readonly long[] tsReceivedBytes = new long[MaxRx];
+        private readonly long[] tsSampleBytes = new long[MaxRx];
+        private readonly DateTime[] tsSampleAt = new DateTime[MaxRx];
+        private readonly double[] tsActualMbps = new double[MaxRx];
+        private readonly object[] tsSampleLocks = System.Linq.Enumerable.Range(0, MaxRx).Select(i => new object()).ToArray();
+        private readonly string[] receivedVideoCodec = new string[MaxRx];
+        private readonly string[] receivedVideoResolution = new string[MaxRx];
+        private readonly string[] receivedAudioCodec = new string[MaxRx];
+        private readonly string[] receivedAudioRate = new string[MaxRx];
         
-        private int[] demodstate = new int[4] {0, 0, 0, 0};
+        private int[] demodstate = new int[MaxRx];
 
-        private bool[] playing = new bool[4] {false, false, false, false};
+        private bool[] playing = new bool[MaxRx];
 
         bool _videoPlayersReady = false;
 
         int hw_device = 1;
+
+        internal const int MaxRx = WinterHillSettings.MaxReceivers;
 
         public WinterHillSource()
         {
@@ -81,6 +84,7 @@ namespace opentuner.MediaSources.WinterHill
             _settings = new WinterHillSettings();
             _settingsManager = new SettingsManager<WinterHillSettings>("winterhill_settings");
             _settings = _settingsManager.LoadSettings(_settings);
+            _settings.Normalize();
         }
 
 
@@ -106,8 +110,10 @@ namespace opentuner.MediaSources.WinterHill
                 }
             }
 
-            for (int c = 0; c < 4; c++)
+            for (int c = 0; c < MaxRx; c++)
                 _current_offset[c] = (int)_settings.DefaultOffset[c];
+            _units.Clear();
+            _sdrBase = _sdrReceivers = -1;
 
             // connect interface
             switch (defaultInterface)
@@ -154,7 +160,20 @@ namespace opentuner.MediaSources.WinterHill
                             return -1;
                         }
                     }
-                    ts_devices = dualPico ? 4 : 2;
+                    AddUnit("PicoTuner 1", _settings.WinterHillUdpHost, udp_port, 2, true, false);
+                    if (dualPico)
+                        AddUnit("PicoTuner 2", _settings.SecondPicoTunerUdpHost, _settings.SecondPicoTunerUdpBasePort, 2, true, false);
+                    if (_settings.ThirdUnitKind != 0)
+                    {
+                        string thirdError;
+                        if (!AddThirdUnit(out thirdError))
+                        {
+                            Log.Error("Third unit (RX 5-8): " + thirdError);
+                            MessageBox.Show(thirdError + "\n\nConnecting without it.", "DATV-OT - receivers 5-8", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }
+                    }
+                    ts_devices = 0;
+                    foreach (var u in _units) ts_devices += u.Count;
                     hw_device = 2;
                     UDPSetVoltage(0, _settings.LNBVoltage[0]);
                     UDPSetVoltage(1, _settings.LNBVoltage[1]);
@@ -164,8 +183,8 @@ namespace opentuner.MediaSources.WinterHill
                         UDPSetVoltage(2, _settings.SecondPicoTunerLNBVoltage[0]);
                         UDPSetVoltage(3, _settings.SecondPicoTunerLNBVoltage[1]);
                     }
-                    Log.Information("PicoTuner Ethernet mode: {Count} receivers, second unit enabled={Dual}",
-                        ts_devices, dualPico);
+                    Log.Information("PicoTuner Ethernet mode: {Count} receivers, second unit enabled={Dual}, third unit {Third}",
+                        ts_devices, dualPico, _settings.ThirdUnitKind == 2 ? "SDR" : _settings.ThirdUnitKind == 1 ? "Winter Hill" : "none");
                     break;
             }
 
@@ -173,17 +192,16 @@ namespace opentuner.MediaSources.WinterHill
                 SetFrequency(c, _settings.DefaultFrequency[c], _settings.DefaultSR[c], true);
 
             // open udp ts ports
-            udp_clients = new UDPClient[4];
-            ts_threads = new TSThread[4];
-            ts_thread_t = new Thread[4];
-            ts_data_queue = new CircularBuffer[4];
-            udp_buffer = new CircularBuffer[4];
+            udp_clients = new UDPClient[MaxRx];
+            ts_threads = new TSThread[MaxRx];
+            ts_thread_t = new Thread[MaxRx];
+            ts_data_queue = new CircularBuffer[MaxRx];
+            udp_buffer = new CircularBuffer[MaxRx];
 
             for (int c = 0; c < ts_devices; c++)
             {
-                int port = _settings.DefaultInterface == 2 && _settings.SecondPicoTunerEnabled && c >= 2
-                    ? _settings.SecondPicoTunerUdpBasePort + 41 + (c - 2)
-                    : udp_port + 41 + c;
+                WhUnit unit = MultiUnit ? UnitFor(c) : null;
+                int port = unit != null ? unit.BasePort + 41 + (c - unit.First) : udp_port + 41 + c;
 
                 Log.Information("TS UDP Ports: " + port.ToString());
 
@@ -191,21 +209,14 @@ namespace opentuner.MediaSources.WinterHill
                 ts_data_queue[c] = new CircularBuffer(GlobalDefines.CircularBufferStartingCapacity);
 
                 udp_clients[c] = new UDPClient(port, c);
-                udp_clients[c].LoopbackOnly = ReceiverOnThisPc;
+                udp_clients[c].LoopbackOnly = unit != null ? unit.Local : ReceiverOnThisPc;
                 udp_clients[c].ConnectionStatusChanged += WinterHillSource_ConnectionStatusChanged;
                 udp_clients[c].DataReceived += WinterHillSource_DataReceived;
                 udp_clients[c].Connect();
 
-                FlushTS flush_ts = null;
-                ReadTS read_ts = null;
-
-                switch(c)
-                {
-                    case 0: flush_ts = FlushTS0; read_ts = ReadTS0; break;
-                    case 1: flush_ts = FlushTS1; read_ts = ReadTS1; break;
-                    case 2: flush_ts = FlushTS2; read_ts = ReadTS2; break;
-                    case 3: flush_ts = FlushTS3; read_ts = ReadTS3; break;
-                }
+                int id = c;
+                FlushTS flush_ts = () => udp_buffer[id].Clear();
+                ReadTS read_ts = (ref byte[] data, ref uint dataRead) => ReadTSGeneric(id, ref data, ref dataRead);
 
 
                 ts_threads[c] = new TSThread(ts_data_queue[c], flush_ts, read_ts, "WH TS" + c.ToString());
@@ -311,6 +322,9 @@ namespace opentuner.MediaSources.WinterHill
                     DisconnectWebsockets();
                     break;
                 case 2: // udp pico wh
+                    DisconnectWinterHillUDP();
+                    if (ThirdUnitIsSdr) StopSdr();   // the SDR as RX 5-8
+                    break;
                 case 3: // standard Winter Hill UDP
                     DisconnectWinterHillUDP();
                     break;
@@ -411,8 +425,9 @@ namespace opentuner.MediaSources.WinterHill
             switch (hw_device)
             {
                 case 1: return "WinterHill (ZR6TG Variant)";
-                case 2: return _settings.SecondPicoTunerEnabled ?
-                    "Dual PicoTuner Ethernet (4 RX)" : "PicoTuner (G4EWJ Ethernet WH)";
+                case 2:
+                    if (_units.Count > 2) return "PicoTuners + " + _units[_units.Count - 1].Name + " (" + ts_devices + " RX)";
+                    return _settings.SecondPicoTunerEnabled ? "Dual PicoTuner Ethernet (4 RX)" : "PicoTuner (G4EWJ Ethernet WH)";
                 case 3: return "Winter Hill UDP (BATC 4 RX)";
             }
 

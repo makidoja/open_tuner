@@ -14,7 +14,7 @@ namespace opentuner.MediaSources.WinterHill
     {
         private Control _parent;
 
-        private DynamicPropertyGroup[] _tuner_properties = new DynamicPropertyGroup[4];
+        private DynamicPropertyGroup[] _tuner_properties = new DynamicPropertyGroup[MaxRx];
         private DynamicPropertyGroup _source_properties;
 
         ContextMenuStrip _genericContextStrip;
@@ -412,83 +412,24 @@ namespace opentuner.MediaSources.WinterHill
 
         private void WinterHillSource_OnMediaButtonPressed(string key, int function)
         {
-            switch(key)
-            {
-                case "media_controls_0":
-                    MediaControlsHandler(0, function);
-                    break;
-                case "media_controls_1":
-                    MediaControlsHandler(1, function);
-                    break;
-                case "media_controls_2":
-                    MediaControlsHandler(2, function);
-                    break;
-                case "media_controls_3":
-                    MediaControlsHandler(3, function);
-                    break;
-            }
+            int rx;
+            if (key != null && key.StartsWith("media_controls_") && int.TryParse(key.Substring(15), out rx) && rx >= 0 && rx < MaxRx)
+                MediaControlsHandler(rx, function);
         }
 
-        private bool[] muted = new bool[] {true, true, true, true};
-        private int[] preMute = new int[] { 50, 50, 50, 50 };
-        private int[] indicatorStatus = new int[] {0, 0, 0, 0};
+        private bool[] muted = System.Linq.Enumerable.Repeat(true, MaxRx).ToArray();
+        private int[] preMute = System.Linq.Enumerable.Repeat(50, MaxRx).ToArray();
+        private int[] indicatorStatus = new int[MaxRx];
 
         private void WinterHillSource_OnSlidersChanged(string key, int value)
         {
-            // TODO: pull in id and simplify
-            switch(key)
-            {
-                case "volume_slider_0":
-                    _settings.DefaultMuted[0] = muted[0] = false;
-                    if (_media_player.Count() > 0 )
-                        _media_player[0]?.SetVolume(value);
-                    _settings.DefaultVolume[0] = (byte)value;
-                    _tuner_properties[0].UpdateMuteButtonColor("media_controls_0", Color.Transparent);
-                    break;
-                case "volume_slider_1":
-                    _settings.DefaultMuted[1] = muted[1] = false;
-                    if (_media_player.Count() > 1)
-                        _media_player[1]?.SetVolume(value);
-                    _settings.DefaultVolume[1] = (byte)value;
-                    _tuner_properties[1].UpdateMuteButtonColor("media_controls_1", Color.Transparent);
-                    break;
-                case "volume_slider_2":
-                    _settings.DefaultMuted[2] = muted[2] = false;
-                    if (_media_player.Count() > 2)
-                        _media_player[2]?.SetVolume(value);
-                    _settings.DefaultVolume[2] = (byte)value;
-                    _tuner_properties[2].UpdateMuteButtonColor("media_controls_2", Color.Transparent);
-                    break;
-                case "volume_slider_3":
-                    _settings.DefaultMuted[3] = muted[3] = false;
-                    if (_media_player.Count() > 3)
-                        _media_player[3]?.SetVolume(value);
-                    _settings.DefaultVolume[3] = (byte)value;
-                    _tuner_properties[3].UpdateMuteButtonColor("media_controls_3", Color.Transparent);
-                    break;
-            }
-        }
-
-        private void UpdateMediaProperties(int player, MediaStatus media_status)
-        {
-            int tuner = player + 1;
-
-            _tuner_properties[player].UpdateTitle("Tuner " + tuner.ToString() + " - " + _media_player[player].GetName());
-
-            string video_res = media_status.VideoWidth.ToString() + " x " + media_status.VideoHeight.ToString();
-            string audio_rate = media_status.AudioRate.ToString("#,##0") + " Hz, " + media_status.AudioChannels.ToString() + " channels";
-
-            _tuner_properties[player].UpdateValue("video_codec", media_status.VideoCodec);
-            _tuner_properties[player].UpdateValue("video_resolution", video_res);
-            _tuner_properties[player].UpdateValue("audio_codec", media_status.AudioCodec);
-            _tuner_properties[player].UpdateValue("audio_rate", audio_rate);
-
-            // Forward real decoder metadata to the modern TS Info view.
-            receivedVideoCodec[player] = media_status.VideoCodec ?? "";
-            receivedVideoResolution[player] = media_status.VideoWidth > 0 && media_status.VideoHeight > 0
-                ? video_res : "";
-            receivedAudioCodec[player] = media_status.AudioCodec ?? "";
-            receivedAudioRate[player] = media_status.AudioRate > 0 ? audio_rate : "";
+            int rx;
+            if (key == null || !key.StartsWith("volume_slider_") || !int.TryParse(key.Substring(14), out rx) || rx < 0 || rx >= MaxRx)
+                return;
+            _settings.DefaultMuted[rx] = muted[rx] = false;
+            _media_player[rx]?.SetVolume(value);
+            _settings.DefaultVolume[rx] = (byte)value;
+            _tuner_properties[rx]?.UpdateMuteButtonColor("media_controls_" + rx, Color.Transparent);
         }
 
         private void UpdateInfo(monitorMessage mm)

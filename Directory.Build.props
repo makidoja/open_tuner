@@ -36,6 +36,7 @@
     <Compile Include="ModernLastHeard.cs" Condition="Exists('ModernLastHeard.cs')" />
     <Compile Include="ProcessCleanup.cs" Condition="Exists('ProcessCleanup.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillSdr.cs" Condition="Exists('MediaSources\Winterhill\WinterHillSdr.cs')" />
+    <Compile Include="MediaSources\Winterhill\WinterHillUnits.cs" Condition="Exists('MediaSources\Winterhill\WinterHillUnits.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillModernSupport.cs" Condition="Exists('MediaSources\Winterhill\WinterHillModernSupport.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillModernHardware.cs" Condition="Exists('MediaSources\Winterhill\WinterHillModernHardware.cs')" />
     <Compile Include="MediaSources\Winterhill\WinterHillModernSignalInfo.cs" Condition="Exists('MediaSources\Winterhill\WinterHillModernSignalInfo.cs')" />

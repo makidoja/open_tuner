@@ -135,19 +135,18 @@ namespace opentuner.MediaSources.WinterHill
 
         private int GetPicoBasePort(int receiver)
         {
-            return DualPicoEnabled && receiver >= 2 ?
-                _settings.SecondPicoTunerUdpBasePort : UdpBasePortSetting;
+            return MultiUnit ? UnitFor(receiver).BasePort : UdpBasePortSetting;
         }
 
         private int GetPicoLocalReceiver(int receiver)
         {
-            return DualPicoEnabled ? receiver % 2 : receiver;
+            return MultiUnit ? receiver - UnitFor(receiver).First : receiver;
         }
 
         private string GetRuntimeUdpHost(int receiver = 0)
         {
-            if (DualPicoEnabled)
-                return receiver >= 2 ? _settings.SecondPicoTunerUdpHost : _settings.WinterHillUdpHost;
+            if (MultiUnit)
+                return UnitFor(receiver).Host;
             if (!string.IsNullOrWhiteSpace(runtimeUdpHost))
                 return runtimeUdpHost;
             return UdpHostSetting;
@@ -160,7 +159,7 @@ namespace opentuner.MediaSources.WinterHill
         {
             get
             {
-                if (DualPicoEnabled || _settings == null) return false;
+                if (MultiUnit || DualPicoEnabled || _settings == null) return false;
                 string h = (UdpHostSetting ?? "").Trim();
                 if (h.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
                 IPAddress a;
@@ -176,23 +175,19 @@ namespace opentuner.MediaSources.WinterHill
             // Each PicoTuner sends two receiver status sections on its own
             // base+1 port. Keep their local IDs separate, then map into
             // global RX A/B (unit 1) and C/D (unit 2).
-            if (DualPicoEnabled)
+            if (MultiUnit)
             {
-                winterHillStatusClients = new UDPClient[2];
-                int[] statusPorts = new int[]
+                // One status listener per unit, on its base+1 (the listener's ID is the unit).
+                winterHillStatusClients = new UDPClient[_units.Count];
+                foreach (var u in _units)
                 {
-                    _settings.WinterHillUdpBasePort + 1,
-                    _settings.SecondPicoTunerUdpBasePort + 1
-                };
-                for (int unit = 0; unit < 2; unit++)
-                {
-                    UDPClient listener = new UDPClient(statusPorts[unit], unit);
+                    UDPClient listener = new UDPClient(u.BasePort + 1, u.Index);
+                    listener.LoopbackOnly = u.Local;
                     listener.DataReceived += Longmynd_status_DataReceived;
                     listener.ConnectionStatusChanged += Longmynd_status_ConnectionStatusChanged;
-                    winterHillStatusClients[unit] = listener;
+                    winterHillStatusClients[u.Index] = listener;
                     listener.Connect();
-                    Log.Information("PicoTuner {Unit} status listening on UDP {Port}",
-                        unit + 1, statusPorts[unit]);
+                    Log.Information("{Unit} status listening on UDP {Port}", u.Name, u.BasePort + 1);
                 }
             }
             else
@@ -240,7 +235,7 @@ namespace opentuner.MediaSources.WinterHill
             // Windows PC's own LAN address. Reception can still work in that situation
             // because status/TS arrive inbound, while control commands silently go nowhere.
             UDPClient statusClient = sender as UDPClient;
-            if (!DualPicoEnabled && statusClient != null &&
+            if (!MultiUnit && statusClient != null &&
                 !string.IsNullOrWhiteSpace(statusClient.LastRemoteAddress))
             {
                 string detectedHost = statusClient.LastRemoteAddress;
@@ -257,10 +252,11 @@ namespace opentuner.MediaSources.WinterHill
             {
             var data = Encoding.ASCII.GetString(e);
 
-            int sourceUnit = DualPicoEnabled && statusClient != null ? statusClient.getID() : 0;
-            if (DualPicoEnabled)
+            int sourceUnit = MultiUnit && statusClient != null ? statusClient.getID() : 0;
+            WhUnit statusUnit = MultiUnit && sourceUnit >= 0 && sourceUnit < _units.Count ? _units[sourceUnit] : null;
+            if (MultiUnit)
             {
-                if (statusClient == null || sourceUnit < 0 || sourceUnit > 1)
+                if (statusClient == null || statusUnit == null)
                     return;
                 // The local destination UDP port identifies the device.
                 // PicoTuner firmware can report a different source address
@@ -268,18 +264,16 @@ namespace opentuner.MediaSources.WinterHill
                 // equality check here silently discarded every RX C/D packet.
                 // Keep distinct local ports and receiver ID ranges as the
                 // routing boundary; log any sender-IP discrepancy for diagnosis.
-                string expectedHost = sourceUnit == 0 ? _settings.WinterHillUdpHost :
-                    _settings.SecondPicoTunerUdpHost;
+                string expectedHost = statusUnit.Host;
                 if (!string.IsNullOrWhiteSpace(statusClient.LastRemoteAddress) &&
                     !string.Equals(statusClient.LastRemoteAddress, expectedHost,
                     StringComparison.OrdinalIgnoreCase))
                 {
-                    Log.Debug("Dual PicoTuner {Unit} status received from {Sender}, configured IP {Configured}; mapping by local UDP port and RX ID",
-                        sourceUnit + 1, statusClient.LastRemoteAddress, expectedHost);
+                    Log.Debug("{Unit} status received from {Sender}, configured IP {Configured}; mapping by local UDP port and RX ID",
+                        statusUnit.Name, statusClient.LastRemoteAddress, expectedHost);
                 }
             }
-            int udp_base_port = DualPicoEnabled && sourceUnit == 1 ?
-                _settings.SecondPicoTunerUdpBasePort : UdpBasePortSetting;
+            int udp_base_port = statusUnit != null ? statusUnit.BasePort : UdpBasePortSetting;
 
             LogWhRawStatusPacket(sourceUnit, data);
 
@@ -288,7 +282,7 @@ namespace opentuner.MediaSources.WinterHill
             monitorMessage mm = new monitorMessage();
             mm.type = "RX";
             mm.timestamp = 0;
-            int receiverCount = _settings.DefaultInterface == 3 || DualPicoEnabled ? 4 :
+            int receiverCount = MultiUnit ? ts_devices : _settings.DefaultInterface == 3 ? 4 :
                 _settings.DefaultInterface == 4 ? SdrReceiverCount : 2;
             mm.rx = new ReceiverMessage[receiverCount + 1];
             for (int i = 0; i < mm.rx.Length; i++)
@@ -337,8 +331,8 @@ namespace opentuner.MediaSources.WinterHill
                             break;
                         }
                         int localReceiver = reportedReceiver - receiver_num;
-                        receiver = DualPicoEnabled ? sourceUnit * 2 + localReceiver : localReceiver;
-                        if (localReceiver < 1 || (DualPicoEnabled && localReceiver > 2) ||
+                        receiver = statusUnit != null ? statusUnit.First + localReceiver : localReceiver;
+                        if (localReceiver < 1 || (statusUnit != null && localReceiver > statusUnit.Count) ||
                             receiver < 1 || receiver > receiverCount)
                         {
                             Log.Warning("WinterHill status rejected: reported RX={Reported}, base={Base}, decoded={Decoded}, expected 1..{Count}",
@@ -348,9 +342,9 @@ namespace opentuner.MediaSources.WinterHill
                         }
                         receiverIdentified = true;
                         mm.rx[receiver].rx = receiver;
-                        if (DualPicoEnabled && sourceUnit == 1)
-                            Log.Debug("PicoTuner 2 status mapped local RX{Local} to OpenTuner RX{Global}",
-                                localReceiver, receiver);
+                        if (statusUnit != null && statusUnit.Index > 0)
+                            Log.Debug("{Unit} status mapped local RX{Local} to OpenTuner RX{Global}",
+                                statusUnit.Name, localReceiver, receiver);
                         // Some firmware sends status in partial batches. Do not
                         // treat an omitted $1 demod state as a loss of lock.
                         mm.rx[receiver].scanstate = demodstate[receiver - 1];
@@ -555,7 +549,9 @@ namespace opentuner.MediaSources.WinterHill
             // at base+20. Base+21/+22 are MiniTioune-format receiver ports.
             // Preserve the proven PicoTuner 1 path while fixing PicoTuner 2,
             // whose TS targets remain 0.0.0.0 after commands to 9821/9822.
-            int base_port = DualPicoEnabled && device >= 2 ?
+            // (PicoTuner 2 takes its commands on base+20.)
+            WhUnit cmdUnit = MultiUnit ? UnitFor(device) : null;
+            int base_port = cmdUnit != null && cmdUnit.Pico && cmdUnit.Index == 1 ?
                 physicalBase + 20 : physicalBase + 21 + physicalDevice;
             int receiver_num = (physicalBase % 100) + 1 + physicalDevice;
             string controlHost = GetRuntimeUdpHost(device);

@@ -56,6 +56,34 @@
         public bool AutoMoveSecondPicoBasePort = true;
 
 
+        // A third unit for RX 5-8 with the PicoTuners (up to 8 receivers, after DH1RK's OpenReceiver):
+        // 0 none, 1 a BATC Winter Hill on the network (4 RX), 2 the SDR on this PC (sdrwh, 1-4 RX).
+        public int ThirdUnitKind = 0;
+        public string ThirdUnitHost = "";
+        public int ThirdUnitBasePort = 10100;
+        public int ThirdUnitSdrReceivers = 4;
+
+        public const int MaxReceivers = 8;
+
+        // Settings saved for 4 receivers: one per receiver for all 8 (copies of RX 1's).
+        public void Normalize()
+        {
+            RFPort = Pad(RFPort, 0u);
+            DefaultFrequency = Pad(DefaultFrequency, 10491500u);
+            DefaultSR = Pad(DefaultSR, 1500u);
+            DefaultOffset = Pad(DefaultOffset, 9750000u);
+            DefaultVolume = Pad(DefaultVolume, 50u);
+            DefaultMuted = Pad(DefaultMuted, true);
+        }
+
+        private static T[] Pad<T>(T[] a, T fill)
+        {
+            if (a != null && a.Length >= MaxReceivers) return a;
+            var r = new T[MaxReceivers];
+            for (int i = 0; i < r.Length; i++) r[i] = a != null && i < a.Length ? a[i] : (a != null && a.Length > 0 ? a[0] : fill);
+            return r;
+        }
+
         // SDR on this PC (DefaultInterface 4): sdrwh.exe turns one SDR into a Winter Hill on
         // 127.0.0.1, with OnAir's DVB-S/S2 receiver.
         public string SdrRadio = "sdrplay";     // sdrplay, rtl, pluto, hackrf, lime, airspy, or "" for the first found
