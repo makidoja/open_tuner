@@ -31,7 +31,7 @@ namespace OpenTuner.Linux.Core
 
         public readonly bool[] Enabled = new bool[Receivers];
         public readonly bool[] Rotate = new bool[Receivers];
-        public readonly string[] State = { "OFF", "OFF", "OFF", "OFF" };
+        public readonly string[] State = System.Linq.Enumerable.Repeat("OFF", Receivers).ToArray();
 
         /// <summary>(rx, downlink kHz, detected kS) — the window snaps the SR and tunes.</summary>
         public event Action<int, long, int> TuneRequested;

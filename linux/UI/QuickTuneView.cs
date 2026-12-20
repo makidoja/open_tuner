@@ -44,7 +44,7 @@ namespace OpenTuner.Linux.UI
         private string _status = "BATC wideband spectrum - connecting...";
         private Point _mouse = new Point(-1, -1);
         private int _receivers = 2;
-        private readonly double[] _rxMHz = { double.NaN, double.NaN, double.NaN, double.NaN };
+        private readonly double[] _rxMHz = Enumerable.Repeat(double.NaN, LinuxSettings.MaxReceivers).ToArray();
         private readonly bool[] _rxLocked = new bool[LinuxSettings.MaxReceivers];
         private readonly string[] _rxName = Enumerable.Repeat("", LinuxSettings.MaxReceivers).ToArray();
 
