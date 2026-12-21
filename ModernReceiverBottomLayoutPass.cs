@@ -568,6 +568,9 @@ namespace opentuner
         /// <summary>Tiles: a click on the header chooses the receiver for the top panel's tabs (its header
         /// lights up); the chosen receiver's information panel moves into the top panel while a tab other
         /// than SPECTRUM is open, and goes back to its own (hidden) place otherwise.</summary>
+        private static readonly HashSet<Control> tileFrameHooked = new HashSet<Control>();
+        private static readonly bool[] tileFrameShown = new bool[GlobalDefines.MaxReceivers];
+
         private static void LayoutTileDetails(Panel controls, Panel tunerBox, Panel header, int tuner)
         {
             ModernConceptForm form = layoutForm;
@@ -580,10 +583,32 @@ namespace opentuner
                 c.Cursor = Cursors.Hand;
             }
             bool chosen = form.DetailsTuner == tuner;
-            Color back = chosen ? Color.FromArgb(28, 56, 86) : Color.FromArgb(14, 30, 48);
+            // The chosen receiver: a frame round its tile in its own colour (as on Linux), not a
+            // lighter header.
+            Color back = Color.FromArgb(14, 30, 48);
             if (header.BackColor != back) header.BackColor = back;
             foreach (Control c in header.Controls)   // the volume slider paints its own back
                 if (c is TrackBar && c.BackColor != back) c.BackColor = back;
+            Panel card = header.Parent as Panel;
+            if (card != null)
+            {
+                if (tileFrameHooked.Add(card))
+                {
+                    int rx = tuner;
+                    card.Paint += delegate(object sender, PaintEventArgs e)
+                    {
+                        ModernConceptForm f = layoutForm;
+                        if (f == null || !f.TileMode || f.DetailsTuner != rx) return;
+                        Color colour = ModernLastHeard.RxColours[rx % ModernLastHeard.RxColours.Length];
+                        using (var pen = new Pen(colour, 3f))
+                        {
+                            Rectangle r = card.ClientRectangle;
+                            e.Graphics.DrawRectangle(pen, r.X + 1, r.Y + 1, r.Width - 3, r.Height - 3);
+                        }
+                    };
+                }
+                if (tileFrameShown[tuner] != chosen) { tileFrameShown[tuner] = chosen; card.Invalidate(); }
+            }
 
             Panel host = ModernBatcSpectrumPass.DetailsHost;
             bool show = chosen && host != null && form.DetailsPage >= 0;
