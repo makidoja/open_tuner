@@ -305,7 +305,9 @@ namespace OpenTuner.Linux.Core
         {
             FrequencyKHz = Fit(FrequencyKHz, MaxReceivers, 10491500L);
             SymbolRate = Fit(SymbolRate, MaxReceivers, 1500);
-            OffsetKHz = Fit(OffsetKHz, MaxReceivers, 9750000L);
+            // New receivers (E-H after an upgrade) take RX A's LNB offset, not 9750000: with a
+            // calibrated LO the default put them hundreds of kHz off frequency.
+            OffsetKHz = Fit(OffsetKHz, MaxReceivers, OffsetKHz != null && OffsetKHz.Length > 0 && OffsetKHz[0] > 0 ? OffsetKHz[0] : 9750000L);
             RfPort = Fit(RfPort, MaxReceivers, 0);
             Volume = Fit(Volume, MaxReceivers, 70);
             Muted = Fit(Muted, MaxReceivers, false);
