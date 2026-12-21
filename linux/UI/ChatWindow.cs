@@ -79,12 +79,9 @@ namespace OpenTuner.Linux.UI
                 Height = 30, MinWidth = 124, Padding = new Thickness(10, 0),
                 Background = LTheme.B(Color.FromRgb(75, 84, 95)), BorderBrush = LTheme.B(Color.FromRgb(108, 119, 131))
             };
-            var autoLogin = LTheme.Check("Auto log on");
-            autoLogin.IsChecked = settings.ChatAutoLogin;
-            autoLogin.IsCheckedChanged += (s, e) => _settings.ChatAutoLogin = autoLogin.IsChecked == true;
-            var onTop = LTheme.Check("Stay on top");
-            onTop.IsChecked = settings.ChatStayOnTop;
-            onTop.IsCheckedChanged += (s, e) => { _settings.ChatStayOnTop = onTop.IsChecked == true; Topmost = _settings.ChatStayOnTop; };
+            // Latching buttons: green (as CONNECTED) when on.
+            var autoLogin = Latch("AUTO LOG ON", settings.ChatAutoLogin, on => _settings.ChatAutoLogin = on);
+            var onTop = Latch("STAY ON TOP", settings.ChatStayOnTop, on => { _settings.ChatStayOnTop = on; Topmost = on; });
 
 
             // One line, left to right: nick, set nick, auto log on, stay on top,
@@ -107,7 +104,7 @@ namespace OpenTuner.Linux.UI
             Add(_channel, 10);
             Add(LTheme.Label("NICK:", 12, true, LTheme.Muted), 6);
             Add(_nick, 4); Add(_setNick, 10);
-            Add(autoLogin); Add(onTop, 10);
+            Add(autoLogin, 10);
             // SETTINGS: the signal report text (its {placeholders}) and the chat's text size.
             var chatSettings = LTheme.Button("SETTINGS"); chatSettings.Height = 30; chatSettings.Padding = new Thickness(8, 0); chatSettings.MinWidth = 0;
             ToolTip.SetTip(chatSettings, "Chat settings: the signal report text, the chat's text size");
@@ -128,6 +125,7 @@ namespace OpenTuner.Linux.UI
                 if (rx == 0) Add(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted), 6);
                 Add(_report[rx], rx == LinuxSettings.MaxReceivers - 1 ? 10 : 4);
             }
+            Add(onTop, 6);
             Add(chatSettings, 6);      // far right, before CONNECTED
             Add(_connectedPill, 0);
 
@@ -507,6 +505,22 @@ namespace OpenTuner.Linux.UI
         }
 
         private static void Ui(Action a) { Dispatcher.UIThread.Post(a); }
+
+        /// <summary>A latching button: green with white text when on, as the CONNECTED pill.</summary>
+        private static Button Latch(string text, bool initial, Action<bool> changed)
+        {
+            var b = LTheme.Button(text);
+            b.Height = 30; b.MinWidth = 0; b.Padding = new Thickness(10, 0);
+            bool on = initial;
+            void Show()
+            {
+                LTheme.Paint(b, on ? Color.FromRgb(17, 91, 59) : LTheme.Surface2, on ? Color.FromRgb(38, 140, 86) : LTheme.Border);
+                b.Foreground = on ? Brushes.White : LTheme.B(LTheme.Text);
+            }
+            b.Click += (s, e) => { on = !on; Show(); changed(on); };
+            Show();
+            return b;
+        }
 
         private void SetConnected(bool on)
         {
