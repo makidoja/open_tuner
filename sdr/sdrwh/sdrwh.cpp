@@ -212,6 +212,7 @@ struct Receiver {
     double tChan = 0, tDec = 0;
     double chPow = 0; long chN = 0;     // level out of the channel filter (5 s window)         // seconds spent in the channel filter and in the decoder (5 s window)
     bool wDirty = false;                // the LNB error moved: new oscillator step
+    double learnHoldUntil = 0;          // its carrier reading is from before the last LNB move: not used until then
 
     // output and status
     sock_t ts = INVALID_SOCKET;
@@ -232,6 +233,8 @@ static DeviceInfo g_dev;
 static IqRing* g_ring = nullptr;
 static double g_fs = 0, g_centreIf = 0;
 static double g_lnbErrHz = 0;
+// More than this is not an LNB error but a false lock (noise, or samples lost on an overloaded PC).
+static const double MAX_LNB_ERROR_HZ = 600e3;
 static std::string g_controller = "127.0.0.1";
 static std::atomic<bool> g_quit{false};
 static bool g_debug = false;
@@ -815,7 +818,14 @@ static void statusLoop() {
                     r.locked = true;
                     logf("%s: found %s, %s frames, pilots %s (MER %.1f)", r.name.c_str(), modcodName(t.modcod),
                          t.frameSize == 2 ? "short" : "normal", t.pilots ? "on" : "off", t.merDb);
-                    if (std::fabs(t.cfoHz) > 20e3) learn = t.cfoHz;
+                    // A lock in noise (MER near 0), or a reading taken before another receiver just
+                    // moved the LNB error, says nothing: two receivers locking together both added
+                    // their offset (-239 to +766 kHz in 0.1 s).
+                    if (std::fabs(t.cfoHz) > 20e3 && t.merDb >= 2.0 && now >= r.learnHoldUntil) {
+                        if (std::fabs(g_lnbErrHz + t.cfoHz) <= MAX_LNB_ERROR_HZ) learn = t.cfoHz;
+                        else logf("%s: carrier %+.0f kHz off would make the LNB error %.0f kHz: not believed, not learned",
+                                  r.name.c_str(), t.cfoHz / 1000.0, (g_lnbErrHz + t.cfoHz) / 1000.0);
+                    }
                 }
                 if (t.state < 1) r.locked = false;
                 // Gone for 6 s (12 s before the first picture): start the receiver again.
@@ -865,9 +875,10 @@ static void statusLoop() {
                 std::lock_guard<std::mutex> cl(g_capLock);
                 g_lnbErrHz += learn;
                 saveLnbErrorKhz(g_lnbErrHz / 1000.0);
-                logf("LNB error now %.1f kHz", g_lnbErrHz / 1000.0);
+                logf("LNB error now %.1f kHz (from %s)", g_lnbErrHz / 1000.0, r.name.c_str());
                 for (auto& o : g_rx) {
                     std::lock_guard<std::mutex> l(o->m);
+                    o->learnHoldUntil = now + 3.0;           // their readings are from before this move
                     if (!o->active) continue;
                     o->offsetHz += learn;
                     o->wDirty = true;                        // the oscillator only: the receiver keeps its lock
@@ -951,6 +962,11 @@ int main(int argc, char** argv) {
     logf("Decoder: OnAir. Based on OnAir by Kristijonas Adomaitis - https://on-air.dev");
     if (!std::isnan(g_args.lnbErrorKhz)) saveLnbErrorKhz(g_args.lnbErrorKhz);
     g_lnbErrHz = loadLnbErrorKhz() * 1000.0;
+    if (std::fabs(g_lnbErrHz) > MAX_LNB_ERROR_HZ) {
+        logf("LNB error %.1f kHz saved: too large to be real (a false lock), starting again from 0", g_lnbErrHz / 1000.0);
+        g_lnbErrHz = 0;
+        saveLnbErrorKhz(0);
+    }
     logf("LNB error: %.1f kHz (learned; change with --lnb-error-khz)", g_lnbErrHz / 1000.0);
 
     std::vector<sock_t> socks;

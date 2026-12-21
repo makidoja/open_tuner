@@ -37,6 +37,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LAST_CONTROLLER = ["127.0.0.1"]          # the PC that last sent us anything (this PC until one does)
 SOAPY_DRIVERS = {"sdrplay": "sdrplay", "hackrf": "hackrf", "pluto": "plutosdr", "lime": "lime"}
 STATE_FILE = os.path.expanduser("~/.config/opentuner-sdr/state.json")
+# More than this is not an LNB error but a false lock (noise, or samples lost on an overloaded PC).
+MAX_LNB_ERROR_KHZ = 600.0
 
 MODCODS = {1: "QPSK 1/4", 2: "QPSK 1/3", 3: "QPSK 2/5", 4: "QPSK 1/2", 5: "QPSK 3/5", 6: "QPSK 2/3",
            7: "QPSK 3/4", 8: "QPSK 4/5", 9: "QPSK 5/6", 10: "QPSK 8/9", 11: "QPSK 9/10",
@@ -87,6 +89,7 @@ class Capture:
         self.centre_hz = None
         self.procs = []
         self.channels = {}                  # n -> (if_hz, sr_ks, scan_khz)
+        self.placed = {}                    # n -> (LNB error kHz, scan kHz) the channel was last written with
         self.specfile = os.path.join(self.dir, "spectrum.bin")   # ddc writes the capture's spectrum here
         threading.Thread(target=self._keepalive, daemon=True).start()
 
@@ -102,6 +105,28 @@ class Capture:
 
     def lnb_error_hz(self):
         return float(self.st.get("lnb_error_khz", 0.0)) * 1000.0
+
+    def learn_lnb_error(self, n, carrier_khz, who):
+        """A station was found carrier_khz from the middle of channel n: the LNB error is the one
+        that channel was placed with, plus its search step, plus that. Worked out from the
+        channel's own placement (not added to the current value), so two receivers finding their
+        stations at the same moment agree instead of both adding their offset (that took the
+        error from -239 to +766 kHz in 0.1 s)."""
+        with self.lock:
+            if n not in self.placed:
+                return
+            placed_err, scan = self.placed[n]
+            err = placed_err + scan + carrier_khz
+            now = float(self.st.get("lnb_error_khz", 0.0))
+            if abs(err - now) <= 20:
+                return
+            if abs(err) > MAX_LNB_ERROR_KHZ:
+                log("%s: carrier %+.0f kHz off would make the LNB error %.0f kHz: not believed, not learned"
+                    % (who, scan + carrier_khz, err))
+                return
+            self.st["lnb_error_khz"] = round(err, 1)
+            save_state(self.st)
+            log("LNB error now %.1f kHz (from %s)" % (err, who))
 
     def usable_hz(self, sr_ks):
         """Largest |offset| from the capture centre a station of this SR may have."""
@@ -208,6 +233,7 @@ class Capture:
                 # OnAir finds the carrier itself: leave it room for an LNB that is off frequency.
                 cutoff = min(0.5 * 1.35 * sr * 1000.0 + 300e3, 0.4 * self.fs / d)
             offset = f + self.lnb_error_hz() + s * 1000.0 - self.centre_hz
+            self.placed[n] = (self.lnb_error_hz() / 1000.0, s)
             lines.append("%d %.0f %d %.0f\n" % (n, offset, d, cutoff))
         tmp = self.cfg + ".new"
         with open(tmp, "w") as f:
@@ -507,13 +533,9 @@ class Receiver:
                     locked[0] = True
                     log("%s: found %s, %s frames, pilots %s (MER %.1f)" % (self.name, MODCODS.get(mc, str(mc)),
                         "short" if frame == 2 else "normal", "on" if int(pil) else "off", mer))
-                    # The LNB's frequency error: the search step plus where the carrier was.
-                    off = scan_khz + cfo / 1000.0
-                    if abs(off) > 20:
-                        err = float(self.cap.st.get("lnb_error_khz", 0.0)) + off
-                        self.cap.st["lnb_error_khz"] = round(err, 1)
-                        save_state(self.cap.st)
-                        log("LNB error now %.1f kHz" % err)
+                    # The LNB's frequency error: where this channel was placed, plus where the carrier was.
+                    if mer >= 2.0:          # a lock in noise (MER near 0) says nothing about the LNB
+                        self.cap.learn_lnb_error(self.local, cfo / 1000.0, self.name)
                 if self.args.debug and time.time() - dbg >= 1.0:
                     dbg = time.time()
                     with self.lock:
@@ -567,10 +589,7 @@ class Receiver:
         # The LNB's frequency error: the search step that found it, plus the carrier offset seen.
         off = sorted(freqs)[len(freqs) // 2] / 1000.0 if len(freqs) >= 3 else 0.0
         if scan_khz or abs(off) > 20:
-            err = float(self.cap.st.get("lnb_error_khz", 0.0)) + scan_khz + (off if abs(off) > 20 else 0.0)
-            self.cap.st["lnb_error_khz"] = round(err, 1)
-            save_state(self.cap.st)
-            log("LNB error now %.1f kHz" % err)
+            self.cap.learn_lnb_error(self.local, off if abs(off) > 20 else 0.0, self.name)
         with self.lock:
             self.modcod, self.sf, self.pilots = mc, sf, pilots
         log("%s: found %s, %s frames, pilots %s" % (self.name, MODCODS.get(mc, str(mc)),
@@ -810,6 +829,10 @@ def main():
     elif subprocess.call(["sh", "-c", "command -v %s >/dev/null" % args.rtl_sdr]) != 0:
         sys.exit("rtl_sdr not found: sudo apt install rtl-sdr")
     state = load_state()
+    if abs(float(state.get("lnb_error_khz", 0.0))) > MAX_LNB_ERROR_KHZ:
+        log("LNB error %.1f kHz saved: too large to be real (a false lock), starting again from 0" % float(state["lnb_error_khz"]))
+        state["lnb_error_khz"] = 0.0
+        save_state(state)
     if args.lnb_error_khz is not None:
         state["lnb_error_khz"] = args.lnb_error_khz
         save_state(state)
