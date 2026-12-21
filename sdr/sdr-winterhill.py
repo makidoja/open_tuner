@@ -904,6 +904,71 @@ def main():
 
     threading.Thread(target=overload_loop, daemon=True).start()
 
+    def first_lo_khz():
+        for rx in RECEIVERS:
+            if rx.offset_khz:
+                return rx.offset_khz
+        return 9750000
+
+    beacon_seen = []
+
+    def beacon_check(db, span_hz, centre_mhz):
+        """QO-100: the wideband beacon (1.5 MS, centred on 10491.500 MHz) is always on. Where it
+        shows in the capture is the LNB's error: measured from its two edges (half power) a few
+        times in a row, then the error corrected, so the SDR spectrum, the BATC spectrum and the
+        tuning agree without a lock first. Steps of more than 600 kHz in all are not believed."""
+        span_mhz = span_hz / 1e6
+        lo = centre_mhz - span_mhz / 2
+        m = len(db)
+        bin_mhz = span_mhz / m
+        def idx(f):
+            return int((f - lo) / bin_mhz)
+        a, b = idx(10491.5 - 1.6), idx(10491.5 + 1.6)
+        if a < 0 or b >= m:
+            return                                # not QO-100, or the beacon is outside the capture
+        # A light smooth (about 25 kHz) so the noise does not make edges.
+        k = max(1, int(0.025 / bin_mhz))
+        win = db[a:b]
+        sm = [sum(win[max(0, i - k):i + k + 1]) / len(win[max(0, i - k):i + k + 1]) for i in range(len(win))]
+        floor = sorted(db)[len(db) // 4]
+        top = sorted(sm)[int(len(sm) * 0.9)]
+        if top - floor < 6:
+            return                                # beacon too weak to measure
+        half = floor + (top - floor) / 2
+        peak = max(range(len(sm)), key=lambda i: sm[i])
+        left = peak
+        while left > 0 and sm[left - 1] >= half:
+            left -= 1
+        right = peak
+        while right < len(sm) - 1 and sm[right + 1] >= half:
+            right += 1
+        width = (right - left + 1) * bin_mhz
+        if not 1.2 <= width <= 2.4:
+            return                                # not the beacon's shape (another station, or edges merged)
+        centre = lo + (a + (left + right + 1) / 2.0) * bin_mhz
+        delta_khz = (centre - 10491.5) * 1000.0
+        beacon_seen.append(delta_khz)
+        if len(beacon_seen) < 6:
+            return
+        recent = beacon_seen[-6:]
+        del beacon_seen[:-6]
+        if max(recent) - min(recent) > 30:
+            return                                # not steady yet
+        d = sorted(recent)[3]
+        if abs(d) < 15:
+            return
+        with cap.lock:
+            now = float(cap.st.get("lnb_error_khz", 0.0))
+            err = now + d
+            if abs(err) > MAX_LNB_ERROR_KHZ:
+                return
+            cap.st["lnb_error_khz"] = round(err, 1)
+            save_state(cap.st)
+            if cap.procs:
+                cap._write()                      # every channel follows the LNB
+        beacon_seen.clear()                       # measured again after the move
+        log("LNB error now %.1f kHz (from the QO-100 beacon, %+.0f kHz)" % (err, d))
+
     def spectrum_loop():
         """The capture's spectrum to DATV-OT (UDP base+50), 4 times a second, with real downlink
         frequencies: "SDRS", centre MHz and span MHz (doubles), point count, then 16-bit levels
@@ -929,14 +994,12 @@ def main():
             # The outer edges are the SDR's own filter roll-off: show the middle 90 %.
             cut = n // 20
             db = db[cut:n - cut]
+            beacon_check(db, cap.fs * len(db) / n,
+                         (cap.centre_hz - cap.lnb_error_hz()) / 1e6 + first_lo_khz() / 1000.0)
             pairs = [max(db[i], db[i + 1]) for i in range(0, len(db) - 1, 2)]
             floor = sorted(pairs)[len(pairs) // 3]
             levels = [max(0, min(65535, int(4000 + (v - floor) / 30.0 * 38000))) for v in pairs]
-            lo_khz = 9750000
-            for rx in RECEIVERS:
-                if rx.offset_khz:
-                    lo_khz = rx.offset_khz
-                    break
+            lo_khz = first_lo_khz()
             span_mhz = cap.fs * (n - 2 * cut) / n / 1e6
             centre_mhz = (cap.centre_hz - cap.lnb_error_hz()) / 1e6 + lo_khz / 1000.0
             dest = LAST_CONTROLLER[0]
