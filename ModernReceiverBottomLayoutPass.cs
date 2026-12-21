@@ -517,7 +517,9 @@ namespace opentuner
             if (volume != null)
             {
                 volume.Visible = showVolume;
-                if (showVolume) { volume.Bounds = new Rectangle(x, 5, 52, 24); x += 54; }
+                // AutoSize off: a TrackBar sizes itself to about 45 px high and its back then covers
+                // the start of the data line under it.
+                if (showVolume) { if (volume.AutoSize) volume.AutoSize = false; volume.Bounds = new Rectangle(x, 5, 52, 24); x += 54; }
             }
             foreach (Button b in new[] { record, snapshot })
             {
@@ -563,6 +565,7 @@ namespace opentuner
             if (info.Parent != header) header.Controls.Add(info);
             info.Visible = true;
             info.Bounds = new Rectangle(6, line + 1, Math.Max(0, width - 10 - 58), tileHeight - line - 3);   // room for "TS err n"
+            info.BringToFront();   // nothing from the top line may cover the data line
         }
 
         /// <summary>Tiles: a click on the header chooses the receiver for the top panel's tabs (its header
