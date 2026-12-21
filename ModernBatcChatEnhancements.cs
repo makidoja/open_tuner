@@ -403,15 +403,22 @@ namespace opentuner
             }
 
             // ---- connected indicator
+            // A pill like the main window's CONNECTED button: green when connected, grey otherwise.
             Label connected = new Label
             {
-                Name = "ModernChatConnected", AutoSize = true, Text = "● Connecting…",
-                ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold),
-                Margin = Padding.Empty
+                Name = "ModernChatConnected", AutoSize = false, Text = "\u25CF Connecting\u2026",
+                ForeColor = Muted, BackColor = Surface, Font = new Font("Segoe UI Semibold", 9f, FontStyle.Bold),
+                Margin = Padding.Empty, Size = new Size(124, RowHeight)
             };
-            FitToRow(connected);
-            // Status text changes ("Connected", "Disconnected"): keep the width fitting it.
-            connected.TextChanged += delegate { connected.Width = TextRenderer.MeasureText(connected.Text, connected.Font).Width + 6; };
+            connected.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                bool isOn = connected.Text.IndexOf("Not", StringComparison.Ordinal) < 0 && connected.Text.IndexOf("Connecting", StringComparison.Ordinal) < 0;
+                Color fill = isOn ? Color.FromArgb(17, 91, 59) : Color.FromArgb(75, 84, 95);
+                Color edge = isOn ? Color.FromArgb(38, 140, 86) : Color.FromArgb(108, 119, 131);
+                string label = isOn ? "CONNECTED" : connected.Text.IndexOf("Connecting", StringComparison.Ordinal) >= 0 ? "CONNECTING" : "NOT CONNECTED";
+                ModernRoundedStyle.PaintPill(e.Graphics, connected, fill, edge, label, Color.White, connected.Font);
+            };
+            connected.TextChanged += delegate { connected.Invalidate(); };
 
             // ---- channel: QO-100 wideband or any BATC stream's chat
             Button channel = new Button { Name = "ModernChatChannel", Text = form.ChannelTitle + "  ▾", AutoSize = false, Height = RowHeight, Margin = Padding.Empty };
@@ -460,13 +467,13 @@ namespace opentuner
             chatSettings.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
             tips.SetToolTip(chatSettings, "Chat settings: the signal report text, the chat's text size");
             chatSettings.Click += delegate { ShowChatSettings(form, settings); };
-            add(chatSettings, 10);
             target = rightBar;
             add(Caption("DISH (m):"), 4);
             add(RowField(dish, 80), 10);
             add(Caption("SIG REPORT:"), 4);
             for (int i = 0; i < reports.Length; i++)
                 if (reports[i] != null) add(reports[i], i == reports.Length - 1 ? 10 : 4);
+            add(chatSettings, 6);      // far right, before CONNECTED
             add(connected, 0);
 
             form.Controls.Add(bar);
