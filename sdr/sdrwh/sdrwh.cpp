@@ -438,6 +438,50 @@ static void fft(std::complex<float>* x, int n) {
     }
 }
 
+// QO-100: the wideband beacon (1.5 MS, centred on 10491.500 MHz) is always on. Where it shows in the
+// capture is the LNB's error: measured from its two edges (half power) six times in a row (about
+// 1.5 s), then handed to the status loop to correct, so the SDR spectrum, the BATC spectrum and the
+// tuning agree without a lock first. Steps taking it past 600 kHz in all are not believed.
+static std::atomic<double> g_beaconStepHz{0};
+static void beaconCheck(const float* db, int m, double spanHz, double centreMhz) {
+    static std::vector<double> seen;
+    double spanMhz = spanHz / 1e6, lo = centreMhz - spanMhz / 2, binMhz = spanMhz / m;
+    int a = (int)((10491.5 - 1.6 - lo) / binMhz), b = (int)((10491.5 + 1.6 - lo) / binMhz);
+    if (a < 0 || b >= m || b - a < 32 || g_beaconStepHz.load() != 0) return;
+    int k = std::max(1, (int)(0.025 / binMhz));
+    std::vector<float> sm(b - a);
+    for (int i = 0; i < b - a; i++) {
+        double acc = 0; int c = 0;
+        for (int j = std::max(0, i - k); j <= std::min(b - a - 1, i + k); j++) { acc += db[a + j]; c++; }
+        sm[i] = (float)(acc / c);
+    }
+    std::vector<float> all(db, db + m);
+    std::nth_element(all.begin(), all.begin() + m / 4, all.end());
+    float floorDb = all[m / 4];
+    std::vector<float> ss = sm;
+    std::nth_element(ss.begin(), ss.begin() + (int)(ss.size() * 0.9), ss.end());
+    float top = ss[(int)(ss.size() * 0.9)];
+    if (top - floorDb < 6) return;                         // beacon too weak to measure
+    float half = floorDb + (top - floorDb) / 2;
+    int peak = (int)(std::max_element(sm.begin(), sm.end()) - sm.begin());
+    int left = peak, right = peak;
+    while (left > 0 && sm[left - 1] >= half) left--;
+    while (right < (int)sm.size() - 1 && sm[right + 1] >= half) right++;
+    double width = (right - left + 1) * binMhz;
+    if (width < 1.2 || width > 2.4) return;                // not the beacon's shape
+    double centre = lo + (a + (left + right + 1) / 2.0) * binMhz;
+    seen.push_back((centre - 10491.5) * 1e6);
+    if (seen.size() < 6) return;
+    std::vector<double> recent(seen.end() - 6, seen.end());
+    seen.clear();
+    auto mm = std::minmax_element(recent.begin(), recent.end());
+    if (*mm.second - *mm.first > 30e3) return;             // not steady yet
+    std::sort(recent.begin(), recent.end());
+    double d = recent[3];
+    if (std::fabs(d) < 15e3 || std::fabs(g_lnbErrHz + d) > MAX_LNB_ERROR_HZ) return;
+    g_beaconStepHz = d;
+}
+
 static void specAdd(const float* inr, const float* ini) {
     static std::vector<std::complex<float>> x(SPEC_N);
     for (int i = 0; i < SPEC_N; i++) {
@@ -458,6 +502,12 @@ static void specSend(sock_t s) {
     g_specCount = 0;
     db[SPEC_N / 2] = db[SPEC_N / 2 - 1] = db[SPEC_N / 2 + 1] = 0.5f * (db[SPEC_N / 2 - 3] + db[SPEC_N / 2 + 3]);
     int cut = SPEC_N / 20;
+    {
+        long long lo0 = 9750000;
+        for (auto& r : g_rx) { std::lock_guard<std::mutex> l(r->m); if (r->active) { lo0 = r->loKhz; break; } }
+        double spanHz = g_fs * (SPEC_N - 2 * cut) / SPEC_N;
+        beaconCheck(db.data() + cut, SPEC_N - 2 * cut, spanHz, (g_centreIf - g_lnbErrHz) / 1e6 + lo0 / 1000.0);
+    }
     std::vector<float> pairs;
     for (int i = cut; i + 1 < SPEC_N - cut; i += 2) pairs.push_back(std::max(db[i], db[i + 1]));
     std::vector<float> sorted = pairs;
@@ -757,6 +807,20 @@ static void statusLoop() {
             gainControl();
         }
         double now = seconds();
+        double beaconStep = g_beaconStepHz.exchange(0);
+        if (beaconStep != 0) {
+            std::lock_guard<std::mutex> cl(g_capLock);
+            g_lnbErrHz += beaconStep;
+            saveLnbErrorKhz(g_lnbErrHz / 1000.0);
+            logf("LNB error now %.1f kHz (from the QO-100 beacon, %+.0f kHz)", g_lnbErrHz / 1000.0, beaconStep / 1000.0);
+            for (auto& o : g_rx) {
+                std::lock_guard<std::mutex> l(o->m);
+                o->learnHoldUntil = now + 3.0;
+                if (!o->active) continue;
+                o->offsetHz += beaconStep;
+                o->wDirty = true;
+            }
+        }
         if (g_ring && now - lastDrop > 5) {
             uint64_t d = g_ring->dropped();
             if (d) logf("SDR: %llu samples dropped in 5 s (this PC is not keeping up)", (unsigned long long)d);
