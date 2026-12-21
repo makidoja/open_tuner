@@ -396,8 +396,9 @@ namespace opentuner
                     Label lbl = item as Label;
                     if (lbl != null && lbl.Name == "ModernReceiverHeaderTitle" + tuner)
                     {
-                        // "● RX A".."● RX D", larger, vertically centred on the button row.
-                        string title = "●  RX " + (char)('A' + tuner);
+                        // "● A".."● H" (as the tiles and the chat's report buttons), larger,
+                        // vertically centred on the button row.
+                        string title = "● " + (char)('A' + tuner);
                         if (lbl.Text != title) lbl.Text = title;
                         float size = tight ? 11f : 13f;
                         if (Math.Abs(lbl.Font.Size - size) > 0.1f)
@@ -405,14 +406,13 @@ namespace opentuner
                         lbl.AutoSize = false;
                         // Width from the rendered text, so the title is not clipped when
                         // Windows display scaling makes the font larger than at 100%.
-                        int titleWidth = Math.Max(tight ? 62 : 74,
-                            TextRenderer.MeasureText(title, lbl.Font).Width + 4);
+                        int titleWidth = TextRenderer.MeasureText(title, lbl.Font).Width + 4;
                         lbl.Bounds = new Rectangle(6, 5, titleWidth, 27);
                         lbl.TextAlign = ContentAlignment.MiddleLeft;
                         titleRight = lbl.Right;
                     }
                 }
-                int x = Math.Max(tight ? 70 : 82, titleRight + 2);
+                int x = titleRight + 6;
                 // Give the speaker glyph a readable size in both 2-RX and
                 // 4-RX headers. Keep its centre aligned with the volume slider.
                 int speakerWidth = tight ? 24 : 28;
