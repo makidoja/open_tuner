@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -400,9 +400,13 @@ namespace opentuner
                 int dot = Math.Max(8, b.Font.Height / 2 + 1), gap = 5;
                 int x = (b.Width - (dot + gap + ts.Width)) / 2;
                 float cy = b.Height / 2f;
-                using (SolidBrush red = new SolidBrush(b.Enabled ? Color.FromArgb(235, 64, 64) : Blend(Color.FromArgb(235, 64, 64), fill, 0.55f)))
+                // A button tagged with a colour (the chat's "● A" report buttons) uses it for the dot
+                // and the letter, as the receiver headers; otherwise the RECORD red.
+                Color dotColour = b.Tag is Color ? (Color)b.Tag : Color.FromArgb(235, 64, 64);
+                Color textColour = b.Tag is Color ? (b.Enabled ? (Color)b.Tag : Blend((Color)b.Tag, fill, 0.55f)) : fore;
+                using (SolidBrush red = new SolidBrush(b.Enabled ? dotColour : Blend(dotColour, fill, 0.55f)))
                     g.FillEllipse(red, x, cy - dot / 2f, dot, dot);
-                TextRenderer.DrawText(g, rest, b.Font, new Rectangle(x + dot + gap, 0, ts.Width + 4, b.Height), fore,
+                TextRenderer.DrawText(g, rest, b.Font, new Rectangle(x + dot + gap, 0, ts.Width + 4, b.Height), textColour,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
                 text = "";
             }

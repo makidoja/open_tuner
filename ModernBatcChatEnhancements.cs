@@ -411,6 +411,7 @@ namespace opentuner
                 // "● A" in the receiver's colour, as on the tiles.
                 reports[i].Text = "\u25CF " + (char)('A' + i);
                 StyleButton(reports[i], ModernLastHeard.RxColours[i % ModernLastHeard.RxColours.Length], Border);
+                reports[i].Tag = ModernLastHeard.RxColours[i % ModernLastHeard.RxColours.Length];   // the rounded style paints dot and letter in it
                 reports[i].AutoEllipsis = false;
                 reports[i].Size = new Size(44, RowHeight);
                 reports[i].Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold);
