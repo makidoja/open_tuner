@@ -41,6 +41,7 @@ namespace OpenTuner.Linux.UI
         private readonly TextBox _nick, _message, _dish;
         private readonly Button _send, _setNick;
         private readonly TextBlock _connected;
+        private readonly Border _connectedPill;
         private readonly Button[] _report = new Button[LinuxSettings.MaxReceivers];
         private SocketIO _client;
         private int _lines;
@@ -67,8 +68,17 @@ namespace OpenTuner.Linux.UI
             _nick.KeyDown += (s, e) => { if (e.Key == Key.Enter) SetNick(); };
             _setNick = LTheme.Button("SET NICK"); _setNick.Width = 70; _setNick.Height = 30; _setNick.Padding = new Thickness(4, 0); _setNick.MinWidth = 0;
             _setNick.Click += (s, e) => SetNick();
-            _connected = LTheme.Label("Connecting…", 12, true, LTheme.Muted);
+            // A pill like the main window's CONNECTED button: green when connected, grey otherwise.
+            _connected = LTheme.Label("CONNECTING", 12, true, LTheme.Text);
             _connected.VerticalAlignment = VerticalAlignment.Center;
+            _connected.HorizontalAlignment = HorizontalAlignment.Center;
+            _connected.Foreground = Brushes.White;
+            _connectedPill = new Border
+            {
+                Child = _connected, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
+                Height = 30, MinWidth = 124, Padding = new Thickness(10, 0),
+                Background = LTheme.B(Color.FromRgb(75, 84, 95)), BorderBrush = LTheme.B(Color.FromRgb(108, 119, 131))
+            };
             var autoLogin = LTheme.Check("Auto log on");
             autoLogin.IsChecked = settings.ChatAutoLogin;
             autoLogin.IsCheckedChanged += (s, e) => _settings.ChatAutoLogin = autoLogin.IsChecked == true;
@@ -102,7 +112,6 @@ namespace OpenTuner.Linux.UI
             var chatSettings = LTheme.Button("SETTINGS"); chatSettings.Height = 30; chatSettings.Padding = new Thickness(8, 0); chatSettings.MinWidth = 0;
             ToolTip.SetTip(chatSettings, "Chat settings: the signal report text, the chat's text size");
             chatSettings.Click += async (s, e) => await ShowSettings();
-            Add(chatSettings, 10);
             _dish = LTheme.TextBox(); _dish.Width = 70; _dish.Text = settings.ChatDish ?? ""; _dish.Watermark = "e.g. 1.2";
             _dish.LostFocus += (s, e) => _settings.ChatDish = (_dish.Text ?? "").Trim();
             target = rightBar;
@@ -111,13 +120,16 @@ namespace OpenTuner.Linux.UI
             for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 int r = rx;
-                _report[rx] = LTheme.Button("\u25CF " + (char)('A' + rx)); _report[rx].Foreground = LTheme.B(QuickTuneView.ReceiverColour(rx));   // "● A" in the receiver's colour, as on the tiles _report[rx].Width = 42; _report[rx].FontSize = 11; _report[rx].Height = 30; _report[rx].Padding = new Thickness(2, 0); _report[rx].MinWidth = 0;
+                // "● A" in the receiver's colour, as on the tiles
+                _report[rx] = LTheme.Button("\u25CF " + (char)('A' + rx)); _report[rx].Foreground = LTheme.B(QuickTuneView.ReceiverColour(rx));
+                _report[rx].Width = 42; _report[rx].FontSize = 11; _report[rx].Height = 30; _report[rx].Padding = new Thickness(2, 0); _report[rx].MinWidth = 0;
                 ToolTip.SetTip(_report[rx], "Put a signal report for RX " + (char)('A' + rx) + " in the message box (and the clipboard)");
                 _report[rx].Click += async (s, e) => await SignalReport(r);
                 if (rx == 0) Add(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted), 6);
                 Add(_report[rx], rx == LinuxSettings.MaxReceivers - 1 ? 10 : 4);
             }
-            Add(_connected, 0);
+            Add(chatSettings, 6);      // far right, before CONNECTED
+            Add(_connectedPill, 0);
 
             // ---- users | transcript
             _users = new ListBox
@@ -498,8 +510,9 @@ namespace OpenTuner.Linux.UI
 
         private void SetConnected(bool on)
         {
-            _connected.Text = on ? "● Connected" : "● Not connected";
-            _connected.Foreground = LTheme.B(on ? LTheme.Green : LTheme.Red);
+            _connected.Text = on ? "CONNECTED" : "NOT CONNECTED";
+            _connectedPill.Background = LTheme.B(on ? Color.FromRgb(17, 91, 59) : Color.FromRgb(75, 84, 95));
+            _connectedPill.BorderBrush = LTheme.B(on ? Color.FromRgb(38, 140, 86) : Color.FromRgb(108, 119, 131));
             bool canChat = on && _myNick.Length > 0;
             _send.IsEnabled = canChat;   // the box stays usable for typing / pasting
             _message.Watermark = canChat ? "Message (Enter to send)" : on ? "Set your nick to chat" : "Not connected";
