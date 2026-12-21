@@ -96,8 +96,9 @@ namespace OpenTuner.Linux.UI
             Padding = new Thickness(10, 8, 10, 10);
 
             // ---- header
-            _dot = new TextBlock { Text = "●", FontSize = 14, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center };
-            _title = new TextBlock { Text = "RX " + (char)('A' + rx), FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
+            // "● A": dot and letter in the receiver's colour in every layout (lock is on the LOCKED badge).
+            _dot = new TextBlock { Text = "●", FontSize = 14, Foreground = LTheme.B(QuickTuneView.ReceiverColour(rx)), VerticalAlignment = VerticalAlignment.Center };
+            _title = new TextBlock { Text = ((char)('A' + rx)).ToString(), FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(QuickTuneView.ReceiverColour(rx)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0) };
             _tileData = new TextBlock { FontSize = 11.5, Foreground = LTheme.B(LTheme.Muted), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0, 4, 4), IsVisible = false, Text = "—" };
             _streamState = new TextBlock { FontSize = 11, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0), Text = "" };
             ToolTip.SetTip(_streamState, "The TS: OK while it comes in clean, \"TS err n\" for 10 s after new TS errors (the count since tuning)");
@@ -427,7 +428,7 @@ namespace OpenTuner.Linux.UI
             else SetQuad(!tile && windows == 4);
             if (tile) { _videoHost.MinHeight = 40; SetCompact(true); _udp.IsVisible = false; _title.FontSize = 15; }
             else { _udp.IsVisible = true; _title.FontSize = 18; }
-            _title.Foreground = LTheme.B(tile ? QuickTuneView.ReceiverColour(Rx) : LTheme.Text);
+            _title.Foreground = LTheme.B(QuickTuneView.ReceiverColour(Rx));
             SetSelected(_selected && tile);
         }
 
@@ -596,7 +597,7 @@ namespace OpenTuner.Linux.UI
             TuneBoxForStream(false);
             _signal.SetStreamMode(false);
             bool locked = connected && st.Locked;
-            _dot.Foreground = LTheme.B(locked ? LTheme.Green : connected ? LTheme.Amber : LTheme.Muted);
+
             _lockText.Text = !connected ? "OFFLINE" : locked ? "● LOCKED" : st.ScanState == 1 ? "HEADER" : "NO LOCK";
             _lockText.Foreground = LTheme.B(locked ? LTheme.Green : LTheme.Muted);
             _lockBadge.Background = LTheme.B(locked ? LTheme.GreenFill : LTheme.Surface2);
@@ -644,7 +645,7 @@ namespace OpenTuner.Linux.UI
         {
             bool playing = connected && st.StreamState == "Playing";
             bool hasStream = !string.IsNullOrEmpty(st.StreamUrl);
-            _dot.Foreground = LTheme.B(playing ? LTheme.Green : hasStream && connected ? LTheme.Amber : LTheme.Muted);
+
             _lockText.Text = !connected ? "OFFLINE" : playing ? "● STREAM" : hasStream ? "CONNECTING" : "NO STREAM";
             _lockText.Foreground = LTheme.B(playing ? LTheme.Green : LTheme.Muted);
             _lockBadge.Background = LTheme.B(playing ? LTheme.GreenFill : LTheme.Surface2);
