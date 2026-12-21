@@ -52,6 +52,29 @@ namespace opentuner
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
         private const int EM_SETCUEBANNER = 0x1501;
 
+        /// <summary>A check box as a latching button: green (as CONNECTED) when on.</summary>
+        private static void Latch(CheckBox box, int width)
+        {
+            box.Appearance = Appearance.Button;
+            box.FlatStyle = FlatStyle.Flat;
+            box.AutoSize = false;
+            box.Size = new Size(width, RowHeight);
+            box.TextAlign = ContentAlignment.MiddleCenter;
+            box.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
+            box.Cursor = Cursors.Hand;
+            box.FlatAppearance.BorderSize = 1;
+            box.FlatAppearance.CheckedBackColor = Color.FromArgb(17, 91, 59);
+            box.FlatAppearance.MouseOverBackColor = Color.FromArgb(28, 52, 76);
+            Action paint = delegate
+            {
+                box.BackColor = box.Checked ? Color.FromArgb(17, 91, 59) : Surface2;
+                box.ForeColor = box.Checked ? Color.White : Text;
+                box.FlatAppearance.BorderColor = box.Checked ? Color.FromArgb(38, 140, 86) : Border;
+            };
+            box.CheckedChanged += delegate { paint(); };
+            paint();
+        }
+
         private static void StyleButton(Button button, Color foreground, Color border)
         {
             button.FlatStyle = FlatStyle.Flat;
@@ -345,24 +368,18 @@ namespace opentuner
             // ---- options
             CheckBox autoLogOn = new CheckBox
             {
-                Name = "ModernChatAutoLogOn", Text = "Auto log on", AutoSize = true,
-                Checked = settings != null && settings.gui_autologin,
-                ForeColor = Text, BackColor = Surface, Font = new Font("Segoe UI", 9.5f),
-                Margin = Padding.Empty
+                Name = "ModernChatAutoLogOn", Text = "AUTO LOG ON",
+                Checked = settings != null && settings.gui_autologin, Margin = Padding.Empty
             };
-            FitToRow(autoLogOn);
+            Latch(autoLogOn, 96);
             autoLogOn.CheckedChanged += delegate { if (settings != null) settings.gui_autologin = autoLogOn.Checked; };
             tips.SetToolTip(autoLogOn, "Set your nickname automatically when the chat connects");
             if (onTop != null)
             {
                 onTop.Parent = null;
-                onTop.Text = "Stay on top";
-                onTop.AutoSize = true;
-                onTop.ForeColor = Text;
-                onTop.BackColor = Surface;
-                onTop.Font = new Font("Segoe UI", 9.5f);
+                onTop.Text = "STAY ON TOP";
                 onTop.Margin = Padding.Empty;
-                FitToRow(onTop);
+                Latch(onTop, 96);
             }
 
             // ---- dish
@@ -461,7 +478,6 @@ namespace opentuner
             add(RowField(nick, 120), 4);
             add(setNickButton, 10);
             add(autoLogOn, 10);
-            if (onTop != null) add(onTop, 10);
             Button chatSettings = new Button { Name = "ModernChatSettings", Text = "SETTINGS", Width = 70, Height = RowHeight, Margin = Padding.Empty };
             StyleButton(chatSettings, Text, Border);
             chatSettings.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);
@@ -473,6 +489,7 @@ namespace opentuner
             add(Caption("SIG REPORT:"), 4);
             for (int i = 0; i < reports.Length; i++)
                 if (reports[i] != null) add(reports[i], i == reports.Length - 1 ? 10 : 4);
+            if (onTop != null) add(onTop, 6);
             add(chatSettings, 6);      // far right, before CONNECTED
             add(connected, 0);
 
