@@ -391,8 +391,9 @@ namespace opentuner
                 }
                 if (reports[i] == null) continue;
                 reports[i].Parent = null;
-                reports[i].Text = "RX " + (char)('A' + i);
-                StyleButton(reports[i], Text, Border);
+                // "● A" in the receiver's colour, as on the tiles.
+                reports[i].Text = "\u25CF " + (char)('A' + i);
+                StyleButton(reports[i], ModernLastHeard.RxColours[i % ModernLastHeard.RxColours.Length], Border);
                 reports[i].AutoEllipsis = false;
                 reports[i].Size = new Size(44, RowHeight);
                 reports[i].Font = new Font("Segoe UI Semibold", 8f, FontStyle.Bold);
