@@ -111,7 +111,7 @@ namespace OpenTuner.Linux.UI
             for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
                 int r = rx;
-                _report[rx] = LTheme.Button("RX " + (char)('A' + rx)); _report[rx].Width = 42; _report[rx].FontSize = 11; _report[rx].Height = 30; _report[rx].Padding = new Thickness(2, 0); _report[rx].MinWidth = 0;
+                _report[rx] = LTheme.Button("\u25CF " + (char)('A' + rx)); _report[rx].Foreground = LTheme.B(QuickTuneView.ReceiverColour(rx));   // "● A" in the receiver's colour, as on the tiles _report[rx].Width = 42; _report[rx].FontSize = 11; _report[rx].Height = 30; _report[rx].Padding = new Thickness(2, 0); _report[rx].MinWidth = 0;
                 ToolTip.SetTip(_report[rx], "Put a signal report for RX " + (char)('A' + rx) + " in the message box (and the clipboard)");
                 _report[rx].Click += async (s, e) => await SignalReport(r);
                 if (rx == 0) Add(LTheme.Label("SIG REPORT:", 12, true, LTheme.Muted), 6);
