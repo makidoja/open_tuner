@@ -240,6 +240,13 @@ namespace opentuner.MediaSources.Minitiouner
 
             Log.Information("Main: New Config: " + newConfig.ToString());
 
+            // Remembered for "Start on: last frequency used" (saved at close).
+            if (device >= 0 && device < 2 && _settings.LastFrequency != null && _settings.LastFrequency.Length >= 2 && _settings.LastSR != null && _settings.LastSR.Length >= 2)
+            {
+                _settings.LastFrequency[device] = newConfig.frequency + (device == 0 ? current_offset_0 : current_offset_1);
+                _settings.LastSR[device] = sr;
+            }
+
             if (device == 0)
             {
                 current_frequency_0 = newConfig.frequency;
@@ -611,14 +618,12 @@ namespace opentuner.MediaSources.Minitiouner
                     break;
             }
 
-            current_frequency_0 = 741525;
-            current_frequency_1 = 741525;
-
             current_offset_0 = _settings.Offset1;
             current_offset_1 = _settings.Offset2;
 
-            current_sr_0 = 1500;
-            current_sr_1 = 1500;
+            // Start frequency (MiniTiouner settings, "Start on"): the beacon, a set frequency, or the last used.
+            current_frequency_0 = StartIf(0, current_offset_0, out current_sr_0);
+            current_frequency_1 = StartIf(1, current_offset_1, out current_sr_1);
 
             // setup tuner 0
             change_frequency(0, current_frequency_0, current_sr_0, current_rf_input_0, current_tone_22kHz_P1, current_lnba_psu, current_lnbb_psu);
@@ -872,6 +877,31 @@ namespace opentuner.MediaSources.Minitiouner
             "Should work with most Minitiouner Variants" +
             Environment.NewLine + Environment.NewLine +
             "Select FTDI or PicoTuner interface in Settings";
+        }
+
+        /// <summary>The tuner's start frequency (IF, kHz) and SR from the "Start on" setting; the beacon if
+        /// that would be out of the tuner's 144 - 2450 MHz.</summary>
+        private uint StartIf(int tuner, uint offset, out uint sr)
+        {
+            const uint BeaconIf = 741525;
+            sr = 1500;
+            uint downlink = 0, wantSr = 1500;
+            if (_settings.StartMode == 1) { downlink = _settings.StartFrequency; wantSr = _settings.StartSR; }
+            else if (_settings.StartMode == 2 && _settings.LastFrequency != null && tuner < _settings.LastFrequency.Length)
+            {
+                downlink = _settings.LastFrequency[tuner];
+                wantSr = _settings.LastSR != null && tuner < _settings.LastSR.Length ? _settings.LastSR[tuner] : 1500;
+            }
+            if (downlink == 0) return BeaconIf;
+            long iff = (long)downlink - offset;
+            if (iff < 144000 || iff > 2450000 || wantSr < 33 || wantSr > 30000)
+            {
+                Log.Information("MiniTiouner tuner {Tuner}: start {Freq} kHz / {Sr} kS is out of range with LO {Lo}: the beacon instead", tuner + 1, downlink, wantSr, offset);
+                return BeaconIf;
+            }
+            sr = wantSr;
+            Log.Information("MiniTiouner tuner {Tuner}: starts on {Freq} kHz, {Sr} kS", tuner + 1, downlink, wantSr);
+            return (uint)iff;
         }
 
         public override void Close()

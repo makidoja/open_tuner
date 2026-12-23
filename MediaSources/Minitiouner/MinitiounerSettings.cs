@@ -22,5 +22,13 @@ namespace opentuner.MediaSources.Minitiouner
 
         public uint[] DefaultVolume = new uint[] { 50, 50 };
         public bool[] DefaultMuted = new bool[] { true, true };
+
+        /// <summary>Where the tuners start: 0 = the QO-100 beacon (10491.500, 1500 kS), 1 = StartFrequency /
+        /// StartSR, 2 = the last frequency each tuner was on.</summary>
+        public byte StartMode = 0;
+        public uint StartFrequency = 10491500;   // kHz, the downlink (the LO is taken off)
+        public uint StartSR = 1500;
+        public uint[] LastFrequency = new uint[] { 0, 0 };   // kHz, downlink
+        public uint[] LastSR = new uint[] { 1500, 1500 };
     }
 }

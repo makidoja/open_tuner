@@ -41,7 +41,33 @@ namespace opentuner.MediaSources.Minitiouner
             groupBox1.Text = "Default Tuner Properties";
             label3.Text = "Tuner 1 LO (MHz):";
             label4.Text = "Tuner 2 LO (MHz):";
+
+            // Start on: the beacon, a set frequency, or the last used (asked for by G3UIS).
+            var startGroup = new GroupBox { Text = "Start Frequency", Location = new Point(groupBox1.Left, groupBox1.Bottom + 8), Size = new Size(groupBox1.Width, 118) };
+            startGroup.Controls.Add(new Label { Text = "Start on:", Location = new Point(21, 30), AutoSize = true });
+            _startMode.Items.AddRange(new object[] { "QO-100 beacon (10491.500, 1500 kS)", "This frequency", "Last frequency used" });
+            _startMode.SetBounds(179, 26, 212, 24);
+            _startMode.SelectedIndex = Math.Min(2, (int)_settings.StartMode);
+            startGroup.Controls.Add(_startMode);
+            startGroup.Controls.Add(new Label { Text = "Frequency (MHz):", Location = new Point(21, 61), AutoSize = true });
+            _startFreq.SetBounds(179, 57, 120, 22);
+            _startFreq.Text = (_settings.StartFrequency / 1000M).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+            startGroup.Controls.Add(_startFreq);
+            startGroup.Controls.Add(new Label { Text = "SR (kS):", Location = new Point(21, 90), AutoSize = true });
+            _startSr.SetBounds(179, 86, 120, 22);
+            _startSr.Text = _settings.StartSR.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            startGroup.Controls.Add(_startSr);
+            _startMode.SelectedIndexChanged += delegate { _startFreq.Enabled = _startSr.Enabled = _startMode.SelectedIndex == 1; };
+            _startFreq.Enabled = _startSr.Enabled = _startMode.SelectedIndex == 1;
+            Controls.Add(startGroup);
+            int grow = startGroup.Height + 8;
+            btnSave.Top += grow; btnCancel.Top += grow;
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height + grow);
         }
+
+        private readonly ComboBox _startMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly TextBox _startFreq = new TextBox();
+        private readonly TextBox _startSr = new TextBox();
 
         private static string KHzToMHzText(uint kHz)
         {
@@ -91,6 +117,24 @@ namespace opentuner.MediaSources.Minitiouner
             _settings.DefaultLnbASupply = (byte)comboSupplyADefault.SelectedIndex;
             _settings.DefaultLnbBSupply = (byte)comboSupplyBDefault.SelectedIndex;
             _settings.DefaultRFInput = (byte)ComboDefaultRFInput.SelectedIndex;
+
+            uint startKHz = _settings.StartFrequency, startSr = _settings.StartSR;
+            if (_startMode.SelectedIndex == 1)
+            {
+                if (!TryParseMHzToKHz(_startFreq.Text, out startKHz) || startKHz == 0)
+                {
+                    MessageBox.Show("Invalid start frequency. Enter MHz, e.g. 10491.500 (the downlink: the LO is taken off).");
+                    return;
+                }
+                if (!uint.TryParse(_startSr.Text.Trim(), out startSr) || startSr < 33 || startSr > 30000)
+                {
+                    MessageBox.Show("Invalid start SR. Enter kS, e.g. 1500 or 333.");
+                    return;
+                }
+            }
+            _settings.StartMode = (byte)Math.Max(0, _startMode.SelectedIndex);
+            _settings.StartFrequency = startKHz;
+            _settings.StartSR = startSr;
 
             _settings.Offset1 = offset1;
             _settings.Offset2 = offset2;

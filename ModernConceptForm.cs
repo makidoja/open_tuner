@@ -921,8 +921,11 @@ namespace opentuner
             });
         }
 
+        private readonly bool[] tuneBoxSynced = new bool[MaxRx];
+
         private void Connect()
         {
+            for (int i = 0; i < MaxRx; i++) tuneBoxSynced[i] = false;
             if (picoResetPending) { Serilog.Log.Warning("[CONNECT-DIAG] Connect ignored: reset pending"); return; }
             if (sourceCombo.SelectedIndex < 0) { Serilog.Log.Warning("[CONNECT-DIAG] Connect ignored: no source selected"); return; }
             Serilog.Log.Information("[CONNECT-DIAG] Connecting source={Index} name={Name}", sourceCombo.SelectedIndex, sourceCombo.SelectedItem);
@@ -1567,6 +1570,14 @@ namespace opentuner
                 ? "Margin  " + data.db_margin.ToString("0.0", CultureInfo.InvariantCulture) + " dB"
                 : "Margin  — dB";
             if (data.frequency > 0) liveFreq[tuner].Text = (data.frequency / 1000M).ToString("0.000") + " MHz";
+            // First status after connecting: the tune box shows where the receiver started (a set start
+            // frequency or the last used), not the beacon it was built with.
+            if (data.frequency > 0 && !tuneBoxSynced[tuner] && freqInputs[tuner] != null && !freqInputs[tuner].Focused)
+            {
+                tuneBoxSynced[tuner] = true;
+                decimal mhz = data.frequency / 1000M;
+                if (mhz >= freqInputs[tuner].Minimum && mhz <= freqInputs[tuner].Maximum) freqInputs[tuner].Value = mhz;
+            }
         }
 
         private readonly bool[] tuneBoxForStream = new bool[MaxRx];
