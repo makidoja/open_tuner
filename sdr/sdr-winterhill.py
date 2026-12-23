@@ -39,10 +39,11 @@ SOAPY_DRIVERS = {"sdrplay": "sdrplay", "hackrf": "hackrf", "pluto": "plutosdr", 
 STATE_FILE = os.path.expanduser("~/.config/opentuner-sdr/state.json")
 # More than this is not an LNB error but a false lock (noise, or samples lost on an overloaded PC).
 MAX_LNB_ERROR_KHZ = 600.0
-# Decoders a little below the SDR reading and ddc (0), so those never wait for them, but above
-# DATV-OT's video players (DATV-OT lowers itself to nice 4 while it runs this SDR): on a busy PC a
-# picture may stutter, but the SDR no longer loses samples (it was nice 8, below the videos).
-DECODER_NICE = 2
+# Decoders just below the SDR reading and ddc (0), so those never wait for them, but nearly level
+# with DATV-OT's video players (nice 0): at nice 8 they got about a sixth of the CPU the videos did,
+# so on a busy PC the SDR lost samples while the pictures played on. (A user cannot raise priority
+# above 0, so this is as far as it goes.)
+DECODER_NICE = 1
 
 MODCODS = {1: "QPSK 1/4", 2: "QPSK 1/3", 3: "QPSK 2/5", 4: "QPSK 1/2", 5: "QPSK 3/5", 6: "QPSK 2/3",
            7: "QPSK 3/4", 8: "QPSK 4/5", 9: "QPSK 5/6", 10: "QPSK 8/9", 11: "QPSK 9/10",
