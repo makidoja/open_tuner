@@ -1,19 +1,24 @@
-## DATV-OT for Linux 2.0.1 — SDR LNB fix, receiver colours
+## DATV-OT for Linux 2.0.2 — recording, SDR tools, audio follows, scan groups, bigger pictures
+
+### New
+
+- **RECORD** in each receiver's header (and **R** over the video): the transport stream to a .ts file ("RXA_callsign_date.ts") in the snapshots folder, with the time on the button.
+- **INFO** in each receiver's header (1, 2 and 4 receivers): hide its info panel (tabs and tune box) for a bigger picture, the top bar and spectrum still there. Each receiver on its own, remembered.
+- **AUDIO FOLLOWS** (5-8 receivers, on the top tab row, on by default): clicking a tile's header gives it the sound and mutes the others.
+- **SCAN FOR** in the Auto Scan strip: each receiver scans for ALL, WIDE (1 MS and above) or NARROW (500 kS and below) signals, remembered; receivers still never pick a station another one has.
 
 ### SDR
 
-- **LNB frequency error fixed.** When two SDR receivers locked at the same moment, both added their offset to the saved LNB error (it went from -239 to +766 kHz in a tenth of a second), and the SDR spectrum and tuning were then a long way from the QO-100 spectrum. Each receiver now works the error out from where its own channel was placed, only from a real lock (MER 2 dB or more), never beyond ±600 kHz; a larger saved value is reset to 0 at start.
-- **Measured from the QO-100 beacon.** The SDR finds the beacon (1.5 MS at 10491.500 MHz) in its spectrum and corrects the LNB error from its edges, so the SDR spectrum, the BATC spectrum and click-tune agree without waiting for a lock.
-- Receivers added later (RX E-H) take RX A's LNB offset, not 9750000.
-- A note on 8 receivers with the SDR as RX E-H: four PicoTuner videos plus four software DVB-S2 decoders need a strong PC. On a dual-core laptop use 1-2 SDR receivers.
+- **LNB error and RESET** by the spectrum switch, e.g. "LNB −260 kHz (beacon)", and RESET to measure it again from the QO-100 beacon.
+- **Warning on the SDR's tiles** when this PC is not keeping up (samples lost): try fewer SDR receivers.
+- **Lighter on a dual-core PC**: the channel splitter (ddc) now runs each channel on its own thread, and the DVB-S2 decoders run at nearly the videos' priority (was well below), so a busy PC no longer starves them.
 
-### Receivers and BATC Chat
+### Streams
 
-- **● A to ● H**: each receiver's header shows its dot and letter in its colour, in every layout.
-- **BATC Chat**: report buttons ● A to ● H in the receivers' colours; AUTO LOG ON and STAY ON TOP are latching buttons (green when on); STAY ON TOP, SETTINGS and a CONNECTED box like the main window's at the right.
+- **PLAY connects**: with Network streams chosen and nothing connected, PLAY in the stream browser connects, plays in the chosen window and closes the browser.
 
 The DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev. OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md. Thanks to Daniel HB9IIU (SDR-Tiouner).
 
-**Install:** download `DATV-OT-2.0.1-Linux-Install.run` and run `sh DATV-OT-2.0.1-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
+**Install:** download `DATV-OT-2.0.2-Linux-Install.run` and run `sh DATV-OT-2.0.2-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
 
 Feedback and bug reports: jim@m0cke.co.uk. If DATV-OT is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
