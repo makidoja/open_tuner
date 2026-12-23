@@ -18,6 +18,15 @@ namespace opentuner.MediaSources.Minitiouner
             InitializeComponent();
             _settings = Settings;
 
+            // Every MiniTiouner interface (FTDI module, PicoTuner) is USB: the IP address box,
+            // left over from the original form, was never used and only confused people.
+            label2.Visible = false;
+            txtIpAddress.Visible = false;
+            int dy = txtIpAddress.Bottom - comboHardwareInterface.Bottom;
+            groupHardwareInterface.Height -= dy;
+            foreach (Control c in new Control[] { groupBox1, btnSave, btnCancel }) c.Top -= dy;
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height - dy);
+
             comboHardwareInterface.SelectedIndex = _settings.DefaultInterface;
             // Offsets are stored in kHz but shown and entered in MHz.
             txtTuner1FreqOffset.Text = KHzToMHzText(_settings.Offset1);
