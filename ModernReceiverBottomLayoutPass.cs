@@ -441,6 +441,8 @@ namespace opentuner
                 if (fullscreen != null) { fullscreen.Bounds = new Rectangle(x, 5, tight ? 29 : 34, 27); x += tight ? 31 : 39; }
                 // INFO: this receiver's info panel shown / hidden (a bigger picture), on its own.
                 Button info = InfoButton(header, tuner);
+                ModernConceptForm infoForm = header.FindForm() as ModernConceptForm;
+                if (info != null && infoForm != null && infoForm.StreamOnly(tuner)) { info.Visible = false; info = null; }   // a stream: no info panel
                 if (info != null)
                 {
                     info.Visible = true;

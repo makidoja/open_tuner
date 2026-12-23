@@ -1175,7 +1175,7 @@ namespace opentuner
             for (int i = 0; i < receiverControls.Length; i++)
             {
                 if (receiverControls[i] == null) continue;
-                receiverControls[i].Visible = !tiles && !InfoHidden(i);
+                receiverControls[i].Visible = !tiles && !InfoHidden(i) && !StreamOnly(i);
                 if (!tiles) ApplyCompactReceiverLayout(i, four);
                 else PositionReceiverVideo(i);
             }
@@ -1270,6 +1270,14 @@ namespace opentuner
                 }
             }
             return rx >= 0 && rx < infoHidden.Length && infoHidden[rx];
+        }
+
+        /// <summary>The window plays a network stream (Network streams connected, or a stream window
+        /// beside the receivers): the tuning panel means nothing there, so the picture takes its place.</summary>
+        internal bool StreamOnly(int rx)
+        {
+            if (opentuner.MediaSources.Network.StreamMix.Active) return opentuner.MediaSources.Network.StreamMix.IsStreamWindow(rx);
+            return backend.BackendSourceInitialised && backend.BackendSelectedSource is opentuner.MediaSources.Network.NetworkStreamSource;
         }
 
         internal void ToggleInfo(int rx)

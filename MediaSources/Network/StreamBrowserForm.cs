@@ -360,7 +360,21 @@ namespace opentuner.MediaSources.Network
                 string err = ConnectStreams != null ? ConnectStreams() : null;
                 if (err == null && ConnectStreams != null && _source.DeviceConnected)
                 {
-                    // Connected and playing in the chosen window: the browser is done.
+                    // Connected: play the chosen stream (connecting only restored it after a delay,
+                    // which was missed: the window stayed Idle), and the browser is done.
+                    int playRx = rx;
+                    StreamEntry playEntry = entry;
+                    NetworkStreamSource src = _source;
+                    var once = new Timer { Interval = 1800 };
+                    once.Tick += delegate
+                    {
+                        once.Stop(); once.Dispose();
+                        if (!src.DeviceConnected || src.State(playRx) == "Playing" || src.State(playRx) == "Connecting") return;
+                        Serilog.Log.Information("Streams: playing {Title} in RX {Rx} after connecting", playEntry.Title, (char)('A' + playRx));
+                        string playErr = src.Play(playRx, playEntry);
+                        if (playErr != null) MessageBox.Show(playErr, "Network streams", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    };
+                    once.Start();
                     Close();
                     return;
                 }
