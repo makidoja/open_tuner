@@ -535,6 +535,10 @@ namespace opentuner
                 Font = new Font("Segoe UI Semibold", 11f)
             };
             header.Controls.Add(title);
+            int menuRx = tuner;
+            title.Cursor = Cursors.Hand;
+            streamTips.SetToolTip(title, "Click: what RX " + (char)('A' + tuner) + " does (receiver or stream), or choose a stream for it");
+            title.MouseClick += delegate { ShowWindowMenu(menuRx, title); };
             card.Controls.Add(header);
 
             Panel controls = new Panel { Dock = DockStyle.Bottom, Height = 220, BackColor = Surface };
@@ -547,6 +551,8 @@ namespace opentuner
             card.Resize += delegate { PositionReceiverVideo(receiverIndex); };
 
             liveFreq[tuner] = new Label { Text = "— MHz", Location = new Point(4, 6), Size = new Size(230, 38), ForeColor = Text, Font = new Font("Segoe UI Semibold", 21f), TextAlign = ContentAlignment.MiddleLeft };
+            int nameRx = tuner;
+            liveFreq[tuner].MouseClick += delegate { if (StreamOnly(nameRx)) OpenStreamsFor(nameRx); };
             controls.Controls.Add(liveFreq[tuner]);
 
             freqInputs[tuner] = new NumericUpDown { DecimalPlaces = 3, Increment = .001M, Minimum = 0, Maximum = 15000, Value = 10491.500M, Location = new Point(238, 10), Width = 120, BackColor = Surface2, ForeColor = Text };
@@ -1175,7 +1181,7 @@ namespace opentuner
             for (int i = 0; i < receiverControls.Length; i++)
             {
                 if (receiverControls[i] == null) continue;
-                receiverControls[i].Visible = !tiles && !InfoHidden(i) && !StreamOnly(i);
+                receiverControls[i].Visible = !tiles && !InfoHidden(i);
                 if (!tiles) ApplyCompactReceiverLayout(i, four);
                 else PositionReceiverVideo(i);
             }
@@ -1280,6 +1286,50 @@ namespace opentuner
             return backend.BackendSourceInitialised && backend.BackendSelectedSource is opentuner.MediaSources.Network.NetworkStreamSource;
         }
 
+        /// <summary>The window the stream browser plays in: the one last picked (its letter, its stream
+        /// name, or the tile selected), so it isn't set back to RX A each time.</summary>
+        internal int StreamTarget = -1;
+
+        internal void OpenStreamsFor(int rx)
+        {
+            if (rx >= 0 && rx < MaxRx) StreamTarget = rx;
+            backend.BackendOpenStreams(this);
+        }
+
+        /// <summary>The window to give the stream browser: the last picked, else the selected tile, else the first stream window.</summary>
+        internal int StreamBrowserWindow()
+        {
+            if (StreamTarget >= 0) return StreamTarget;
+            if (TileMode && DetailsTuner >= 0) return DetailsTuner;
+            for (int i = 0; i < MaxRx; i++) if (StreamOnly(i)) return i;
+            return 0;
+        }
+
+        /// <summary>Click on a window's letter: choose what it does.</summary>
+        private void ShowWindowMenu(int rx, Control anchor)
+        {
+            StreamTarget = rx;
+            char l = (char)('A' + rx);
+            bool connected = backend.BackendSourceInitialised;
+            bool stream = StreamOnly(rx);
+            bool netSource = connected && backend.BackendSelectedSource is opentuner.MediaSources.Network.NetworkStreamSource;
+            bool canBeReceiver = connected && !netSource && backend.BackendStreamWindowIsReceiver(rx);
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Choose a stream for RX " + l + "…", null, delegate { OpenStreamsFor(rx); });
+            menu.Items.Add(new ToolStripSeparator());
+            var asReceiver = new ToolStripMenuItem(netSource ? "Receiver (connect a receiver, not Network streams)"
+                : !connected ? "Receiver (connect first)" : stream && !canBeReceiver ? "Receiver (no receiver for RX " + l + ")" : "Receiver (live off air)")
+            { Checked = connected && !stream, Enabled = stream && canBeReceiver };
+            asReceiver.Click += delegate { backend.BackendStopStreamIn(rx); };
+            var asStream = new ToolStripMenuItem("Stream") { Checked = stream, Enabled = !stream };
+            asStream.Click += delegate { OpenStreamsFor(rx); };
+            menu.Items.Add(asReceiver); menu.Items.Add(asStream);
+            if (stream && backend.BackendIsStreamWindow(rx))
+                menu.Items.Add("Stop the stream in RX " + l, null, delegate { backend.BackendStopStreamIn(rx); });
+            menu.Closed += delegate { BeginInvoke((MethodInvoker)delegate { menu.Dispose(); }); };
+            menu.Show(anchor, new Point(0, anchor.Height));
+        }
+
         internal void ToggleInfo(int rx)
         {
             if (rx < 0 || rx >= MaxRx || receiverControls[rx] == null) return;
@@ -1294,6 +1344,7 @@ namespace opentuner
 
         internal void SelectDetailsTuner(int tuner)
         {
+            if (tuner >= 0 && tuner < MaxRx && StreamOnly(tuner)) StreamTarget = tuner;
             if (tuner >= 0 && tuner < MaxRx && TileMode && AudioFollowsPick) GiveSoundTo(tuner);
             if (tuner < 0 || tuner >= MaxRx || DetailsTuner == tuner) return;
             DetailsTuner = tuner;
@@ -1499,7 +1550,7 @@ namespace opentuner
             streamTips.SetToolTip(lockLabels[tuner], clickable ? (backend.BackendStreamWindowIsReceiver(tuner)
                 ? "Click to stop the stream and go back to the live receiver" : "Click to stop the stream") : null);
             var ss = data.stream_stats;
-            TuneBoxForStream(tuner, ss != null);
+            TuneBoxForStream(tuner, ss != null || StreamOnly(tuner));
             if (ss != null)
             {
                 // A stream: its name, and its input rate and buffer where MER and margin are.
@@ -1532,6 +1583,7 @@ namespace opentuner
             if (box == null) return;
             box.Enabled = !stream;
             foreach (Control c in box.Controls) c.Enabled = !stream;
+            box.Visible = !stream;   // a stream has no tuner: the stream's details keep the panel
             tuneBoxTip.SetToolTip(box, stream ? "This window is playing a stream: stop it (green STREAM badge, or STREAMS) to tune the receiver" : null);
             box.Invalidate(true);
         }

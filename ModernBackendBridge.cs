@@ -335,9 +335,11 @@ namespace opentuner
         {
             var net = _availableSources.OfType<opentuner.MediaSources.Network.NetworkStreamSource>().FirstOrDefault();
             if (net == null) return;
-            if (_streamBrowser != null && !_streamBrowser.IsDisposed) { _streamBrowser.Activate(); return; }
-            _streamBrowser = new opentuner.MediaSources.Network.StreamBrowserForm(net);
             var concept = owner as ModernConceptForm;
+            int window = concept != null ? concept.StreamBrowserWindow() : -1;
+            if (_streamBrowser != null && !_streamBrowser.IsDisposed) { _streamBrowser.SelectWindow(window); _streamBrowser.Activate(); return; }
+            _streamBrowser = new opentuner.MediaSources.Network.StreamBrowserForm(net);
+            _streamBrowser.SelectWindow(window);
             if (concept != null) _streamBrowser.ConnectStreams = concept.ConnectNetworkStreams;
             _streamBrowser.StartPosition = FormStartPosition.CenterScreen;
             _streamBrowser.FormClosed += delegate { _streamBrowser = null; };

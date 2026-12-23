@@ -21,6 +21,12 @@ namespace opentuner.MediaSources.Network
         private readonly Label _status = new Label { AutoSize = false };
         private readonly ListView _list = new ListView { View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false };
         private readonly ComboBox _window = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+
+        /// <summary>Opened from a window (its letter, its stream name, or the selected tile): play in that window.</summary>
+        public void SelectWindow(int rx)
+        {
+            if (rx >= 0 && rx < _window.Items.Count) _window.SelectedIndex = rx;
+        }
         private readonly Button _play = new Button { Text = "PLAY" };
         private readonly Button _stop = new Button { Text = "STOP" };
         private readonly Button _fav = new Button { Text = "★ FAVOURITE" };
