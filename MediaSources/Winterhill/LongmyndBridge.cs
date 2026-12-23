@@ -8,7 +8,7 @@ using opentuner.Utilities;
 using Serilog;
 using WebSocketSharp;
 
-namespace opentuner.MediaSources.Winterhill
+namespace opentuner.MediaSources.WinterHill
 {
     /// <summary>
     /// A Longmynd (one receiver, its websocket interface) as a unit beside the PicoTuners: it speaks
