@@ -39,7 +39,11 @@ namespace OpenTuner.Linux.UI
         private readonly TextBlock _dot, _title, _service, _bigFreq, _merText, _marginText, _data1, _data2;
         /// <summary>A stream's URL under the two columns, wrapped (and selectable) so it is never cut off.</summary>
         private readonly SelectableTextBlock _dataUrl;
-        private readonly Button _snapshot, _full, _udp, _record;
+        private readonly Button _snapshot, _full, _udp, _record, _info;
+        /// <summary>INFO: the info panel (tabs and tune box) hidden for a bigger picture.</summary>
+        public event Action<int, bool> InfoToggled;
+        private bool _infoHidden;
+        public bool InfoHidden => _infoHidden;
         public event Action<int> RecordRequested;
         private bool _recording;
         /// <summary>The UDP button: send this receiver's TS to the address in Settings, or stop.</summary>
@@ -148,6 +152,11 @@ namespace OpenTuner.Linux.UI
             _record.Margin = new Thickness(0, 2, 4, 2);
             ToolTip.SetTip(_record, "Record this receiver's transport stream to a .ts file (R over the video).  Files: SNAPSHOTS folder");
             PaintRecord();
+            _info = LTheme.Button("INFO");
+            _info.MinWidth = 46;
+            _info.Margin = new Thickness(0, 2, 4, 2);
+            ToolTip.SetTip(_info, "Show / hide this receiver's info panel (tabs and tune box) for a bigger picture");
+            _info.Click += (s, e) => { SetInfoHidden(!_infoHidden); InfoToggled?.Invoke(Rx, _infoHidden); };
             _snapshot = LTheme.Button("SNAPSHOT");
             _snapshot.Click += (s, e) => SnapshotRequested?.Invoke(Rx);
             _udp = LTheme.Button("UDP");
@@ -183,7 +192,10 @@ namespace OpenTuner.Linux.UI
             _lockBadge.PointerPressed += (s, e) => { if (_showingStream) StopStreamRequested?.Invoke(Rx); };
             var recSnap = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             recSnap.Children.Add(_record); recSnap.Children.Add(_snapshot);
-            Add(header, recSnap, 4); Add(header, _udp, 5); Add(header, _full, 6); Add(header, _lockBadge, 7); Add(header, _service, 8); Add(header, _streamState, 9);
+            var udpInfo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            Detach(_udp);
+            udpInfo.Children.Add(_udp); udpInfo.Children.Add(_full); udpInfo.Children.Add(_info);
+            Add(header, recSnap, 4); Add(header, udpInfo, 5); Add(header, _lockBadge, 7); Add(header, _service, 8); Add(header, _streamState, 9);
             _udp.Margin = new Thickness(0, 2, 4, 2);
             _speaker.Margin = new Thickness(0, 2, 0, 2);
             _snapshot.Margin = new Thickness(4, 2, 4, 2);
@@ -321,7 +333,8 @@ namespace OpenTuner.Linux.UI
             else { Grid.SetColumn(_streamState, 9); _headerGrid.Children.Add(_streamState); }
             _headerStack.Cursor = _tile ? new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) : Avalonia.Input.Cursor.Default;
             ToolTip.SetTip(_headerStack, _tile ? "Click: this receiver's SIGNAL and INFO in the top panel" : null);
-            if (_tile)
+            _info.IsVisible = !_tile;
+            if (_tile || _infoHidden)
             {
                 // 5-8 receivers: header, data line and the video; the tabs and tune box are lent to the top panel.
                 _root.Children.Add(_exitStrip);
@@ -330,6 +343,8 @@ namespace OpenTuner.Linux.UI
                 _side.IsVisible = _bottom.IsVisible = false;
                 return;
             }
+            _side.IsVisible = quad && !_videoOnly;
+            _bottom.IsVisible = !quad && !_videoOnly;
             if (quad)
             {
                 Grid.SetRow(_tuneBorder, 1); Grid.SetColumn(_tuneBorder, 0);
@@ -607,6 +622,14 @@ namespace OpenTuner.Linux.UI
         }
 
         public void SetVolume(int v) { _volume.Value = Math.Max(0, Math.Min(100, v)); }
+
+        /// <summary>1-4 receivers: the info panel hidden (header and picture only) or shown.</summary>
+        public void SetInfoHidden(bool hidden)
+        {
+            _infoHidden = hidden;
+            LTheme.Paint(_info, hidden ? LTheme.Surface2 : LTheme.Accent, hidden ? LTheme.Border : LTheme.Accent);
+            if (!_tile) { bool q = _quad; Arrange(q); }
+        }
 
         /// <summary>RECORD on: red, with the time.</summary>
         public void SetRecording(bool on, string text = null)

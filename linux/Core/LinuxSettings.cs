@@ -124,6 +124,8 @@ namespace OpenTuner.Linux.Core
         public int[] AutoScanBand { get; set; } = new int[MaxReceivers];
         /// <summary>Tiles: clicking a receiver's header gives it the sound and mutes the others.</summary>
         public bool AudioFollowsPick { get; set; } = true;
+        /// <summary>1-4 receivers: each receiver's info panel hidden for a bigger picture.</summary>
+        public bool[] InfoHidden { get; set; } = new bool[MaxReceivers];
         public int ThirdUnitKind { get; set; } = 0;
         public string ThirdUnitHost { get; set; } = "";
         public int ThirdUnitBasePort { get; set; } = 10100;
@@ -341,6 +343,7 @@ namespace OpenTuner.Linux.Core
             if (StreamRecent == null) StreamRecent = new List<StreamEntry>();
             StreamAssigned = Fit(StreamAssigned, MaxReceivers, null);
             AutoScanBand = Fit(AutoScanBand, MaxReceivers, 0);
+            InfoHidden = Fit(InfoHidden, MaxReceivers, false);
             for (int i = 0; i < AutoScanBand.Length; i++) if (AutoScanBand[i] < 0 || AutoScanBand[i] > 2) AutoScanBand[i] = 0;
             if (ThirdUnitKind < 0 || ThirdUnitKind > 2) ThirdUnitKind = 0;
             if (ThirdUnitHost == null) ThirdUnitHost = "";

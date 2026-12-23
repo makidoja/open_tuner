@@ -139,6 +139,9 @@ namespace OpenTuner.Linux
                 Shot(eight, page == 0 ? "main-8rx" : page == 1 ? "main-8rx-signal" : "main-8rx-info");
             }
             Shot(new SettingsWindow(new LinuxSettings { SecondPicoTuner = true, ThirdUnitKind = 2 }) { Height = 1400 }, "settings-8rx");
+            var hidden = new MainWindow(demo: true) { Width = 1920, Height = 1080 };
+            hidden.DemoQuad(); hidden.DemoInfoHidden(1); hidden.DemoInfoHidden(2);
+            Shot(hidden, "main-quad-info-hidden");
             var chatWin = quad.DemoChat(); chatWin.Width = 1400; Shot(chatWin, "chat");
             var settings = new SettingsWindow(new LinuxSettings());
             Shot(settings, "settings");

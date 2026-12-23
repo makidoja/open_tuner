@@ -410,6 +410,8 @@ namespace OpenTuner.Linux.UI
                 p.FullScreenRequested += r => ToggleFullScreen(r);
                 p.PopOutRequested += r => PopOut(r);
                 p.RecordRequested += r => ToggleRecord(r);
+                p.SetInfoHidden(_settings.InfoHidden[rx]);
+                p.InfoToggled += (r, hidden) => { _settings.InfoHidden[r] = hidden; try { _settings.Save(); } catch { } };
                 p.HistoryRequested += r => LastHeardWindow.ShowFor(this);
                 p.ExitFullScreenRequested += r => ExitFullScreen();
                 p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
@@ -1959,6 +1961,9 @@ namespace OpenTuner.Linux.UI
             _panels[3].LoadTuning(10498750, 250, 9750000, 1);
             UpdateHardwareLabel();
         }
+
+        /// <summary>Screenshots: a receiver's info panel hidden (INFO).</summary>
+        public void DemoInfoHidden(int rx) { _panels[rx].SetInfoHidden(true); }
 
         /// <summary>Screenshots: two PicoTuners and the SDR, 8 receivers as 4 x 2 tiles; page 0-2 on top.</summary>
         public void DemoEight(int page)
