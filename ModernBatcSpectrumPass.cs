@@ -23,6 +23,8 @@ namespace opentuner
         public class SpectrumSourceSettings { public bool Sdr = false; }
         private static Button sourceQo, sourceSdr, heardButton, lnbReset;
         private static Label lnbLabel;
+        private static Button audioFollow;
+        private static int lnbX = -1;
         private static Timer lnbTimer;
         // 5-8 receivers: tabs on the top panel, the spectrum or the selected receiver's details.
         // SIGNAL: Tuner Data and the signal meters side by side; INFO: Current, TS Info and PIDs.
@@ -84,6 +86,18 @@ namespace opentuner
                       " of the chosen receiver (click a receiver's header to choose it)");
                 detailTabs[i] = b;
             }
+            // Tiles: AUDIO FOLLOWS (latch): picking a receiver by its header gives it the sound, the rest mute.
+            audioFollow = MakeSourceButton(card, "AUDIO FOLLOWS");
+            audioFollow.Width = 96;
+            audioFollow.Visible = false;
+            stripTips?.SetToolTip(audioFollow, "On: clicking a receiver's header gives it the sound and mutes the others");
+            audioFollow.Click += delegate
+            {
+                ModernConceptForm f = card.FindForm() as ModernConceptForm;
+                if (f == null) return;
+                f.AudioFollowsPick = !f.AudioFollowsPick;
+                LayoutDisplay(card);
+            };
         }
         private static string qoTitle;
 
@@ -143,19 +157,23 @@ namespace opentuner
 
         // Compact control strip to the right of the spectrum: one row per
         // receiver under column headers (RX | AUTO SCAN | ROTATE 30s | AUTO REC | STATUS).
-        private const int StripWidth = 410;
+        private const int StripWidth = 440;
         private const int HeaderHeight = 16;
         private const int RowHeight = 19;
         private const int ColRx = 0;           // colour square + "RX A"
         private const int ColScan = 46;        // first of three equal columns
         // AUTO SCAN, ROTATE 30s and AUTO REC are narrow tick-box columns; STATUS takes the rest.
-        private const int ColWidth = 72;
-        private const int StatusWidth = StripWidth - ColScan - 3 * ColWidth;
+        private const int ColWidth = 62;
+        private const int StatusWidth = StripWidth - ColScan - 4 * ColWidth;
         private const int ScanColWidth = ColWidth;
         private const int RotateColWidth = ColWidth;
         private const int ColRotate = ColScan + ColWidth;
         private const int ColRecord = ColRotate + ColWidth;
-        private const int ColStatus = ColRecord + ColWidth;
+        private const int ColBand = ColRecord + ColWidth;      // ALL / WIDE / NARROW: which signals Auto Scan takes
+        private const int ColStatus = ColBand + ColWidth;
+        private static readonly Button[] bandButtons = new Button[GlobalDefines.MaxReceivers];
+        private static Label bandHeader;
+        internal static readonly string[] BandNames = { "ALL", "WIDE", "NARROW" };
 
         internal static void SetReceiverIndicatorVisibility(int receiverCount)
         {
@@ -167,6 +185,8 @@ namespace opentuner
                     receiverNames[i].Visible = i < receiverCount;
                 if (autoRecordChecks[i] != null && !autoRecordChecks[i].IsDisposed)
                     autoRecordChecks[i].Visible = i < receiverCount;
+                if (bandButtons[i] != null && !bandButtons[i].IsDisposed)
+                    bandButtons[i].Visible = i < receiverCount;
             }
         }
 
@@ -315,7 +335,7 @@ namespace opentuner
                     string text = "LNB " + (lnb > 0 ? "+" : lnb < 0 ? "\u2212" : "") + Math.Abs(lnb).ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
                         " kHz" + (MediaSources.WinterHill.WinterHillSource.SdrLnbFromBeacon ? " (beacon)" : "");
                     if (lnbLabel.Text != text) lnbLabel.Text = text;
-                    int x = heardButton.Right + 10;
+                    int x = lnbX > 0 ? lnbX : heardButton.Right + 10;
                     lnbLabel.Location = new Point(x, 5);
                     lnbReset.Location = new Point(lnbLabel.Right + 4, 3);
                     lnbLabel.BringToFront(); lnbReset.BringToFront();
@@ -349,7 +369,9 @@ namespace opentuner
             scanHeader = MakeHeader(card, "AUTO SCAN");
             rotateHeader = MakeHeader(card, "ROTATE 30s");
             recordHeader = MakeHeader(card, "AUTO REC");
+            bandHeader = MakeHeader(card, "SCAN FOR");
             statusHeader = MakeHeader(card, "STATUS");
+            stripTips.SetToolTip(bandHeader, "Which signals Auto Scan and Rotate take for each receiver: ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
             CheckBox[] scanChecks = GetField<CheckBox[]>(form, "autoScanEnabled");
             if (scanChecks != null)
             {
@@ -448,6 +470,25 @@ namespace opentuner
                     card.Controls.Add(autoRec);
                     autoRec.BringToFront();
 
+                    // SCAN FOR: ALL / WIDE / NARROW, click to change (kept with the settings).
+                    int bandRx = rx;
+                    Button band = new Button
+                    {
+                        FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI Semibold", 7f), ForeColor = Color.White,
+                        BackColor = Color.FromArgb(19, 40, 62), TabStop = false, Cursor = Cursors.Hand,
+                        Text = BandNames[form.AutoScanBand(rx)], Padding = Padding.Empty
+                    };
+                    band.FlatAppearance.BorderColor = Color.FromArgb(37, 67, 94);
+                    band.Click += delegate
+                    {
+                        form.SetAutoScanBand(bandRx, (form.AutoScanBand(bandRx) + 1) % BandNames.Length);
+                        band.Text = BandNames[form.AutoScanBand(bandRx)];
+                    };
+                    stripTips.SetToolTip(band, "Click: which signals Auto Scan and Rotate take for this receiver: ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
+                    bandButtons[rx] = band;
+                    card.Controls.Add(band);
+                    band.BringToFront();
+
                     Label[] statusLabels = GetField<Label[]>(form, "autoScanStatusLabels");
                     if (statusLabels != null)
                     {
@@ -482,6 +523,8 @@ namespace opentuner
                     rotatesForVisibility[rx].Visible = visible;
                 if (autoRecordChecks[rx] != null && !autoRecordChecks[rx].IsDisposed)
                     autoRecordChecks[rx].Visible = visible;
+                if (bandButtons[rx] != null && !bandButtons[rx].IsDisposed)
+                    bandButtons[rx].Visible = visible;
                 if (labelsForVisibility != null && labelsForVisibility[rx] != null)
                     labelsForVisibility[rx].Visible = visible;
             }
@@ -575,6 +618,20 @@ namespace opentuner
                 b.BackColor = on ? SwitchOn : SwitchOff;
                 b.BringToFront();
             }
+            if (audioFollow != null && !audioFollow.IsDisposed)
+            {
+                audioFollow.Visible = tiles;
+                if (tiles)
+                {
+                    audioFollow.Location = new Point(tabX + 10, 3);
+                    bool follows = form.AudioFollowsPick;
+                    audioFollow.BackColor = follows ? Color.FromArgb(17, 91, 59) : SwitchOff;
+                    audioFollow.FlatAppearance.BorderColor = follows ? Color.FromArgb(38, 140, 86) : Color.FromArgb(37, 67, 94);
+                    audioFollow.BringToFront();
+                    tabX = audioFollow.Right;
+                }
+            }
+            lnbX = tiles ? tabX + 14 : (heardButton != null ? heardButton.Right + 10 : 220);
             if (spectrumTitle != null && !spectrumTitle.IsDisposed)
             {
                 if (qoTitle == null) { qoTitle = spectrumTitle.Text; titleFont = spectrumTitle.Font; titleColour = spectrumTitle.ForeColor; titleHeight = spectrumTitle.Height; }
@@ -601,6 +658,8 @@ namespace opentuner
                 rotateHeader.SetBounds(stripLeft + ColRotate, headerTop, RotateColWidth, HeaderHeight);
             if (recordHeader != null && !recordHeader.IsDisposed)
                 recordHeader.SetBounds(stripLeft + ColRecord, headerTop, ColWidth, HeaderHeight);
+            if (bandHeader != null && !bandHeader.IsDisposed)
+                bandHeader.SetBounds(stripLeft + ColBand, headerTop, ColWidth, HeaderHeight);
             if (statusHeader != null && !statusHeader.IsDisposed)
                 statusHeader.SetBounds(stripLeft + ColStatus, headerTop, StatusWidth, HeaderHeight);
 
@@ -634,6 +693,10 @@ namespace opentuner
                 CheckBox autoRecord = autoRecordChecks[rx];
                 if (autoRecord != null && !autoRecord.IsDisposed)
                     autoRecord.SetBounds(stripLeft + ColRecord + (ColWidth - box) / 2, boxTop, box, box);
+
+                Button band = bandButtons[rx];
+                if (band != null && !band.IsDisposed)
+                    band.SetBounds(stripLeft + ColBand + 4, rowTop + 1, ColWidth - 8, Math.Max(10, rowH - 2));
 
                 if (statuses != null && statuses[rx] != null && !statuses[rx].IsDisposed)
                     statuses[rx].SetBounds(stripLeft + ColStatus, rowTop, StatusWidth, rowH);

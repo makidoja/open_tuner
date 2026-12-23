@@ -1213,8 +1213,49 @@ namespace opentuner
             return t == "Waiting" ? "" : t;
         }
 
+        // ---- Tiles: audio follows the picked receiver (a latch on the top panel, remembered).
+        private bool? audioFollowsPick;
+        internal bool AudioFollowsPick
+        {
+            get
+            {
+                if (audioFollowsPick == null)
+                {
+                    try { audioFollowsPick = new SettingsManager<AudioFollowsSettings>("audio_follows").LoadSettings(new AudioFollowsSettings()).follows; }
+                    catch { audioFollowsPick = true; }
+                }
+                return audioFollowsPick.Value;
+            }
+            set
+            {
+                audioFollowsPick = value;
+                try { new SettingsManager<AudioFollowsSettings>("audio_follows").SaveSettings(new AudioFollowsSettings { follows = value }); } catch { }
+                if (value && TileMode) GiveSoundTo(DetailsTuner);
+            }
+        }
+
+        /// <summary>The picked receiver gets the sound (its own volume back), the others mute.</summary>
+        private void GiveSoundTo(int tuner)
+        {
+            for (int i = 0; i < ModernReceiverCount && i < MaxRx; i++)
+            {
+                if (volumeBars[i] == null || muteButtons[i] == null) continue;
+                int current = backend.BackendGetVolume(i);
+                if (i == tuner)
+                {
+                    if (current == 0) { int v = Math.Max(20, savedVolume[i]); backend.BackendSetVolume(i, v); volumeBars[i].Value = v; muteButtons[i].Text = "MUTE"; }
+                }
+                else if (current > 0)
+                {
+                    savedVolume[i] = current; backend.BackendSetVolume(i, 0); volumeBars[i].Value = 0; muteButtons[i].Text = "UNMUTE";
+                }
+            }
+            Serilog.Log.Information("Audio follows the picked receiver: RX {Rx}", (char)('A' + tuner));
+        }
+
         internal void SelectDetailsTuner(int tuner)
         {
+            if (tuner >= 0 && tuner < MaxRx && TileMode && AudioFollowsPick) GiveSoundTo(tuner);
             if (tuner < 0 || tuner >= MaxRx || DetailsTuner == tuner) return;
             DetailsTuner = tuner;
             ModernBatcSpectrumPass.RefreshDetails(this);
@@ -1591,7 +1632,7 @@ namespace opentuner
                     // fixed 75 kHz around the other tuner. This covers 333/500/
                     // 1500 kS transmissions, slight frequency offsets, and
                     // the case where the other receiver is still acquiring lock.
-                    !AutoScanCandidateOccupiedByOther(rx, sig))
+                    !AutoScanCandidateOccupiedByOther(rx, sig) && AutoScanBandAllows(rx, sig) && AutoScanBandAllows(rx, sig))
                     .ToList();
                 if (available.Count == 0) { SetAutoScanState(rx, "NO FREE SIGNAL"); continue; }
                 var selected = available.FirstOrDefault(sig => sig.frequency > lastAutoFrequency[rx] + 0.05);
@@ -1690,6 +1731,48 @@ namespace opentuner
                 rx + 1, selected.frequency, srKs);
             SetAutoScanState(rx, "ROTATE TUNING");
             Tune(rx);
+        }
+
+        // ---- Auto Scan per receiver: ALL / WIDE (1 MS and above) / NARROW (500 kS and below),
+        //      so e.g. E-H scan the wide signals while others take the narrow ones.
+        private int[] autoScanBand;
+
+
+        internal int AutoScanBand(int rx)
+        {
+            if (autoScanBand == null)
+            {
+                try { autoScanBand = new opentuner.Utilities.SettingsManager<AutoScanBandSettings>("autoscan_band").LoadSettings(new AutoScanBandSettings()).band; }
+                catch { }
+                if (autoScanBand == null || autoScanBand.Length < GlobalDefines.MaxReceivers)
+                {
+                    var fresh = new int[GlobalDefines.MaxReceivers];
+                    if (autoScanBand != null) Array.Copy(autoScanBand, fresh, Math.Min(autoScanBand.Length, fresh.Length));
+                    autoScanBand = fresh;
+                }
+            }
+            int b = rx >= 0 && rx < autoScanBand.Length ? autoScanBand[rx] : 0;
+            return b < 0 || b > 2 ? 0 : b;
+        }
+
+        internal void SetAutoScanBand(int rx, int band)
+        {
+            AutoScanBand(0);
+            if (rx < 0 || rx >= autoScanBand.Length) return;
+            autoScanBand[rx] = band;
+            try { new opentuner.Utilities.SettingsManager<AutoScanBandSettings>("autoscan_band").SaveSettings(new AutoScanBandSettings { band = autoScanBand }); }
+            catch { }
+            Serilog.Log.Information("Auto Scan RX {Rx}: scans for {Band}", (char)('A' + rx), ModernBatcSpectrumPass.BandNames[band]);
+        }
+
+        private bool AutoScanBandAllows(int rx, signal.Sig sig)
+        {
+            switch (AutoScanBand(rx))
+            {
+                case 1: return sig.sr >= 0.9f;      // WIDE: 1 MS and above
+                case 2: return sig.sr <= 0.6f;      // NARROW: 500 kS and below
+                default: return true;
+            }
         }
 
         private bool AutoScanCandidateOccupiedByOther(int receiver, signal.Sig candidate)
