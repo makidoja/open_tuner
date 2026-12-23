@@ -443,6 +443,7 @@ static void fft(std::complex<float>* x, int n) {
 // 1.5 s), then handed to the status loop to correct, so the SDR spectrum, the BATC spectrum and the
 // tuning agree without a lock first. Steps taking it past 600 kHz in all are not believed.
 static std::atomic<double> g_beaconStepHz{0};
+static std::atomic<bool> g_lnbReset{false};   // DATV-OT's RESET next to the SDR spectrum
 static void beaconCheck(const float* db, int m, double spanHz, double centreMhz) {
     static std::vector<double> seen;
     double spanMhz = spanHz / 1e6, lo = centreMhz - spanMhz / 2, binMhz = spanMhz / m;
@@ -808,11 +809,14 @@ static void statusLoop() {
         }
         double now = seconds();
         double beaconStep = g_beaconStepHz.exchange(0);
-        if (beaconStep != 0) {
+        bool reset = g_lnbReset.exchange(false);
+        if (reset) beaconStep = -g_lnbErrHz;
+        if (beaconStep != 0 || reset) {
             std::lock_guard<std::mutex> cl(g_capLock);
             g_lnbErrHz += beaconStep;
             saveLnbErrorKhz(g_lnbErrHz / 1000.0);
-            logf("LNB error now %.1f kHz (from the QO-100 beacon, %+.0f kHz)", g_lnbErrHz / 1000.0, beaconStep / 1000.0);
+            if (reset) logf("LNB error now 0.0 kHz (reset from DATV-OT)");
+            else logf("LNB error now %.1f kHz (from the QO-100 beacon, %+.0f kHz)", g_lnbErrHz / 1000.0, beaconStep / 1000.0);
             for (auto& o : g_rx) {
                 std::lock_guard<std::mutex> l(o->m);
                 o->learnHoldUntil = now + 3.0;
@@ -962,6 +966,7 @@ static void listenLoop(int n, sock_t s) {
         char ip[64]; inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
         g_controller = ip;
         if (strstr(buf, "quit")) { logf("quit from %s", ip); g_quit = true; return; }
+        if (strstr(buf, "lnbreset")) { g_lnbReset = true; continue; }
         const char* pr = strstr(buf, "rcv="), *pf = strstr(buf, "freq="), *po = strstr(buf, "offset="), *ps = strstr(buf, "srate=");
         if (!pr || !pf || !po || !ps) continue;            // LNB supply etc.: nothing to do
         int rcv = atoi(pr + 4);
