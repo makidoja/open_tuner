@@ -18,6 +18,7 @@ namespace opentuner
         private static readonly DateTime[] errorsAt = new DateTime[GlobalDefines.MaxReceivers];
         private static readonly Color Ok = Color.FromArgb(40, 222, 126), Warn = Color.FromArgb(255, 184, 0);
         private static readonly Font LabelFont = new Font("Segoe UI Semibold", 8.5f);
+        private static ToolTip tips;
 
         /// <summary>From the form's receiver data (UI thread).</summary>
         public static void Update(ModernConceptForm form, int tuner, OTSourceData data)
@@ -56,7 +57,10 @@ namespace opentuner
             Color back = head != null ? Color.Transparent : Color.FromArgb(10, 16, 24);
             if (label.BackColor != back) label.BackColor = back;
 
-            bool show = data.demod_locked && data.stream_stats == null;   // receivers only, not stream windows
+            // An SDR receiver on a PC that drops samples: say so (locked or not), it is why it fails.
+            bool sdrSlow = data.stream_stats == null && MediaSources.WinterHill.WinterHillSource.SdrTooSlow &&
+                           MediaSources.WinterHill.WinterHillSource.IsSdrReceiver(tuner);
+            bool show = (data.demod_locked || sdrSlow) && data.stream_stats == null;   // receivers only, not stream windows
             if (!show)
             {
                 if (label.Visible) label.Visible = false;
@@ -67,8 +71,11 @@ namespace opentuner
             if (errors < lastErrors[tuner]) lastErrors[tuner] = errors;            // counter reset (retuned)
             if (errors > lastErrors[tuner]) { errorsAt[tuner] = DateTime.UtcNow; lastErrors[tuner] = errors; }
             bool recent = errorsAt[tuner] != DateTime.MinValue && (DateTime.UtcNow - errorsAt[tuner]).TotalSeconds < 10;
-            string text = recent ? "TS err " + errors.ToString(CultureInfo.InvariantCulture) : "OK";
-            Color colour = recent ? Warn : Ok;
+            string text = sdrSlow ? "SDR: PC TOO SLOW" : recent ? "TS err " + errors.ToString(CultureInfo.InvariantCulture) : "OK";
+            Color colour = sdrSlow || recent ? Warn : Ok;
+            if (tips == null) tips = new ToolTip();
+            string tip = sdrSlow ? "The SDR is losing samples: this PC is not keeping up. Try fewer SDR receivers (Settings)." : null;
+            if (!string.Equals(tips.GetToolTip(label), tip ?? "")) tips.SetToolTip(label, tip);
             if (label.Text != text) label.Text = text;
             if (label.ForeColor != colour) label.ForeColor = colour;
             if (!label.Visible) label.Visible = true;

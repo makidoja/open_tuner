@@ -21,7 +21,9 @@ namespace opentuner
 
         // The spectrum's source: QO-100 (BATC wideband spectrum) or SDR (sdrwh on this PC).
         public class SpectrumSourceSettings { public bool Sdr = false; }
-        private static Button sourceQo, sourceSdr, heardButton;
+        private static Button sourceQo, sourceSdr, heardButton, lnbReset;
+        private static Label lnbLabel;
+        private static Timer lnbTimer;
         // 5-8 receivers: tabs on the top panel, the spectrum or the selected receiver's details.
         // SIGNAL: Tuner Data and the signal meters side by side; INFO: Current, TS Info and PIDs.
         private static readonly string[] DetailTabNames = { "SPECTRUM", "SIGNAL", "INFO" };
@@ -291,11 +293,42 @@ namespace opentuner
             sourceSdr = MakeSourceButton(card, "SDR");
             heardButton = MakeSourceButton(card, "HEARD");
             heardButton.Click += delegate { ModernLastHeard.ShowWindow(card.FindForm()); };
+            // The SDR's learned LNB error (from the QO-100 beacon or a lock), and RESET to forget it.
+            lnbLabel = new Label
+            {
+                AutoSize = true, Font = new Font("Segoe UI", 8f), ForeColor = Color.FromArgb(150, 170, 190),
+                BackColor = Color.Transparent, Visible = false
+            };
+            card.Controls.Add(lnbLabel);
+            lnbReset = MakeSourceButton(card, "RESET");
+            lnbReset.Visible = false;
+            lnbReset.Click += delegate { MediaSources.WinterHill.WinterHillSource.ResetSdrLnb(); };
+            lnbTimer = new Timer { Interval = 1000 };
+            lnbTimer.Tick += delegate
+            {
+                if (lnbLabel == null || lnbLabel.IsDisposed) { lnbTimer.Stop(); return; }
+                double lnb = MediaSources.WinterHill.WinterHillSource.SdrLnbErrorKhz;
+                bool show = MediaSources.WinterHill.WinterHillSource.SdrRunning && !double.IsNaN(lnb);
+                if (lnbLabel.Visible != show) { lnbLabel.Visible = show; lnbReset.Visible = show; }
+                if (show)
+                {
+                    string text = "LNB " + (lnb > 0 ? "+" : lnb < 0 ? "\u2212" : "") + Math.Abs(lnb).ToString("0", System.Globalization.CultureInfo.InvariantCulture) +
+                        " kHz" + (MediaSources.WinterHill.WinterHillSource.SdrLnbFromBeacon ? " (beacon)" : "");
+                    if (lnbLabel.Text != text) lnbLabel.Text = text;
+                    int x = heardButton.Right + 10;
+                    lnbLabel.Location = new Point(x, 5);
+                    lnbReset.Location = new Point(lnbLabel.Right + 4, 3);
+                    lnbLabel.BringToFront(); lnbReset.BringToFront();
+                }
+            };
+            lnbTimer.Start();
             stripTips = stripTips ?? new ToolTip();
             stripTips.SetToolTip(sourceQo, "BATC wideband spectrum of QO-100");
             stripTips.SetToolTip(sourceSdr, "Spectrum from the SDR on this PC (receiver type: SDR on this PC), for use away from QO-100.\r\n" +
                 MediaSources.WinterHill.WinterHillSource.OnAirCredit);
             stripTips.SetToolTip(heardButton, "Last heard stations and each receiver's MER over the last 10 minutes");
+            stripTips.SetToolTip(lnbLabel, "The LNB's frequency error the SDR has found (from the QO-100 beacon, or a station it locked to): it tunes and draws its spectrum with it");
+            stripTips.SetToolTip(lnbReset, "Forget the LNB error: the SDR measures it again from the QO-100 beacon");
             sourceQo.Click += delegate { SetSpectrumSource(false, true); };
             sourceSdr.Click += delegate { SetSpectrumSource(true, true); };
             bool startSdr = false;

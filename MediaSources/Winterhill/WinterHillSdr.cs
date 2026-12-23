@@ -116,6 +116,8 @@ namespace opentuner.MediaSources.WinterHill
         {
             error = "";
             int controlPort = SdrBaseInUse + 21;
+            s_controlPort = controlPort;
+            s_sdrSource = this;
             if (!UdpPortFree(controlPort))
             {
                 // Started by hand, or left over from a previous run: use it.
@@ -150,6 +152,9 @@ namespace opentuner.MediaSources.WinterHill
                 };
                 _sdrProcess.Start();
                 ProcessCleanup.EndWithDatvOt(_sdrProcess);   // ends with DATV-OT, even after a crash
+                // Above the video players: on a busy PC a picture may stutter, but the SDR must not
+                // lose samples (that stops every SDR receiver at once).
+                try { _sdrProcess.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
                 _sdrProcess.BeginOutputReadLine();
                 _sdrProcess.BeginErrorReadLine();
                 _sdrStartedHere = true;
@@ -181,8 +186,58 @@ namespace opentuner.MediaSources.WinterHill
         // sdrwh reports an overloaded input (full scale even at its lowest gain): shown on the top bar.
         public bool SdrOverloaded { get; private set; }
 
+        // ---- for the spectrum strip and the receivers (static: one SDR per PC)
+        /// <summary>The learned LNB error (kHz) from sdrwh's lines; NaN until it says.</summary>
+        public static double SdrLnbErrorKhz = double.NaN;
+        public static volatile bool SdrLnbFromBeacon;
+        private static long s_slowTicks;
+        private static int s_controlPort;
+        private static WinterHillSource s_sdrSource;
+        /// <summary>sdrwh dropped samples in the last 12 s: this PC is not keeping up.</summary>
+        public static bool SdrTooSlow { get { long t = Interlocked.Read(ref s_slowTicks); return t != 0 && DateTime.UtcNow.Ticks - t < TimeSpan.TicksPerSecond * 12; } }
+        /// <summary>sdrwh is running (started here or found running).</summary>
+        public static bool SdrRunning => s_sdrSource != null && s_controlPort > 0;
+
+        /// <summary>The receiver (0-based) is one of the SDR's: SDR on this PC, or RX E-H from it.</summary>
+        public static bool IsSdrReceiver(int rx)
+        {
+            var src = s_sdrSource;
+            if (src == null) return false;
+            if (src.IsSdrOnThisPc) return true;
+            foreach (var u in src._units) if (u.Local && rx >= u.First && rx < u.First + u.Count) return true;
+            return false;
+        }
+
+        /// <summary>RESET: sdrwh forgets the learned LNB error and measures it again from the beacon.</summary>
+        public static void ResetSdrLnb()
+        {
+            if (s_controlPort <= 0) return;
+            try
+            {
+                using (var u = new UdpClient())
+                {
+                    byte[] b = Encoding.ASCII.GetBytes("[to@wh] lnbreset");
+                    u.Send(b, b.Length, new IPEndPoint(IPAddress.Loopback, s_controlPort));
+                }
+                Log.Information("SDR: LNB error reset");
+            }
+            catch (Exception ex) { Log.Warning(ex, "SDR: LNB reset not sent"); }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex LnbLine =
+            new System.Text.RegularExpressions.Regex(@"LNB error(?: now)?:? (-?[0-9]+(?:\.[0-9]+)?) kHz");
+
         private void NoteSdrLine(string line)
         {
+            var m = LnbLine.Match(line);
+            double lnb;
+            if (m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out lnb))
+            {
+                SdrLnbErrorKhz = lnb;
+                SdrLnbFromBeacon = line.Contains("beacon");
+            }
+            if (line.Contains("dropped") && (line.Contains("not keeping up") || line.Contains("blocks dropped")))
+                Interlocked.Exchange(ref s_slowTicks, DateTime.UtcNow.Ticks);
             if (line.Contains("SDR overloaded")) SdrOverloaded = true;
             else if (line.Contains("SDR input level OK again")) SdrOverloaded = false;
         }
@@ -193,6 +248,9 @@ namespace opentuner.MediaSources.WinterHill
             Process p = _sdrProcess;
             _sdrProcess = null;
             SdrOverloaded = false;
+            s_controlPort = 0;
+            s_sdrSource = null;
+            SdrLnbErrorKhz = double.NaN;
             if (p == null || !_sdrStartedHere) return;
             try
             {
