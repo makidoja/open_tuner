@@ -365,6 +365,19 @@ namespace OpenTuner.Linux.UI
             }
             ToolTip.SetTip(_topTabButtons[1], "Tuner Data and the signal meters of the receiver picked (click a tile's header)");
             ToolTip.SetTip(_topTabButtons[2], "Current, TS Info, PIDs and the tune box of the receiver picked (click a tile's header)");
+            // AUDIO FOLLOWS (latch): picking a receiver by its header gives it the sound, the rest mute.
+            _audioFollow = LTheme.Button("AUDIO FOLLOWS");
+            _audioFollow.FontSize = 11; _audioFollow.Padding = new Thickness(10, 2); _audioFollow.Height = 26;
+            _audioFollow.Margin = new Thickness(8, 0, 0, 0);
+            ToolTip.SetTip(_audioFollow, "On: clicking a receiver's header gives it the sound and mutes the others");
+            _audioFollow.Click += (o, e) =>
+            {
+                _settings.AudioFollowsPick = !_settings.AudioFollowsPick;
+                PaintAudioFollow();
+                if (_settings.AudioFollowsPick && Tiles) GiveSoundTo(_detailsRx);
+            };
+            _topTabs.Children.Add(_audioFollow);
+            PaintAudioFollow();
             _topCallsign = new TextBlock { FontSize = 22, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             _topTabs.Children.Add(_topCallsign);
             _specStack = specStack;
@@ -594,12 +607,13 @@ namespace OpenTuner.Linux.UI
         {
             var g = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("64,80,80,*"),
+                ColumnDefinitions = new ColumnDefinitions("64,74,74,70,*"),
                 RowDefinitions = new RowDefinitions("20,24,24,24,24,24,24,24,24"),
-                Width = 340, Margin = new Thickness(14, 4, 0, 0), VerticalAlignment = VerticalAlignment.Top
+                Width = 400, Margin = new Thickness(14, 4, 0, 0), VerticalAlignment = VerticalAlignment.Top
             };
-            string[] heads = { "", "AUTO SCAN", "ROTATE 30s", "STATUS" };
-            for (int c = 1; c < 4; c++)
+            string[] heads = { "", "AUTO SCAN", "ROTATE 30s", "SCAN FOR", "STATUS" };
+            _scan.Band = _settings.AutoScanBand;
+            for (int c = 1; c < 5; c++)
             {
                 var h = LTheme.Label(heads[c], 10, true, LTheme.Muted);
                 h.HorizontalAlignment = HorizontalAlignment.Center;
@@ -621,8 +635,20 @@ namespace OpenTuner.Linux.UI
                 _scanStatus[rx].HorizontalAlignment = HorizontalAlignment.Center;
                 _scanStatus[rx].VerticalAlignment = VerticalAlignment.Center;
                 _scanStatus[rx].TextTrimming = TextTrimming.CharacterEllipsis;
-                var row = new Control[] { name, Shrink(_scanChecks[rx]), Shrink(_rotateChecks[rx]), _scanStatus[rx] };
-                for (int c = 0; c < 4; c++) { Grid.SetRow(row[c], rx + 1); Grid.SetColumn(row[c], c); g.Children.Add(row[c]); }
+                // SCAN FOR: ALL / WIDE / NARROW, click to change (as Windows).
+                var band = LTheme.Button(AutoScan.BandNames[_settings.AutoScanBand[rx]]);
+                band.FontSize = 9.5; band.Padding = new Thickness(2, 0); band.Height = 18; band.MinWidth = 0; band.Width = 62;
+                band.HorizontalAlignment = HorizontalAlignment.Center; band.VerticalAlignment = VerticalAlignment.Center;
+                band.HorizontalContentAlignment = HorizontalAlignment.Center;
+                ToolTip.SetTip(band, "Click: which signals Auto Scan and Rotate take for RX " + (char)('A' + rx) + ": ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
+                band.Click += (s, e) =>
+                {
+                    _settings.AutoScanBand[r] = (_settings.AutoScanBand[r] + 1) % AutoScan.BandNames.Length;
+                    band.Content = AutoScan.BandNames[_settings.AutoScanBand[r]];
+                    Log.Information("Auto Scan RX {Rx}: scans for {Band}", (char)('A' + r), AutoScan.BandNames[_settings.AutoScanBand[r]]);
+                };
+                var row = new Control[] { name, Shrink(_scanChecks[rx]), Shrink(_rotateChecks[rx]), band, _scanStatus[rx] };
+                for (int c = 0; c < 5; c++) { Grid.SetRow(row[c], rx + 1); Grid.SetColumn(row[c], c); g.Children.Add(row[c]); }
                 _scanRow[rx] = name;
             }
             _scanGrid = g;
@@ -656,8 +682,26 @@ namespace OpenTuner.Linux.UI
             ShowTopCallsign();
         }
 
+        private Button _audioFollow;
+
+        private void PaintAudioFollow()
+        {
+            bool on = _settings.AudioFollowsPick;
+            LTheme.Paint(_audioFollow, on ? Color.FromRgb(17, 91, 59) : LTheme.Surface2, on ? Color.FromRgb(38, 140, 86) : LTheme.Border);
+            _audioFollow.Foreground = on ? Brushes.White : LTheme.B(LTheme.Text);
+        }
+
+        /// <summary>The picked receiver gets the sound, the others mute.</summary>
+        private void GiveSoundTo(int rx)
+        {
+            for (int i = 0; i < _settings.ScreenWindows && i < _panels.Length; i++)
+                _panels[i].SetMuted(i != rx, true);
+            Log.Information("Audio follows the picked receiver: RX {Rx}", (char)('A' + rx));
+        }
+
         private void SelectTile(int rx)
         {
+            if (_settings.AudioFollowsPick && Tiles) GiveSoundTo(rx);
             _detailsRx = rx;
             for (int i = 0; i < _panels.Length; i++) _panels[i].SetSelected(Tiles && i == rx);
             ShowTopPage(_topPage);
@@ -704,6 +748,7 @@ namespace OpenTuner.Linux.UI
 
         private void ScanTick()
         {
+            _scan.Band = _settings.AutoScanBand;
             List<ScanSignal> signals;
             bool have = _spectrum.TryGetSignals(out signals);
             var tuned = new long[LinuxSettings.MaxReceivers];

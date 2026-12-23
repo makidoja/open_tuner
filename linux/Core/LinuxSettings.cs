@@ -120,6 +120,10 @@ namespace OpenTuner.Linux.Core
         // ---- receivers 5-8 with the PicoTuners (up to 8, as the Windows 2.0.0): a third unit,
         //      0 none, 1 a BATC Winter Hill on the network (4 RX), 2 the SDR on this PC (1-4 RX).
         public const int MaxReceivers = 8;
+        /// <summary>Auto Scan per receiver: 0 ALL, 1 WIDE (1 MS and above), 2 NARROW (500 kS and below).</summary>
+        public int[] AutoScanBand { get; set; } = new int[MaxReceivers];
+        /// <summary>Tiles: clicking a receiver's header gives it the sound and mutes the others.</summary>
+        public bool AudioFollowsPick { get; set; } = true;
         public int ThirdUnitKind { get; set; } = 0;
         public string ThirdUnitHost { get; set; } = "";
         public int ThirdUnitBasePort { get; set; } = 10100;
@@ -336,6 +340,8 @@ namespace OpenTuner.Linux.Core
             if (StreamFavourites == null) StreamFavourites = new List<string>();
             if (StreamRecent == null) StreamRecent = new List<StreamEntry>();
             StreamAssigned = Fit(StreamAssigned, MaxReceivers, null);
+            AutoScanBand = Fit(AutoScanBand, MaxReceivers, 0);
+            for (int i = 0; i < AutoScanBand.Length; i++) if (AutoScanBand[i] < 0 || AutoScanBand[i] > 2) AutoScanBand[i] = 0;
             if (ThirdUnitKind < 0 || ThirdUnitKind > 2) ThirdUnitKind = 0;
             if (ThirdUnitHost == null) ThirdUnitHost = "";
             if (ThirdUnitBasePort < 1024 || ThirdUnitBasePort > 65000) ThirdUnitBasePort = 10100;

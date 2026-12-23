@@ -31,6 +31,15 @@ namespace OpenTuner.Linux.Core
 
         public readonly bool[] Enabled = new bool[Receivers];
         public readonly bool[] Rotate = new bool[Receivers];
+        /// <summary>Per receiver: 0 ALL, 1 WIDE (1 MS and above), 2 NARROW (500 kS and below).</summary>
+        public int[] Band = new int[Receivers];
+        public static readonly string[] BandNames = { "ALL", "WIDE", "NARROW" };
+
+        private bool BandAllows(int rx, ScanSignal s)
+        {
+            int b = rx >= 0 && rx < Band.Length ? Band[rx] : 0;
+            return b == 1 ? s.SrMs >= 0.9 : b == 2 ? s.SrMs <= 0.6 : true;
+        }
         public readonly string[] State = System.Linq.Enumerable.Repeat("OFF", Receivers).ToArray();
 
         /// <summary>(rx, downlink kHz, detected kS) — the window snaps the SR and tunes.</summary>
@@ -132,7 +141,7 @@ namespace OpenTuner.Linux.Core
                 }
 
                 var available = candidates.Where(s =>
-                    Math.Abs(s.MHz - BeaconMHz) > 0.10 + s.SrMs / 2.0 && !OccupiedByOther(rx, s, receivers, status)).ToList();
+                    Math.Abs(s.MHz - BeaconMHz) > 0.10 + s.SrMs / 2.0 && !OccupiedByOther(rx, s, receivers, status) && BandAllows(rx, s)).ToList();
                 if (available.Count == 0) { SetState(rx, "NO FREE SIGNAL"); continue; }
                 var pick = available.FirstOrDefault(s => s.MHz > _lastAutoMHz[rx] + 0.05);
                 if (pick.MHz <= 0) pick = available[0];
@@ -168,7 +177,7 @@ namespace OpenTuner.Linux.Core
 
             var available = candidates.Where(s =>
                 Math.Abs(s.MHz - BeaconMHz) > 0.10 + s.SrMs / 2.0 &&
-                !OccupiedByOther(rx, s, receivers, status) &&
+                !OccupiedByOther(rx, s, receivers, status) && BandAllows(rx, s) &&
                 Math.Abs(s.MHz - currentMHz) > Math.Max(0.10, s.SrMs / 2.0 + 0.05)).ToList();
             if (available.Count == 0) { SetState(rx, gone ? "SIGNAL GONE - SEARCHING" : "NO OTHER STATION"); return; }
             var pick = available.FirstOrDefault(s => s.MHz > currentMHz + 0.05);
