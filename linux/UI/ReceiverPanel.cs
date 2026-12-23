@@ -42,7 +42,15 @@ namespace OpenTuner.Linux.UI
         private readonly Button _snapshot, _full, _udp, _record, _info;
         /// <summary>INFO: the info panel (tabs and tune box) hidden for a bigger picture.</summary>
         public event Action<int, bool> InfoToggled;
-        private bool _infoHidden;
+        private bool _infoHidden, _streamOnly;
+
+        /// <summary>The window plays a network stream: the tuning panel means nothing, the picture takes its place.</summary>
+        public void SetStreamOnly(bool on)
+        {
+            if (_streamOnly == on) return;
+            _streamOnly = on;
+            if (!_tile) { bool q = _quad; Arrange(q); }
+        }
         public bool InfoHidden => _infoHidden;
         public event Action<int> RecordRequested;
         private bool _recording;
@@ -333,8 +341,8 @@ namespace OpenTuner.Linux.UI
             else { Grid.SetColumn(_streamState, 9); _headerGrid.Children.Add(_streamState); }
             _headerStack.Cursor = _tile ? new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) : Avalonia.Input.Cursor.Default;
             ToolTip.SetTip(_headerStack, _tile ? "Click: this receiver's SIGNAL and INFO in the top panel" : null);
-            _info.IsVisible = !_tile;
-            if (_tile || _infoHidden)
+            _info.IsVisible = !_tile && !_streamOnly;
+            if (_tile || _infoHidden || _streamOnly)
             {
                 // 5-8 receivers: header, data line and the video; the tabs and tune box are lent to the top panel.
                 _root.Children.Add(_exitStrip);

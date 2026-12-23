@@ -944,6 +944,7 @@ namespace OpenTuner.Linux.UI
                 Grid.SetRow(p, r);
                 _receiversGrid.Children.Add(p);
                 p.SetLayout(n);
+                p.SetStreamOnly(_settings.IsStreamWindow(p.Rx));   // a stream: no tuning panel
             }
             int tuners = Math.Min(n, _settings.ActiveReceivers);   // quick tune: receivers only, not stream windows
             _spectrum.Receivers = tuners;
@@ -1247,7 +1248,19 @@ namespace OpenTuner.Linux.UI
                 // browser is done (it used to need close, CONNECT, STREAMS, PLAY again).
                 Log.Information("Stream browser: PLAY with nothing connected, connecting Network streams");
                 ToggleConnection();
-                if (_active != null) _streams?.Close();
+                if (_active != null)
+                {
+                    _streams?.Close();
+                    // Make sure it plays (connecting restores the chosen streams, but not always in time).
+                    var once = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
+                    once.Tick += (o, e) =>
+                    {
+                        once.Stop();
+                        string st = _net.State(rx);
+                        if (_active == _net && st != "Playing" && st != "Connecting") { Log.Information("Streams: playing {Title} in RX {Rx} after connecting", entry.Title, (char)('A' + rx)); _net.Play(rx, entry); }
+                    };
+                    once.Start();
+                }
             }
         }
 
