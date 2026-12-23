@@ -1237,6 +1237,14 @@ namespace OpenTuner.Linux.UI
             }
             if (_active != null && _active != _net && !_net.Running) _net.Start(_settings);
             _net.Play(rx, entry);
+            if (_active == null && _settings.StreamMode)
+            {
+                // Network streams chosen but not connected: PLAY connects and plays, and the
+                // browser is done (it used to need close, CONNECT, STREAMS, PLAY again).
+                Log.Information("Stream browser: PLAY with nothing connected, connecting Network streams");
+                ToggleConnection();
+                if (_active != null) _streams?.Close();
+            }
         }
 
         /// <summary>Stream browser STOP: a receiver window goes back to the receiver.</summary>
