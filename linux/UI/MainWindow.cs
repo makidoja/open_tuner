@@ -409,6 +409,7 @@ namespace OpenTuner.Linux.UI
                 p.StopStreamRequested += r => { StopStreamIn(r); _streams?.Refresh(); };
                 p.FullScreenRequested += r => ToggleFullScreen(r);
                 p.PopOutRequested += r => PopOut(r);
+                p.RecordRequested += r => ToggleRecord(r);
                 p.HistoryRequested += r => LastHeardWindow.ShowFor(this);
                 p.ExitFullScreenRequested += r => ExitFullScreen();
                 p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
@@ -491,6 +492,7 @@ namespace OpenTuner.Linux.UI
             {
                 ScanTick();
                 ShowSdrState();
+                ShowRecording();
                 for (int rx = 0; rx < _settings.ScreenWindows; rx++)
                 {
                     var statsSource = _settings.IsStreamWindow(rx) ? _net : Current;
@@ -1501,6 +1503,7 @@ namespace OpenTuner.Linux.UI
                 case "quad": CloseAllPopOuts(); ToggleFullScreen(AllWindows); break;
                 case "chat": ToggleChat(); break;
                 case "spectrum": ShowSpectrum(!_settings.ShowSpectrum); break;
+                case "record": ToggleRecord(rx); break;
                 case "dbl":
                     if (_popOuts[rx] != null) _popOuts[rx].Close();
                     else if (_fullScreenRx >= 0) ExitFullScreen();
@@ -1526,10 +1529,57 @@ namespace OpenTuner.Linux.UI
         }
 
         /// <summary>TS on its way to a player: to the UDP output of the window it feeds (any thread).</summary>
+        private readonly TsRecorder[] _recorders = Enumerable.Range(0, LinuxSettings.MaxReceivers).Select(i => new TsRecorder()).ToArray();
+
+        /// <summary>RECORD / R: the receiver's TS to "RX A_callsign_date.ts" in the snapshots folder.</summary>
+        private void ToggleRecord(int rx)
+        {
+            if (rx < 0 || rx >= LinuxSettings.MaxReceivers) return;
+            var rec = _recorders[rx];
+            string name = "RX " + (char)('A' + rx);
+            if (rec.Recording)
+            {
+                rec.Stop();
+                _panels[rx].SetRecording(false);
+                _statusText.Text = name + ": recording saved, " + (rec.Bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB: " + rec.Path;
+                return;
+            }
+            string call = (_lastStatus[rx]?.Service ?? "").Trim();
+            foreach (char c in Path.GetInvalidFileNameChars()) call = call.Replace(c, '_');
+            call = call.Replace(' ', '_');
+            string file = "RX" + (char)('A' + rx) + (call.Length > 0 ? "_" + call : "") + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".ts";
+            string error;
+            if (!rec.Start(Path.Combine(SnapshotFolder, file), out error))
+            {
+                _statusText.Text = name + ": recording could not start: " + error;
+                return;
+            }
+            _panels[rx].SetRecording(true);
+            _statusText.Text = name + ": recording to " + rec.Path;
+        }
+
+        /// <summary>Once a second: the time on each RECORD button.</summary>
+        private void ShowRecording()
+        {
+            for (int rx = 0; rx < _recorders.Length; rx++)
+            {
+                var rec = _recorders[rx];
+                if (!rec.Recording) continue;
+                var t = DateTime.Now - rec.Started;
+                _panels[rx].SetRecording(true, "\u25CF " + ((int)t.TotalMinutes).ToString(CultureInfo.InvariantCulture) + ":" + t.Seconds.ToString("00", CultureInfo.InvariantCulture));
+            }
+        }
+
         private void OnTsTap(TsPipe pipe, byte[] data, int offset, int length)
         {
             for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++)
             {
+                var rec = _recorders[rx];
+                if (rec.Recording)
+                {
+                    var pp = _settings.IsStreamWindow(rx) ? _net.Pipes : Current.Pipes;
+                    if (rx < pp.Length && ReferenceEquals(pp[rx], pipe)) rec.Write(data, offset, length);
+                }
                 var o = _udpOut[rx];
                 if (!o.Enabled) continue;
                 var src = Current;
@@ -1573,7 +1623,7 @@ namespace OpenTuner.Linux.UI
         /// <summary>M / F / Up / Down with the main window focused (not while typing).</summary>
         private bool MediaKey(Key key)
         {
-            if (key != Key.M && key != Key.F && key != Key.C && key != Key.Q && key != Key.Up && key != Key.Down) return false;
+            if (key != Key.M && key != Key.F && key != Key.C && key != Key.Q && key != Key.R && key != Key.Up && key != Key.Down) return false;
             var focus = FocusManager?.GetFocusedElement();
             if (focus is TextBox || focus is ComboBox || focus is NumericUpDown || focus is Slider || focus is ListBox ||
                 focus is AutoCompleteBox) return false;
@@ -1591,6 +1641,7 @@ namespace OpenTuner.Linux.UI
                 case Key.F: return "quad";
                 case Key.C: return "chat";
                 case Key.Q: return "spectrum";
+                case Key.R: return "record";
                 case Key.Up: return "vol+";
                 default: return "vol-";
             }
@@ -1631,7 +1682,7 @@ namespace OpenTuner.Linux.UI
             var win = new PopOutWindow(rx, popped.View, _settings.PopOutBounds[rx]);
             win.MediaKey = k =>
             {
-                if (k != Key.M && k != Key.F && k != Key.C && k != Key.Q && k != Key.Up && k != Key.Down) return false;
+                if (k != Key.M && k != Key.F && k != Key.C && k != Key.Q && k != Key.R && k != Key.Up && k != Key.Down) return false;
                 OnVideoInput(rx, KeyAction(k));
                 return true;
             };
@@ -1820,6 +1871,7 @@ namespace OpenTuner.Linux.UI
         {
             base.OnClosing(e);
             LastHeard.Save();
+            foreach (var rec in _recorders) rec.Stop();   // close the files properly
             if (_demo) return;
             if (WindowState == WindowState.Normal)
             {
