@@ -296,6 +296,12 @@ namespace OpenTuner.Linux.UI
         /// <summary>The main window changed a window's stream.</summary>
         public void Refresh() { ShowWindows(); }
 
+        /// <summary>Opened from a window (its letter, or its "Choose a stream"): play in that window.</summary>
+        public void SelectWindow(int rx)
+        {
+            if (rx >= 0 && rx < _window.ItemCount) _window.SelectedIndex = rx;
+        }
+
         private void ShowWindows()
         {
             bool can = _canPlay();

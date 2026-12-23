@@ -44,13 +44,22 @@ namespace OpenTuner.Linux.UI
         public event Action<int, bool> InfoToggled;
         private bool _infoHidden, _streamOnly;
 
-        /// <summary>The window plays a network stream: the tuning panel means nothing, the picture takes its place.</summary>
+        /// <summary>The window plays a network stream: the tune box (FREQ, LO, TUNE) means nothing there and is
+        /// hidden, but the info panel stays (its Current tab has the stream's rate, buffer and properties;
+        /// INFO hides it, per window).</summary>
         public void SetStreamOnly(bool on)
         {
             if (_streamOnly == on) return;
             _streamOnly = on;
-            if (!_tile) { bool q = _quad; Arrange(q); }
+            _tuneBorder.IsVisible = !on;
+            ToolTip.SetTip(_service, on ? "Click to choose a stream for RX " + (char)('A' + Rx) : null);
+            _service.Cursor = on ? new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) : Avalonia.Input.Cursor.Default;
         }
+
+        /// <summary>Click on the window's dot or letter: what this window does (receiver or stream).</summary>
+        public event Action<int, Control> WindowMenuRequested;
+        /// <summary>Click on the stream's name ("Choose a stream"): the stream browser, set to this window.</summary>
+        public event Action<int> StreamsRequested;
         public bool InfoHidden => _infoHidden;
         public event Action<int> RecordRequested;
         private bool _recording;
@@ -196,6 +205,13 @@ namespace OpenTuner.Linux.UI
             _service = new TextBlock { Text = "", FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
             var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto"), Height = 34, Margin = new Thickness(0, 0, 0, 6) };
+            foreach (var lbl in new[] { _dot, _title })
+            {
+                lbl.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+                ToolTip.SetTip(lbl, "Click: what RX " + (char)('A' + rx) + " does (receiver or stream), or choose a stream for it");
+                lbl.PointerPressed += (s, e) => { e.Handled = true; WindowMenuRequested?.Invoke(Rx, _title); };
+            }
+            _service.PointerPressed += (s, e) => { if (_streamOnly && !_tile) { e.Handled = true; StreamsRequested?.Invoke(Rx); } };
             Add(header, _dot, 0); Add(header, _title, 1); Add(header, _speaker, 2); Add(header, _volume, 3);
             _lockBadge.PointerPressed += (s, e) => { if (_showingStream) StopStreamRequested?.Invoke(Rx); };
             var recSnap = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -341,8 +357,8 @@ namespace OpenTuner.Linux.UI
             else { Grid.SetColumn(_streamState, 9); _headerGrid.Children.Add(_streamState); }
             _headerStack.Cursor = _tile ? new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) : Avalonia.Input.Cursor.Default;
             ToolTip.SetTip(_headerStack, _tile ? "Click: this receiver's SIGNAL and INFO in the top panel" : null);
-            _info.IsVisible = !_tile && !_streamOnly;
-            if (_tile || _infoHidden || _streamOnly)
+            _info.IsVisible = !_tile;
+            if (_tile || _infoHidden)
             {
                 // 5-8 receivers: header, data line and the video; the tabs and tune box are lent to the top panel.
                 _root.Children.Add(_exitStrip);

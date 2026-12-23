@@ -421,6 +421,8 @@ namespace OpenTuner.Linux.UI
                 p.RfPortChanged += (r, port) => _settings.RfPort[r] = port;
                 p.OffsetChanged += (r, lo) => _settings.OffsetKHz[r] = lo;
                 p.TileSelected += r => SelectTile(r);
+                p.WindowMenuRequested += (r, anchor) => ShowWindowMenu(r, anchor);
+                p.StreamsRequested += r => OpenStreams(r);
             }
 
             // ---- status bar
@@ -709,6 +711,7 @@ namespace OpenTuner.Linux.UI
 
         private void SelectTile(int rx)
         {
+            if (_settings.IsStreamWindow(rx)) _streamRx = rx;
             if (_settings.AudioFollowsPick && Tiles) GiveSoundTo(rx);
             _detailsRx = rx;
             for (int i = 0; i < _panels.Length; i++) _panels[i].SetSelected(Tiles && i == rx);
@@ -1238,6 +1241,7 @@ namespace OpenTuner.Linux.UI
             {
                 _settings.StreamOverride[rx] = true;
                 _players[rx]?.Stop();
+                _panels[rx]?.SetStreamOnly(true);
                 Log.Information("RX {Rx}: receiver window now plays a stream", (char)('A' + rx));
             }
             if (_active != null && _active != _net && !_net.Running) _net.Start(_settings);
@@ -1273,6 +1277,7 @@ namespace OpenTuner.Linux.UI
             {
                 _settings.StreamOverride[rx] = false;
                 _settings.Save();
+                _panels[rx]?.SetStreamOnly(false);
                 Log.Information("RX {Rx}: back to the receiver", (char)('A' + rx));
                 if (_active != null && _active != _net && _players[rx] != null)
                 {
@@ -1387,12 +1392,57 @@ namespace OpenTuner.Linux.UI
         private StreamBrowserWindow _streams;
 
         /// <summary>The BATC / network stream browser (browse any time; plays in Network streams mode).</summary>
-        private void OpenStreams()
+        /// <summary>The window the stream browser plays in: the one last picked (its letter, its
+        /// "Choose a stream", or the tile selected), so it isn't set back to RX A each time.</summary>
+        private int _streamRx = -1;
+
+        private void OpenStreams(int rx = -1)
         {
-            if (_streams != null) { _streams.Activate(); return; }
-            _streams = new StreamBrowserWindow(_settings, _net, () => _active != null, PlayStreamIn, StopStreamIn, SwitchToTuner);
-            _streams.Closed += (s, e) => { _streams = null; _settings.Save(); };
-            _streams.Show(this);
+            if (rx >= 0) _streamRx = rx;
+            int target = _streamRx >= 0 ? _streamRx : Tiles ? _detailsRx : FirstStreamWindow();
+            if (_streams == null)
+            {
+                _streams = new StreamBrowserWindow(_settings, _net, () => _active != null, PlayStreamIn, StopStreamIn, SwitchToTuner);
+                _streams.Closed += (s, e) => { _streams = null; _settings.Save(); };
+                _streams.SelectWindow(target);
+                _streams.Show(this);
+            }
+            else { _streams.SelectWindow(target); _streams.Activate(); }
+        }
+
+        private int FirstStreamWindow()
+        {
+            for (int i = 0; i < _settings.ScreenWindows; i++) if (_settings.IsStreamWindow(i)) return i;
+            return 0;
+        }
+
+        /// <summary>Click on a window's letter: choose what it does.</summary>
+        private void ShowWindowMenu(int rx, Control anchor)
+        {
+            _streamRx = rx;
+            char l = (char)('A' + rx);
+            bool stream = _settings.IsStreamWindow(rx);
+            bool canBeReceiver = !_settings.StreamMode && rx < _settings.ActiveReceivers;
+            var items = new List<MenuItem>();
+            var choose = new MenuItem { Header = "Choose a stream for RX " + l + "…" };
+            choose.Click += (s, e) => OpenStreams(rx);
+            items.Add(choose);
+            var asReceiver = new MenuItem { Header = (stream ? "   " : "✓ ") + "Receiver (live off air)", IsEnabled = canBeReceiver && stream };
+            asReceiver.Click += (s, e) => { StopStreamIn(rx); _streams?.Refresh(); };
+            var asStream = new MenuItem { Header = (stream ? "✓ " : "   ") + "Stream", IsEnabled = !stream };
+            asStream.Click += (s, e) => OpenStreams(rx);
+            items.Add(asReceiver); items.Add(asStream);
+            if (stream && !string.IsNullOrEmpty(_net.State(rx)) && _net.State(rx) != "Idle")
+            {
+                var stop = new MenuItem { Header = "Stop the stream in RX " + l };
+                stop.Click += (s, e) => { StopStreamIn(rx); _streams?.Refresh(); };
+                items.Add(stop);
+            }
+            if (!_settings.StreamMode && rx >= _settings.ActiveReceivers) asReceiver.Header = "   Receiver (no receiver for RX " + l + ")";
+            else if (_settings.StreamMode) asReceiver.Header = "   Receiver (connect a receiver, not Network streams)";
+            var menu = new ContextMenu();
+            foreach (var m in items) menu.Items.Add(m);
+            menu.Open(anchor);
         }
 
         /// <summary>From the stream browser: change the receiver to Network streams and connect.</summary>
