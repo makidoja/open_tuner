@@ -203,6 +203,10 @@ namespace OpenTuner.Linux.UI
         {
             _demo = demo;
             _settings = demo ? new LinuxSettings() : LinuxSettings.Load();
+            // Each run starts with no streams chosen (favourites and recent stay): cleared at start,
+            // so a crash clears them too.
+            if (!demo)
+                for (int i = 0; i < LinuxSettings.MaxReceivers; i++) { _settings.StreamAssigned[i] = null; _settings.StreamOverride[i] = false; }
             Title = "DATV-OT " + Program.Version + " - Linux";
             Icon = LTheme.AppIcon();
             Background = LTheme.B(LTheme.Bg);
