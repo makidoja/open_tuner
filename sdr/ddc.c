@@ -19,6 +19,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -352,6 +353,24 @@ static void spec_write(void)
     spec_count = 0;
 }
 
+/* ---- one thread per channel: on a dual-core PC the four channels' mixing and filtering (the
+   heavy part) were all on one core, and that core fell behind ("ddc not keeping up") while the
+   other had room. The main thread reads the next block and makes the spectrum meanwhile. */
+static pthread_barrier_t blk_start, blk_done;
+static const float *blk_r, *blk_i;
+static volatile int blk_quit;
+
+static void *channel_worker(void *arg)
+{
+    channel *c = (channel *)arg;
+    for (;;) {
+        pthread_barrier_wait(&blk_start);
+        if (blk_quit) return NULL;
+        if (c->on) process(c, blk_r, blk_i, BLOCK);
+        pthread_barrier_wait(&blk_done);
+    }
+}
+
 int main(int argc, char **argv)
 {
     const char *cfg = NULL, *fmt = "u8";
@@ -376,6 +395,14 @@ int main(int argc, char **argv)
     size_t bps = s16 ? 4 : 2;
     unsigned char *raw = malloc(BLOCK * bps);
     float *inr = malloc(sizeof(float) * BLOCK), *ini = malloc(sizeof(float) * BLOCK);
+    pthread_barrier_init(&blk_start, NULL, NCH + 1);
+    pthread_barrier_init(&blk_done, NULL, NCH + 1);
+    blk_r = inr; blk_i = ini;
+    for (int n = 0; n < NCH; n++) {
+        pthread_t t;
+        pthread_create(&t, NULL, channel_worker, &ch[n]);
+        pthread_detach(t);
+    }
     struct timespec last = {0}, lastrep = {0};
     for (;;) {
         size_t got = 0;
@@ -397,8 +424,7 @@ int main(int argc, char **argv)
             if (now.tv_sec - lastrep.tv_sec >= 5) { report(); lastrep = now; }
             last = now;
         }
-        for (int n = 0; n < NCH; n++)
-            if (ch[n].on) process(&ch[n], inr, ini, BLOCK);
+        pthread_barrier_wait(&blk_start);           /* the channels work on this block ... */
         if (specpath) {
             if (nblock % 4 == 0) spec_add(inr, ini);
             if (nblock++ % 2 == 0) clip_block(raw, s16);
@@ -408,5 +434,6 @@ int main(int argc, char **argv)
                 lastspec = now;
             }
         }
+        pthread_barrier_wait(&blk_done);            /* ... and are done before the next is read */
     }
 }

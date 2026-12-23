@@ -68,6 +68,15 @@ namespace OpenTuner.Linux.UI
         private readonly TextBlock _tileData, _streamState;
         private readonly StackPanel _headerStack;
         private readonly Grid _tileRow;
+        private readonly TextBlock _warning;
+
+        /// <summary>A line under the header (e.g. the SDR losing samples); null hides it.</summary>
+        public void SetWarning(string text)
+        {
+            bool on = !string.IsNullOrEmpty(text);
+            if (_warning.IsVisible != on) _warning.IsVisible = on;
+            if (on && _warning.Text != text) { _warning.Text = text; ToolTip.SetTip(_warning, text); }
+        }
         private Grid _headerGrid;
         private TabItem _tabCurrent, _tabTs, _tabData, _tabSignal, _tabPids;
         private Control _current, _data, _pidsView;
@@ -175,6 +184,8 @@ namespace OpenTuner.Linux.UI
             _tileRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), IsVisible = false };
             _tileRow.Children.Add(_tileData);
             _headerStack.Children.Add(_tileRow);
+            _warning = new TextBlock { FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Amber), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0, 4, 4), IsVisible = false };
+            _headerStack.Children.Add(_warning);
             _headerStack.PointerPressed += (s, e) => { if (_tile) TileSelected?.Invoke(Rx); };
             Header = _headerStack;
             _headerGrid = header;

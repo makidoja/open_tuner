@@ -32,7 +32,7 @@ echo "== s2rx (OnAir's DVB-S/S2 receiver)"
 sh "$HERE/s2rx/build.sh" "$WORK/s2rx-out" -static
 
 echo "== ddc"
-gcc $CFLAGS -ffast-math -fopenmp-simd -static -o "$WORK/ddc" "$HERE/ddc.c" -lm
+gcc $CFLAGS -ffast-math -fopenmp-simd -pthread -static -o "$WORK/ddc" "$HERE/ddc.c" -lm -lpthread
 
 echo "== kit"
 KIT="$WORK/datv-ot-sdr-kit"

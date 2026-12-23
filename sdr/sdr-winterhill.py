@@ -39,6 +39,11 @@ SOAPY_DRIVERS = {"sdrplay": "sdrplay", "hackrf": "hackrf", "pluto": "plutosdr", 
 STATE_FILE = os.path.expanduser("~/.config/opentuner-sdr/state.json")
 # More than this is not an LNB error but a false lock (noise, or samples lost on an overloaded PC).
 MAX_LNB_ERROR_KHZ = 600.0
+# Decoders just below the SDR reading and ddc (0), so those never wait for them, but nearly level
+# with DATV-OT's video players (nice 0): at nice 8 they got about a sixth of the CPU the videos did,
+# so on a busy PC the SDR lost samples while the pictures played on. (A user cannot raise priority
+# above 0, so this is as far as it goes.)
+DECODER_NICE = 1
 
 MODCODS = {1: "QPSK 1/4", 2: "QPSK 1/3", 3: "QPSK 2/5", 4: "QPSK 1/2", 5: "QPSK 3/5", 6: "QPSK 2/3",
            7: "QPSK 3/4", 8: "QPSK 4/5", 9: "QPSK 5/6", 10: "QPSK 8/9", 11: "QPSK 9/10",
@@ -404,7 +409,7 @@ class Receiver:
         # Decoders at lower priority (their LDPC helper inherits it): reading the SDR and ddc
         # must never wait for them, or samples are lost for every receiver at once.
         p = subprocess.Popen(lean, stdin=fd, stdout=stdout, stderr=subprocess.PIPE, bufsize=0, env=env,
-                             preexec_fn=lambda: os.nice(8))
+                             preexec_fn=lambda: os.nice(DECODER_NICE))
         os.close(fd)
         with self.lock:
             self.procs = [p]
@@ -487,7 +492,7 @@ class Receiver:
         cmd = [os.path.join(HERE, "s2rx"), "-f", "%.0f" % fs, "--sr", "%d" % (self.sr_ks * 1000)]
         fd = os.open(self.cap.fifo % self.local, os.O_RDWR)
         p = subprocess.Popen(cmd, stdin=fd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
-                             preexec_fn=lambda: os.nice(8))
+                             preexec_fn=lambda: os.nice(DECODER_NICE))
         os.close(fd)
         with self.lock:
             self.procs = [p]
@@ -1031,6 +1036,16 @@ def main():
             data, (addr, _) = sock.recvfrom(2048)
             LAST_CONTROLLER[0] = addr
             text = data.decode(errors="replace")
+            if "lnbreset" in text:
+                # DATV-OT's RESET next to the SDR spectrum: forget the learned LNB error.
+                with cap.lock:
+                    cap.st["lnb_error_khz"] = 0.0
+                    save_state(cap.st)
+                    if cap.procs:
+                        cap._write()
+                beacon_seen.clear()
+                log("LNB error now 0.0 kHz (reset from DATV-OT)")
+                continue
             m = cmd.search(text)
             if not m:
                 continue                        # LNB supply etc.: nothing to do

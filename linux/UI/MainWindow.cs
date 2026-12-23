@@ -312,6 +312,14 @@ namespace OpenTuner.Linux.UI
             _specQo.Click += (o, e) => SetSpectrumSource(false);
             _specSdr.Click += (o, e) => SetSpectrumSource(true);
             _specSwitch = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 4) };
+            // The SDR's learned LNB error (from the QO-100 beacon or a lock) and RESET to forget it.
+            _lnbText = new TextBlock { FontSize = 11, Foreground = LTheme.B(LTheme.Muted), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+            ToolTip.SetTip(_lnbText, "The LNB's frequency error the SDR has found (from the QO-100 beacon, or a station it locked to): it tunes and draws its spectrum with it");
+            _lnbReset = LTheme.Button("RESET");
+            _lnbReset.FontSize = 10.5; _lnbReset.Padding = new Thickness(8, 1); _lnbReset.Height = 22; _lnbReset.MinWidth = 0;
+            ToolTip.SetTip(_lnbReset, "Forget the LNB error: the SDR measures it again from the QO-100 beacon");
+            _lnbReset.Click += (o, e) => { _sdr.ResetLnb(_settings); _statusText.Text = "SDR: LNB error reset, measuring it again from the beacon"; };
+            _specSwitch.Children.Add(_lnbText); _specSwitch.Children.Add(_lnbReset);
             _specSwitch.Children.Add(_specQo); _specSwitch.Children.Add(_specSdr);
             // HEARD: Last heard and MER history (after DH1RK's OpenReceiver), always shown.
             var heard = LTheme.Button("HEARD");
@@ -469,6 +477,7 @@ namespace OpenTuner.Linux.UI
             _tsTimer.Tick += (s, e) =>
             {
                 ScanTick();
+                ShowSdrState();
                 for (int rx = 0; rx < _settings.ScreenWindows; rx++)
                 {
                     var statsSource = _settings.IsStreamWindow(rx) ? _net : Current;
@@ -899,6 +908,23 @@ namespace OpenTuner.Linux.UI
 
         private Button _specQo, _specSdr;
         private StackPanel _specSwitch;
+        private TextBlock _lnbText;
+        private Button _lnbReset;
+
+        /// <summary>"LNB −260 kHz (beacon)" by the spectrum switch; tiles of SDR receivers warn when this PC drops samples.</summary>
+        private void ShowSdrState()
+        {
+            bool sdr = (_settings.SdrMode || _settings.ThirdUnitSdr) && _sdr.Running;
+            double lnb = _sdr.LnbErrorKhz;
+            _lnbText.IsVisible = _lnbReset.IsVisible = sdr && !double.IsNaN(lnb);
+            if (_lnbText.IsVisible)
+                _lnbText.Text = "LNB " + (lnb > 0 ? "+" : lnb < 0 ? "\u2212" : "") + Math.Abs(lnb).ToString("0", CultureInfo.InvariantCulture) + " kHz" + (_sdr.LnbFromBeacon ? " (beacon)" : "");
+            int first = _settings.ThirdUnitSdr ? PicoTunerIp.FirstOf(_settings, PicoTunerIp.UnitCount(_settings) - 1) : 0;
+            bool slow = sdr && _sdr.TooSlow;
+            for (int rx = 0; rx < _panels.Length; rx++)
+                _panels[rx].SetWarning(slow && rx >= first && rx < _settings.ActiveReceivers && !_settings.IsStreamWindow(rx)
+                    ? "SDR: this PC is not keeping up (samples lost): try fewer SDR receivers" : null);
+        }
 
         private void SetSpectrumSource(bool sdr)
         {

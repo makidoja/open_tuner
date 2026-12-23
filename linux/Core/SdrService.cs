@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Serilog;
 
 namespace OpenTuner.Linux.Core
@@ -31,6 +32,33 @@ namespace OpenTuner.Linux.Core
         public volatile string OverloadText = "";
 
         public bool Running { get { lock (_lock) return _proc != null && !_proc.HasExited; } }
+
+        /// <summary>The learned LNB error (kHz), from the script's lines; NaN until it says.</summary>
+        public double LnbErrorKhz = double.NaN;
+        /// <summary>The last change came from the QO-100 beacon.</summary>
+        public volatile bool LnbFromBeacon;
+
+        private long _slowTicks;
+        /// <summary>Samples were dropped in the last 12 s: this PC is not keeping up with the SDR.</summary>
+        public bool TooSlow { get { long t = Interlocked.Read(ref _slowTicks); return t != 0 && (DateTime.UtcNow.Ticks - t) < TimeSpan.TicksPerSecond * 12; } }
+
+        private static readonly System.Text.RegularExpressions.Regex LnbRx =
+            new System.Text.RegularExpressions.Regex(@"LNB error(?: now)?:? (-?[0-9]+(?:\.[0-9]+)?) kHz");
+
+        /// <summary>RESET: the script forgets the learned LNB error (and measures it again from the beacon).</summary>
+        public void ResetLnb(LinuxSettings s)
+        {
+            try
+            {
+                using (var u = new System.Net.Sockets.UdpClient())
+                {
+                    byte[] b = System.Text.Encoding.ASCII.GetBytes("[to@wh] lnbreset");
+                    u.Send(b, b.Length, new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, SdrBase(s) + 21));
+                }
+                Log.Information("SDR: LNB error reset");
+            }
+            catch (Exception ex) { Log.Warning(ex, "SDR: LNB reset not sent"); }
+        }
 
         /// <summary>The last lines the script printed (for a status line or a problem report).</summary>
         public string[] Recent { get { lock (_lock) return new List<string>(_recent).ToArray(); } }
@@ -131,6 +159,14 @@ namespace OpenTuner.Linux.Core
                 while (_recent.Count > 40) _recent.RemoveFirst();
             }
             Log.Information("SDR: {Line}", text);
+            var m = LnbRx.Match(text);
+            if (m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double lnb))
+            {
+                LnbErrorKhz = lnb;
+                LnbFromBeacon = text.Contains("beacon");
+            }
+            if (text.Contains("blocks dropped") || text.Contains("reader too slow") || text.Contains("not keeping up"))
+                Interlocked.Exchange(ref _slowTicks, DateTime.UtcNow.Ticks);
             if (text.Contains("SDR overloaded")) { Overloaded = true; OverloadText = text; }
             else if (text.Contains("SDR input level OK again") || text.Contains("SDR program ended")) Overloaded = false;
             try { Line?.Invoke(text); } catch { }
