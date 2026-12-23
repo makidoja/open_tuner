@@ -184,7 +184,7 @@ namespace opentuner.MediaSources.WinterHill
                         UDPSetVoltage(3, _settings.SecondPicoTunerLNBVoltage[1]);
                     }
                     Log.Information("PicoTuner Ethernet mode: {Count} receivers, second unit enabled={Dual}, third unit {Third}",
-                        ts_devices, dualPico, _settings.ThirdUnitKind == 2 ? "SDR" : _settings.ThirdUnitKind == 1 ? "Winter Hill" : "none");
+                        ts_devices, dualPico, _settings.ThirdUnitKind == 2 ? "SDR" : _settings.ThirdUnitKind == 1 ? "Winter Hill" : _settings.ThirdUnitKind == 3 ? "Longmynd" : "none");
                     break;
             }
 
@@ -324,6 +324,7 @@ namespace opentuner.MediaSources.WinterHill
                 case 2: // udp pico wh
                     DisconnectWinterHillUDP();
                     if (ThirdUnitIsSdr) StopSdr();   // the SDR as RX 5-8
+                    StopLongmyndBridge();            // a Longmynd as RX 5
                     break;
                 case 3: // standard Winter Hill UDP
                     DisconnectWinterHillUDP();

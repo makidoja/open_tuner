@@ -204,7 +204,7 @@ namespace opentuner.MediaSources.WinterHill
             var src = s_sdrSource;
             if (src == null) return false;
             if (src.IsSdrOnThisPc) return true;
-            foreach (var u in src._units) if (u.Local && rx >= u.First && rx < u.First + u.Count) return true;
+            foreach (var u in src._units) if (u.Local && src.ThirdUnitIsSdr && rx >= u.First && rx < u.First + u.Count) return true;
             return false;
         }
 

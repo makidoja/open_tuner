@@ -62,6 +62,10 @@
         public string ThirdUnitHost = "";
         public int ThirdUnitBasePort = 10100;
         public int ThirdUnitSdrReceivers = 4;
+        // ThirdUnitKind 3: a Longmynd (1 RX) at ThirdUnitHost, its websocket port, and the UDP port
+        // it sends the TS to on this PC.
+        public int ThirdUnitLongmyndWsPort = 8080;
+        public int ThirdUnitLongmyndTsPort = 1234;
 
         public const int MaxReceivers = 8;
 

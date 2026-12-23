@@ -320,6 +320,7 @@
       <DependentUpon>ChooseWinterhillHardwareInterfaceForm.cs</DependentUpon>
     </Compile>
     <Compile Include="MediaSources\Winterhill\PicoWHBroadcastListener.cs" />
+    <Compile Include="MediaSources\Winterhill\LongmyndBridge.cs" />
     <Compile Include="MediaSources\Winterhill\PicoWHBroadcastListenerForm.cs">
       <SubType>Form</SubType>
     </Compile>

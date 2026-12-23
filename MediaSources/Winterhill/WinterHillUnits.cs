@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Serilog;
 
 namespace opentuner.MediaSources.WinterHill
@@ -46,7 +46,15 @@ namespace opentuner.MediaSources.WinterHill
             return unit;
         }
 
-        /// <summary>The third unit (RX 5-8) with the PicoTuners: a BATC Winter Hill or the SDR on this PC.
+        private LongmyndBridge _lmBridge;
+
+        private void StopLongmyndBridge()
+        {
+            try { _lmBridge?.Dispose(); } catch { }
+            _lmBridge = null;
+        }
+
+        /// <summary>The third unit (RX 5-8) with the PicoTuners: a BATC Winter Hill, the SDR on this PC, or a Longmynd.
         /// False (with the reason) when it can't be used.</summary>
         private bool AddThirdUnit(out string error)
         {
@@ -64,6 +72,21 @@ namespace opentuner.MediaSources.WinterHill
                 _sdrReceivers = System.Math.Max(1, System.Math.Min(4, _settings.ThirdUnitSdrReceivers));
                 if (!StartSdr(out error)) return false;
                 AddUnit("SDR on this PC", "127.0.0.1", basePort, _sdrReceivers, false, true);
+                return true;
+            }
+            if (_settings.ThirdUnitKind == 3)
+            {
+                System.Net.IPAddress a;
+                string host = (_settings.ThirdUnitHost ?? "").Trim();
+                if (!System.Net.IPAddress.TryParse(host, out a))
+                {
+                    error = "The Longmynd beside the PicoTuners needs its IPv4 address (SOURCE SETTINGS).";
+                    return false;
+                }
+                StopLongmyndBridge();
+                _lmBridge = new LongmyndBridge(host, _settings.ThirdUnitLongmyndWsPort, _settings.ThirdUnitLongmyndTsPort, basePort);
+                if (!_lmBridge.Start(out error)) { _lmBridge = null; return false; }
+                AddUnit("Longmynd " + host, "127.0.0.1", basePort, 1, false, true);
                 return true;
             }
             if (_settings.ThirdUnitKind == 1)

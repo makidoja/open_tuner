@@ -15,7 +15,7 @@ namespace opentuner.MediaSources.WinterHill
         private GroupBox secondPicoGroup;
         private GroupBox thirdUnitGroup;
         private ComboBox comboThirdKind, comboThirdRadio, comboThirdReceivers;
-        private TextBox txtThirdIp, txtThirdBasePort;
+        private TextBox txtThirdIp, txtThirdBasePort, txtThirdLmWs, txtThirdLmTs;
         private GroupBox sdrGroup;
         private ComboBox comboSdrRadio;
         private TextBox txtSdrGain;
@@ -198,23 +198,28 @@ namespace opentuner.MediaSources.WinterHill
             GroupBox g = new GroupBox
             {
                 Name = "groupThirdUnit", Text = "Receivers 5-8 (optional, with the PicoTuners)",
-                Location = new Point(12, 314), Size = new Size(471, 214)
+                Location = new Point(12, 314), Size = new Size(471, 250)
             };
             const int fieldX = 191;
             int y = 24;
             g.Controls.Add(new Label { Text = "Unit:", AutoSize = true, Location = new Point(24, y + 6) });
             comboThirdKind = new ComboBox { Name = "comboThirdKind", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(240, 24) };
-            comboThirdKind.Items.AddRange(new object[] { "None", "BATC Winter Hill (4 RX)", "SDR on this PC" });
-            comboThirdKind.SelectedIndex = Math.Max(0, Math.Min(2, _settings.ThirdUnitKind));
+            comboThirdKind.Items.AddRange(new object[] { "None", "BATC Winter Hill (4 RX)", "SDR on this PC", "Longmynd (1 RX, websocket)" });
+            comboThirdKind.SelectedIndex = Math.Max(0, Math.Min(3, _settings.ThirdUnitKind));
             g.Controls.Add(comboThirdKind);
             y += 34;
-            g.Controls.Add(new Label { Text = "Winter Hill IP Address:", AutoSize = true, Location = new Point(24, y + 3) });
+            g.Controls.Add(new Label { Text = "Winter Hill / Longmynd IP:", AutoSize = true, Location = new Point(24, y + 3) });
             txtThirdIp = new TextBox { Name = "txtThirdIp", Location = new Point(fieldX, y), Size = new Size(160, 22), Text = _settings.ThirdUnitHost ?? "" };
             g.Controls.Add(txtThirdIp);
             y += 30;
             g.Controls.Add(new Label { Text = "UDP Base Port:", AutoSize = true, Location = new Point(24, y + 3) });
             txtThirdBasePort = new TextBox { Name = "txtThirdBasePort", Location = new Point(fieldX, y), Size = new Size(80, 22), Text = _settings.ThirdUnitBasePort.ToString() };
             g.Controls.Add(txtThirdBasePort);
+            y += 30;
+            g.Controls.Add(new Label { Text = "Longmynd WS / TS port:", AutoSize = true, Location = new Point(24, y + 3) });
+            txtThirdLmWs = new TextBox { Name = "txtThirdLmWs", Location = new Point(fieldX, y), Size = new Size(60, 22), Text = _settings.ThirdUnitLongmyndWsPort.ToString() };
+            txtThirdLmTs = new TextBox { Name = "txtThirdLmTs", Location = new Point(fieldX + 70, y), Size = new Size(60, 22), Text = _settings.ThirdUnitLongmyndTsPort.ToString() };
+            g.Controls.Add(txtThirdLmWs); g.Controls.Add(txtThirdLmTs);
             y += 30;
             g.Controls.Add(new Label { Text = "SDR radio / receivers:", AutoSize = true, Location = new Point(24, y + 6) });
             comboThirdRadio = new ComboBox { Name = "comboThirdRadio", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(170, 24) };
@@ -234,14 +239,15 @@ namespace opentuner.MediaSources.WinterHill
             g.Controls.Add(new Label
             {
                 Text = "Its base port must be 100 or more from the PicoTuners' (e.g. 10100). The SDR uses the gain and " +
-                       "sample rate of its own settings (Receiver type: SDR on this PC).",
+                       "sample rate of its own settings (Receiver type: SDR on this PC). A Longmynd is told to send its TS to this PC on the TS port.",
                 Location = new Point(24, y), Size = new Size(430, 58),
                 ForeColor = Color.FromArgb(140, 160, 180)
             });
             EventHandler kind = delegate
             {
                 int k = comboThirdKind.SelectedIndex;
-                txtThirdIp.Enabled = k == 1;
+                txtThirdIp.Enabled = k == 1 || k == 3;
+                txtThirdLmWs.Enabled = txtThirdLmTs.Enabled = k == 3;
                 txtThirdBasePort.Enabled = k != 0;
                 comboThirdRadio.Enabled = comboThirdReceivers.Enabled = k == 2;
             };
@@ -334,14 +340,23 @@ namespace opentuner.MediaSources.WinterHill
                     return;
                 }
                 IPAddress thirdAddress = null;
-                if (kind == 1 && !IPAddress.TryParse(txtThirdIp.Text.Trim(), out thirdAddress))
+                if ((kind == 1 || kind == 3) && !IPAddress.TryParse(txtThirdIp.Text.Trim(), out thirdAddress))
                 {
-                    MessageBox.Show("Enter the Winter Hill's IPv4 address for receivers 5-8.");
+                    MessageBox.Show(kind == 3 ? "Enter the Longmynd's IPv4 address." : "Enter the Winter Hill's IPv4 address for receivers 5-8.");
                     return;
                 }
+                int lmWs = 0, lmTs = 0;
+                if (kind == 3 && (!int.TryParse(txtThirdLmWs.Text.Trim(), out lmWs) || lmWs < 1 || lmWs > 65535 ||
+                                  !int.TryParse(txtThirdLmTs.Text.Trim(), out lmTs) || lmTs < 1024 || lmTs > 65535 ||
+                                  Math.Abs(lmTs - thirdBase - 41) == 0))
+                {
+                    MessageBox.Show("Enter the Longmynd's websocket port (e.g. 8080) and the UDP port it sends the TS to on this PC (e.g. 1234).");
+                    return;
+                }
+                if (kind == 3) { _settings.ThirdUnitLongmyndWsPort = lmWs; _settings.ThirdUnitLongmyndTsPort = lmTs; }
                 _settings.ThirdUnitKind = kind;
                 if (kind != 0) _settings.ThirdUnitBasePort = thirdBase;
-                if (kind == 1) _settings.ThirdUnitHost = thirdAddress.ToString();
+                if (kind == 1 || kind == 3) _settings.ThirdUnitHost = thirdAddress.ToString();
                 if (kind == 2)
                 {
                     _settings.SdrRadio = SdrRadios[Math.Max(0, comboThirdRadio.SelectedIndex), 1];
