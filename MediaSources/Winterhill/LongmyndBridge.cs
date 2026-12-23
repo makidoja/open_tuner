@@ -138,7 +138,7 @@ namespace opentuner.MediaSources.WinterHill
 
         private void OnMonitor(string data)
         {
-            var mm = JsonConvert.DeserializeObject<monitorMessage>(data);
+            var mm = JsonConvert.DeserializeObject<opentuner.monitorMessage>(data);
             var rx = mm?.packet?.rx;
             if (rx == null) return;
             // Longmynd sends the TS to the address set last: tell it this PC, once per connection.
@@ -158,7 +158,7 @@ namespace opentuner.MediaSources.WinterHill
             SendStatus(state, mm);
         }
 
-        private void SendStatus(string state, monitorMessage mm)
+        private void SendStatus(string state, opentuner.monitorMessage mm)
         {
             if (_closing || _out == null) return;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
