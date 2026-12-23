@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
@@ -64,6 +64,16 @@ namespace opentuner.MediaSources.Network
         {
             _settings = _settingsManager.LoadSettings(new NetworkStreamSettings());
             Normalise();
+            // Each run starts with no streams chosen: the ones from last time are not wanted at the next
+            // start (favourites and recent stay). Cleared here, at start, so a crash clears them too.
+            bool any = false;
+            for (int i = 0; i < GlobalDefines.MaxReceivers; i++)
+            {
+                if (_settings.Assigned[i] != null || _settings.Override[i]) any = true;
+                _settings.Assigned[i] = null;
+                _settings.Override[i] = false;
+            }
+            if (any) { try { _settingsManager.SaveSettings(_settings); } catch { } Log.Information("Network streams: last run's streams cleared"); }
             for (int i = 0; i < GlobalDefines.MaxReceivers; i++) _emptyQueues[i] = new CircularBuffer(4096);
         }
 
