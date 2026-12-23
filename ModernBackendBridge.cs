@@ -243,8 +243,15 @@ namespace opentuner
 
         public void BackendShowSourceSettings(int sourceIndex)
         {
-            if (sourceIndex >= 0 && sourceIndex < _availableSources.Count)
-                _availableSources[sourceIndex].ShowSettings();
+            if (sourceIndex < 0 || sourceIndex >= _availableSources.Count) return;
+            // Network streams: the same stream browser as STREAMS, so PLAY connects and plays
+            // (its own settings dialog only chose the stream: close, CONNECT, STREAMS, PLAY again).
+            if (_availableSources[sourceIndex] is opentuner.MediaSources.Network.NetworkStreamSource)
+            {
+                BackendOpenStreams(Application.OpenForms.OfType<ModernConceptForm>().FirstOrDefault() ?? (IWin32Window)this);
+                return;
+            }
+            _availableSources[sourceIndex].ShowSettings();
         }
 
         private opentuner.MediaSources.Network.StreamBrowserForm _streamBrowser;

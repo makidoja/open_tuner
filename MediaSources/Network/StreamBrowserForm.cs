@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -358,6 +358,12 @@ namespace opentuner.MediaSources.Network
                 _source.Assign(rx, entry);
                 if (rx >= _source.Settings.Windows) { _source.Settings.Windows = rx < 2 ? 2 : rx < 4 ? 4 : 8; _source.SaveSettings(); }
                 string err = ConnectStreams != null ? ConnectStreams() : null;
+                if (err == null && ConnectStreams != null && _source.DeviceConnected)
+                {
+                    // Connected and playing in the chosen window: the browser is done.
+                    Close();
+                    return;
+                }
                 Report(err);
             }
         }
