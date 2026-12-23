@@ -1175,7 +1175,7 @@ namespace opentuner
             for (int i = 0; i < receiverControls.Length; i++)
             {
                 if (receiverControls[i] == null) continue;
-                receiverControls[i].Visible = !tiles;
+                receiverControls[i].Visible = !tiles && !InfoHidden(i);
                 if (!tiles) ApplyCompactReceiverLayout(i, four);
                 else PositionReceiverVideo(i);
             }
@@ -1251,6 +1251,37 @@ namespace opentuner
                 }
             }
             Serilog.Log.Information("Audio follows the picked receiver: RX {Rx}", (char)('A' + tuner));
+        }
+
+        // ---- 1-4 receivers: hide a receiver's info panel (tabs and tune box) for a bigger picture,
+        //      each receiver on its own (INFO in its header), remembered.
+        private bool[] infoHidden;
+
+        internal bool InfoHidden(int rx)
+        {
+            if (infoHidden == null)
+            {
+                try { infoHidden = new SettingsManager<InfoHiddenSettings>("info_hidden").LoadSettings(new InfoHiddenSettings()).hidden; } catch { }
+                if (infoHidden == null || infoHidden.Length < MaxRx)
+                {
+                    var fresh = new bool[MaxRx];
+                    if (infoHidden != null) Array.Copy(infoHidden, fresh, Math.Min(infoHidden.Length, fresh.Length));
+                    infoHidden = fresh;
+                }
+            }
+            return rx >= 0 && rx < infoHidden.Length && infoHidden[rx];
+        }
+
+        internal void ToggleInfo(int rx)
+        {
+            if (rx < 0 || rx >= MaxRx || receiverControls[rx] == null) return;
+            bool hide = !InfoHidden(rx);
+            infoHidden[rx] = hide;
+            try { new SettingsManager<InfoHiddenSettings>("info_hidden").SaveSettings(new InfoHiddenSettings { hidden = infoHidden }); } catch { }
+            if (!TileMode) receiverControls[rx].Visible = !hide;
+            PositionReceiverVideo(rx);
+            ModernReceiverBottomLayoutPass.Relayout(this);
+            Serilog.Log.Information("RX {Rx}: info panel {State}", (char)('A' + rx), hide ? "hidden" : "shown");
         }
 
         internal void SelectDetailsTuner(int tuner)
@@ -1356,7 +1387,7 @@ namespace opentuner
             Panel header = card.Controls.OfType<Panel>()
                 .FirstOrDefault(x => x.Name == "ModernReceiverHeader" + rx);
             int top = header == null ? card.Padding.Top : header.Bottom;
-            int left = tile ? card.Padding.Left : sidebar.Right + 4;
+            int left = tile || !sidebar.Visible ? card.Padding.Left : sidebar.Right + 4;
             int right = card.ClientSize.Width - card.Padding.Right;
             int bottom = card.ClientSize.Height - card.Padding.Bottom;
             Rectangle wanted = new Rectangle(left, top,

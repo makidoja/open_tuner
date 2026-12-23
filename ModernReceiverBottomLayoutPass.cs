@@ -439,6 +439,19 @@ namespace opentuner
                 if (snapshot != null) { snapshot.Bounds = new Rectangle(x, 5, tight ? 72 : 89, 27); x += tight ? 74 : 93; }
                 if (udp != null) { udp.Bounds = new Rectangle(x, 5, tight ? 38 : 46, 27); x += tight ? 40 : 50; }
                 if (fullscreen != null) { fullscreen.Bounds = new Rectangle(x, 5, tight ? 29 : 34, 27); x += tight ? 31 : 39; }
+                // INFO: this receiver's info panel shown / hidden (a bigger picture), on its own.
+                Button info = InfoButton(header, tuner);
+                if (info != null)
+                {
+                    info.Visible = true;
+                    info.Font = CachedFont("Segoe UI Semibold", tight ? 7f : 8.5f);
+                    info.Bounds = new Rectangle(x, 5, tight ? 40 : 46, 27);
+                    x += tight ? 42 : 50;
+                    ModernConceptForm f = header.FindForm() as ModernConceptForm;
+                    bool shown = f == null || !f.InfoHidden(tuner);
+                    Color back = shown ? Color.FromArgb(28, 139, 253) : Color.FromArgb(19, 40, 62);
+                    if (info.BackColor != back) info.BackColor = back;
+                }
                 // Lock state follows the controls directly and the service
                 // callsign takes all remaining width, so long names fit.
                 int lockWidth = tight ? 74 : 86;
@@ -491,11 +504,39 @@ namespace opentuner
         /// <summary>A tile's header: two lines (ModernStreamState puts "OK" / "TS err n" at the end of the second).</summary>
         internal const int TileHeaderHeight = 56, TileLine = 30;
 
+        private static readonly Button[] infoButtons = new Button[GlobalDefines.MaxReceivers];
+        private static ToolTip infoTips;
+
+        /// <summary>The header's INFO button (made on first use).</summary>
+        private static Button InfoButton(Panel header, int tuner)
+        {
+            if (tuner < 0 || tuner >= infoButtons.Length) return null;
+            Button b = infoButtons[tuner];
+            if (b != null && !b.IsDisposed && b.Parent == header) return b;
+            b = new Button
+            {
+                Name = "ModernReceiverInfo" + tuner, Text = "INFO", FlatStyle = FlatStyle.Flat, ForeColor = Color.White,
+                BackColor = Color.FromArgb(28, 139, 253), TabStop = false, Cursor = Cursors.Hand, Padding = Padding.Empty,
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            b.FlatAppearance.BorderColor = Color.FromArgb(37, 67, 94);
+            int rx = tuner;
+            b.Click += delegate { (header.FindForm() as ModernConceptForm)?.ToggleInfo(rx); };
+            if (infoTips == null) infoTips = new ToolTip();
+            infoTips.SetToolTip(b, "Show / hide this receiver's info panel (tabs and tune box) for a bigger picture");
+            header.Controls.Add(b);
+            b.BringToFront();
+            infoButtons[tuner] = b;
+            return b;
+        }
+
         private static void LayoutTileHeader(Panel header, int tuner, Label volIcon, TrackBar volume, Button record,
             Button snapshot, Button udp, Button fullscreen, Label locked, Label service)
         {
             const int line = TileLine, tileHeight = TileHeaderHeight;
             if (header.Height != tileHeight) header.Height = tileHeight;
+            Button infoInTile = InfoButton(header, tuner);
+            if (infoInTile != null) infoInTile.Visible = false;   // tiles have no info panel
             if (udp != null) udp.Visible = false;   // U over the video
             int width = header.ClientSize.Width;
             bool showVolume = width >= 400, showButtons = width >= 340;

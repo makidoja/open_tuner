@@ -476,6 +476,7 @@
     <Compile Include="Utilities\SettingsManager.cs" />
     <Compile Include="Utilities\AutoScanBandSettings.cs" />
     <Compile Include="Utilities\AudioFollowsSettings.cs" />
+    <Compile Include="Utilities\InfoHiddenSettings.cs" />
     <Compile Include="Utilities\UDPClient.cs" />
     <Compile Include="Utilities\UdpListener.cs" />
     <Compile Include="MediaPlayers\VideoViewForm.cs">
