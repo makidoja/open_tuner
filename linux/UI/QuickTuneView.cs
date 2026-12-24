@@ -78,12 +78,34 @@ namespace OpenTuner.Linux.UI
 
         public int Receivers { get => _receivers; set { _receivers = Math.Max(1, Math.Min(LinuxSettings.MaxReceivers, value)); InvalidateVisual(); } }
 
+        /// <summary>A station's callsign stays on its signal after the receiver moves on (clicking
+        /// another signal), until that signal has gone for a while.</summary>
+        private sealed class Heard { public double FreqMHz; public string Name = ""; public DateTime SeenUtc; }
+        private readonly List<Heard> _heard = new List<Heard>();
+        private const double HeardKeepS = 20;   // gone this long: the signal has stopped
+
+        private Heard HeardFor(double mhz, double halfMHz)
+        {
+            Heard best = null;
+            foreach (var h in _heard)
+                if (Math.Abs(h.FreqMHz - mhz) <= halfMHz && (best == null || Math.Abs(h.FreqMHz - mhz) < Math.Abs(best.FreqMHz - mhz))) best = h;
+            return best;
+        }
+
         public void SetReceiver(int rx, double downlinkMHz, bool locked, string name)
         {
             if (rx < 0 || rx >= LinuxSettings.MaxReceivers) return;
             _rxMHz[rx] = downlinkMHz;
             _rxLocked[rx] = locked;
             _rxName[rx] = name ?? "";
+            string n = (name ?? "").Trim();
+            if (locked && n.Length > 0 && downlinkMHz > 0)
+                lock (_heard)
+                {
+                    var h = HeardFor(downlinkMHz, 0.05);
+                    if (h == null) _heard.Add(h = new Heard());
+                    h.FreqMHz = downlinkMHz; h.Name = n; h.SeenUtc = DateTime.UtcNow;
+                }
             InvalidateVisual();
         }
 
@@ -357,6 +379,7 @@ namespace OpenTuner.Linux.UI
             {
                 var hover = SignalAt(_mouse);
                 double lastLabelRight = double.MinValue;
+                lock (_heard) _heard.RemoveAll(h => (DateTime.UtcNow - h.SeenUtc).TotalSeconds > HeardKeepS);
                 foreach (var s in sigs.OrderBy(x => x.frequency))
                 {
                     if (!_sdr && s.frequency < 10492.0) continue;
@@ -368,7 +391,14 @@ namespace OpenTuner.Linux.UI
                     if (isHover) g.FillRectangle(new SolidColorBrush(Color.FromArgb(50, 28, 139, 253)), box);
                     g.DrawRectangle(new Pen(new SolidColorBrush(Color.FromArgb(isHover ? (byte)230 : (byte)110, 28, 139, 253)), 1), box);
 
-                    string label = (string.IsNullOrWhiteSpace(s.callsign) ? "" : s.callsign.Trim() + "  ") +
+                    string station = string.IsNullOrWhiteSpace(s.callsign) ? "" : s.callsign.Trim();
+                    if (station.Length == 0)
+                        lock (_heard)
+                        {
+                            var h = HeardFor(s.frequency, Math.Max(0.05, s.sr / 2.0));
+                            if (h != null) { h.SeenUtc = DateTime.UtcNow; h.FreqMHz = s.frequency; station = h.Name; }
+                        }
+                    string label = (station.Length == 0 ? "" : station + "  ") +
                         s.frequency.ToString("0.000", CultureInfo.InvariantCulture) + "  " +
                         (s.sr * 1000).ToString("0", CultureInfo.InvariantCulture) + "kS";
                     var ft = T(label, 9.5, true, LTheme.Text);
