@@ -845,10 +845,37 @@ namespace OpenTuner.Linux.UI
                 "Network ID: " + TsPsi.Id(p.NetworkId),
                 "Service ID: " + TsPsi.Id(p.ProgramNumber) + (p.Programs > 1 ? "  (" + p.Programs + " services)" : ""),
             };
-            if (narrow) return string.Join("\n", left) + "\n" + string.Join("\n", right);
+            string guide = GuideText(p);
+            if (narrow) return string.Join("\n", left) + "\n" + string.Join("\n", right) + guide;
             var sb = new System.Text.StringBuilder();
             for (int i = 0; i < 4; i++) sb.Append(left[i].PadRight(34)).Append(right[i]).Append('\n');
-            return sb.ToString().TrimEnd();
+            return sb.ToString().TrimEnd() + guide;
+        }
+
+        /// <summary>The programme guide (EIT now / next), when the stream carries one (as Windows).</summary>
+        private static string GuideText(TsPsi p)
+        {
+            if (!p.Now.Known && !p.Next.Known) return "";
+            string Line(TsPsi.Programme g, bool withEnd)
+            {
+                string t = "";
+                if (g.StartUtc != DateTime.MinValue)
+                {
+                    DateTime st = g.StartUtc.ToLocalTime();
+                    t = st.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                    if (withEnd && g.Duration > TimeSpan.Zero) t += "-" + st.Add(g.Duration).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                    t += "  ";
+                }
+                return t + g.Title;
+            }
+            var sb = new System.Text.StringBuilder("\n");
+            if (p.Now.Known)
+            {
+                sb.Append("\nNow:  ").Append(Line(p.Now, true));
+                if (p.Now.Text.Length > 0) sb.Append("\n      ").Append(p.Now.Text.Length > 160 ? p.Now.Text.Substring(0, 157) + "…" : p.Now.Text);
+            }
+            if (p.Next.Known) sb.Append("\nNext: ").Append(Line(p.Next, false));
+            return sb.ToString();
         }
 
         /// <summary>Picture size / audio format from the player (TS Info).</summary>

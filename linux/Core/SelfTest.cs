@@ -428,6 +428,45 @@ namespace OpenTuner.Linux.Core
             ts.Tick();
             Check("TS stats null % (2 of 7)", Math.Abs(ts.NullPercent - 200.0 / 7) < 0.1 && ts.Kbps > 0 && ts.UsefulKbps < ts.Kbps);
 
+            // ---- EIT present/following (programme guide, as DATV-TX sends it): now with a UTF-8 title
+            // in a short event descriptor, next with its text in an extended event descriptor.
+            {
+                byte[] Eit(int section, string title, string text, bool extended, int hh, int mm)
+                {
+                    var t = new System.Collections.Generic.List<byte> { 0x15 };
+                    t.AddRange(Encoding.UTF8.GetBytes(title));
+                    byte[] tx = Encoding.ASCII.GetBytes(text);
+                    var d = new System.Collections.Generic.List<byte> { 0x4D, 0, (byte)'e', (byte)'n', (byte)'g', (byte)t.Count };
+                    d.AddRange(t);
+                    if (extended) d.Add(0);
+                    else { d.Add((byte)tx.Length); d.AddRange(tx); }
+                    d[1] = (byte)(d.Count - 2);
+                    if (extended)
+                    {
+                        var x = new System.Collections.Generic.List<byte> { 0x4E, 0, 0x00, (byte)'e', (byte)'n', (byte)'g', 0, (byte)tx.Length };
+                        x.AddRange(tx);
+                        x[1] = (byte)(x.Count - 2);
+                        d.AddRange(x);
+                    }
+                    int mjd = (int)(new DateTime(2026, 12, 24) - new DateTime(1858, 11, 17)).TotalDays;
+                    var sec = new System.Collections.Generic.List<byte> { 0x4E, 0, 0, 0x00, 0x01, 0xC1, (byte)section, 1, 0x0F, 0xFF, 0x00, 0x01, 1, 0x4E,
+                        0x00, (byte)(section + 1), (byte)(mjd >> 8), (byte)mjd, (byte)(((hh / 10) << 4) | (hh % 10)), (byte)(((mm / 10) << 4) | (mm % 10)), 0x00,
+                        0x00, 0x30, 0x00, (byte)(0x80 | (d.Count >> 8)), (byte)d.Count };
+                    sec.AddRange(d);
+                    sec.AddRange(new byte[4]);                       // CRC (not checked here)
+                    int len = sec.Count - 3;
+                    sec[1] = (byte)(0xF0 | (len >> 8)); sec[2] = (byte)len;
+                    return Packet(0x12, sec.ToArray());
+                }
+                var psi = new TsPsi();
+                psi.Feed(Eit(0, "Shack tour – 10 GHz", "Live from the shack", false, 23, 45), 0);
+                psi.Feed(Eit(1, "Test card", "Back soon with more from the shack", true, 0, 15), 0);
+                Check("EIT now title (UTF-8)", psi.Now.Title == "Shack tour – 10 GHz");
+                Check("EIT now text", psi.Now.Text == "Live from the shack");
+                Check("EIT now start / length", psi.Now.StartUtc == new DateTime(2026, 12, 24, 23, 45, 0, DateTimeKind.Utc) && psi.Now.Duration == TimeSpan.FromMinutes(30));
+                Check("EIT next title / extended text", psi.Next.Title == "Test card" && psi.Next.Text == "Back soon with more from the shack");
+            }
+
             Line(_fail == 0 ? "ALL PASSED" : _fail + " FAILED");
             try { File.WriteAllText(logPath, _log.ToString()); } catch { }
             Console.Write(_log.ToString());
