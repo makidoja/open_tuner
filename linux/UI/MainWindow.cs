@@ -1406,15 +1406,20 @@ namespace OpenTuner.Linux.UI
 
         private async void EditScanList(int rx) { await EditScanListAsync(rx); }
 
+        private ChannelScanWindow _scanEditor;
+
         private async System.Threading.Tasks.Task EditScanListAsync(int rx)
         {
+            if (_scanEditor != null) { _scanEditor.Activate(); return; }   // one editor at a time
             var s = _settings.ChannelScan;
             var dlg = new ChannelScanWindow(rx, s.Lists[rx], s.AtStart[rx], () => new ScanChannel
             {
                 FreqMHz = _settings.FrequencyKHz[rx] / 1000M, LoMHz = _settings.OffsetKHz[rx] / 1000M,
                 SrKs = _settings.SymbolRate[rx], Rf = _settings.RfPort[rx] == 1 ? 1 : 0
             });
-            await dlg.ShowDialog(this);
+            _scanEditor = dlg;
+            try { await dlg.ShowDialog(this); }
+            finally { _scanEditor = null; }
             if (dlg.Result == null) return;
             s.Lists[rx] = dlg.Result;
             s.AtStart[rx] = dlg.AtStart;

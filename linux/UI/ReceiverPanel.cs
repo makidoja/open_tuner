@@ -311,7 +311,7 @@ namespace OpenTuner.Linux.UI
             _scan.Click += (s, e) => ScanClicked?.Invoke(Rx);
             _scan.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent,
                 (object s, Avalonia.Input.PointerReleasedEventArgs e) => { if (e.InitialPressMouseButton == Avalonia.Input.MouseButton.Right) { e.Handled = true; ScanListRequested?.Invoke(Rx); } },
-                Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, true);
+                Avalonia.Interactivity.RoutingStrategies.Bubble, true);   // once (Tunnel as well ran it twice: two editors)
             tune.Click += (s, e) => RequestTune();
             _freq.KeyDown += (s, e) => { if (e.Key == Avalonia.Input.Key.Enter) RequestTune(); };
 
