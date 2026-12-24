@@ -1,16 +1,14 @@
-## DATV-OT for Linux 2.0.6 — channel scan
+## DATV-OT for Linux 2.0.7 — Auto Scan buttons, callsigns on the spectrum
 
-Thanks to Rob for asking (and testing).
+- **Callsigns on the spectrum**: once a receiver has locked a station, its callsign shows above that signal and stays there after the receiver moves on (to another signal you click, or by Auto Scan / Rotate), until the signal stops. Thanks to Chris 2E0ILY.
+- **Auto Scan strip as buttons**: click to step through, a colour for each state.
+  - **AUTO SCAN**: OFF, ALL, WIDE (1 MS and above) or NARROW (500 kS and below). SCAN FOR is now part of this button.
+  - **ROTATE**: OFF, 30s, 60s or 120s (turns Auto Scan on).
 
-- **Channel scan**: each receiver has its own scan list, for terrestrial and other fixed channels. **SCAN** beside **TUNE** starts and stops it; right-click SCAN to edit the list.
-  - Each channel: frequency, LO, SR, RF input (A/B), a **settle** period (how long to look for a lock before the next channel) and a **tail** period (how long to wait after a signal drops before scanning on). ADD CURRENT adds what the tune box shows.
-  - It holds on a lock (HOLD 2/5, green) and steps on without one (SCAN 2/5, amber); the tune box shows each channel's frequency, LO, SR and RF input as it goes.
-  - **TUNE stops the scan.** "Start scanning when this receiver connects" starts it after CONNECT, so it can scan from boot.
-
-Also in 2.0.5: Auto Scan and Rotate follow a station's changed symbol rate; HIDE REPORTS in BATC Chat.
+Also in 2.0.6: channel scan (SCAN beside TUNE, a scan list per receiver).
 
 The DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev. OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md. Thanks to Daniel HB9IIU (SDR-Tiouner).
 
-**Install:** download `DATV-OT-2.0.6-Linux-Install.run` and run `sh DATV-OT-2.0.6-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
+**Install:** download `DATV-OT-2.0.7-Linux-Install.run` and run `sh DATV-OT-2.0.7-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
 
 Feedback and bug reports: jim@m0cke.co.uk. If DATV-OT is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
