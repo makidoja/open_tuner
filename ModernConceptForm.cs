@@ -1658,7 +1658,16 @@ namespace opentuner
             channelScanner.Start(rx, list, DateTime.UtcNow);
         }
 
+        private bool scanEditorOpen;
+
         internal void EditScanList(int rx)
+        {
+            if (scanEditorOpen) return;   // one editor at a time
+            scanEditorOpen = true;
+            try { EditScanListOnce(rx); } finally { scanEditorOpen = false; }
+        }
+
+        private void EditScanListOnce(int rx)
         {
             var s = ScanSettings;
             using (var dlg = new opentuner.Utilities.ChannelScanForm(rx, s.Lists[rx], s.AtStart[rx], () => CurrentChannel(rx)))
