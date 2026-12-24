@@ -481,6 +481,7 @@
     <Compile Include="Utilities\InfoHiddenSettings.cs" />
     <Compile Include="Utilities\ChannelScan.cs" />
     <Compile Include="Utilities\ChannelScanForm.cs" />
+    <Compile Include="Utilities\DarkMenuRenderer.cs" />
     <Compile Include="Utilities\UDPClient.cs" />
     <Compile Include="Utilities\UdpListener.cs" />
     <Compile Include="MediaPlayers\VideoViewForm.cs">

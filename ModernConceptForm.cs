@@ -1333,7 +1333,9 @@ namespace opentuner
             bool stream = StreamOnly(rx);
             bool netSource = connected && backend.BackendSelectedSource is opentuner.MediaSources.Network.NetworkStreamSource;
             bool canBeReceiver = connected && !netSource && backend.BackendStreamWindowIsReceiver(rx);
-            var menu = new ContextMenuStrip();
+            var menu = new ContextMenuStrip { Font = new Font("Segoe UI", 9.5f) };
+            opentuner.Utilities.DarkMenuRenderer.Apply(menu);
+            menu.ShowImageMargin = true;   // room for the tick on Receiver / Stream
             menu.Items.Add("Choose a stream for RX " + l + "…", null, delegate { OpenStreamsFor(rx); });
             menu.Items.Add(new ToolStripSeparator());
             var asReceiver = new ToolStripMenuItem(netSource ? "Receiver (connect a receiver, not Network streams)"
