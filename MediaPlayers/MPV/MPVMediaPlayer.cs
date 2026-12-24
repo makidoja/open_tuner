@@ -138,7 +138,8 @@ namespace opentuner.MediaPlayers.MPV
 
                         case (mpv_event_id.MPV_EVENT_LOG_MESSAGE):
                             var logdata = (mpv_event_log_message)Marshal.PtrToStructure(evt.data, typeof(mpv_event_log_message));
-                            debug(ConvertFromUtf8(logdata.text).Trim());
+                            string mpvText = ConvertFromUtf8(logdata.text).Trim();
+                            if (mpvText.Length > 0) Serilog.Log.Information("MPV: {Text}", mpvText);
                             break;
 
                         case (mpv_event_id.MPV_EVENT_PLAYBACK_RESTART):
@@ -370,9 +371,19 @@ namespace opentuner.MediaPlayers.MPV
 
 
             mpv_initialize(_mpvHandle);
-            mpv_request_log_messages(_mpvHandle, "error");
+            // Warnings too: audio underruns and A/V resyncs show in the log (a short audio drop just
+            // after a station starts was reported with MPV).
+            mpv_request_log_messages(_mpvHandle, "warn");
             // A stream must end (END_FILE) so it can be reconnected; the TS buffer stays open.
             mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("keep-open"), LibMpv.GetUtf8Bytes(url == null ? "always" : "no"));
+            if (url == null)
+            {
+                // A live receiver arrives in real time: starting with nothing in hand, the audio ran dry
+                // a few seconds in (about a second of silence, then smooth). Gather half a second first.
+                mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("cache"), LibMpv.GetUtf8Bytes("yes"));
+                mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("cache-pause-initial"), LibMpv.GetUtf8Bytes("yes"));
+                mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("cache-pause-wait"), LibMpv.GetUtf8Bytes("0.5"));
+            }
             if (url != null)
             {
                 mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("cache"), LibMpv.GetUtf8Bytes("yes"));
