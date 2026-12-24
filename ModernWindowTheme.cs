@@ -77,6 +77,10 @@ namespace opentuner
             else
             {
                 Apply(form);
+                // Styled before it shows: its controls all report hidden then, so the pick-from-list
+                // selectors (which only replace visible combos) are done again once it is shown.
+                if (!form.Visible)
+                    form.Shown += delegate { try { ModernSelectorFixPass.StyleDialogListSelectors(form); } catch { } };
             }
             // Rounded buttons, fields and selectors (as the Linux version) on every window.
             ModernRoundedStyle.AttachForm(form);

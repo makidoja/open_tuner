@@ -22,6 +22,43 @@ namespace opentuner.MediaSources.Network
         private readonly ListView _list = new ListView { View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false };
         private readonly ComboBox _window = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
 
+        // ---- dark list: header, selected row and scroll bars as the rest of the theme
+        private static readonly Color ListBack = Color.FromArgb(13, 28, 45), HeaderBack = Color.FromArgb(18, 38, 60),
+            SelectBack = Color.FromArgb(28, 70, 120), GridLine = Color.FromArgb(37, 67, 94), ListText = Color.FromArgb(242, 247, 252),
+            LiveText = Color.FromArgb(70, 200, 110);
+
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string app, string idList);
+
+        private void DarkList()
+        {
+            _list.OwnerDraw = true;
+            _list.BackColor = ListBack;
+            _list.ForeColor = ListText;
+            _list.DrawColumnHeader += (o, e) =>
+            {
+                using (var b = new SolidBrush(HeaderBack)) e.Graphics.FillRectangle(b, e.Bounds);
+                using (var p = new Pen(GridLine)) { e.Graphics.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1); e.Graphics.DrawLine(p, e.Bounds.Right - 1, e.Bounds.Top + 4, e.Bounds.Right - 1, e.Bounds.Bottom - 5); }
+                var r = new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics, e.Header.Text, _list.Font, r, ListText, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            };
+            _list.DrawItem += (o, e) => { e.DrawDefault = false; };
+            _list.DrawSubItem += (o, e) =>
+            {
+                bool selected = e.Item.Selected;
+                using (var b = new SolidBrush(selected ? SelectBack : ListBack)) e.Graphics.FillRectangle(b, e.Bounds);
+                Color fore = e.Item.ForeColor == Color.ForestGreen ? LiveText : ListText;
+                var r = new Rectangle(e.Bounds.X + 6, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics, e.SubItem.Text, _list.Font, r, fore, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            };
+            // The whole row again when the selection moves (owner draw only repaints what changed).
+            _list.ItemSelectionChanged += (o, e) => { try { _list.Invalidate(e.Item.Bounds); } catch { } };
+            // Dark scroll bars (Windows 10 / 11).
+            _list.HandleCreated += (o, e) => { try { SetWindowTheme(_list.Handle, "DarkMode_Explorer", null); } catch { } };
+            _buffer.HandleCreated += (o, e) => { try { foreach (Control c in _buffer.Controls) SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
+            _buffer.BackColor = HeaderBack; _buffer.ForeColor = ListText;
+        }
+
         /// <summary>Opened from a window (its letter, its stream name, or the selected tile): play in that window.</summary>
         public void SelectWindow(int rx)
         {
@@ -111,6 +148,7 @@ namespace opentuner.MediaSources.Network
             bottom.Controls.AddRange(new Control[] { playIn, _window, _play, _stop, _fav, bufferLabel, _buffer, urlLabel, _url, nameLabel, _urlName, _playUrl, urlHint, extraLabel, _extra, extraHint, _windows });
 
             Controls.AddRange(new Control[] { searchLabel, _search, _group, _liveOnly, _refresh, _status, _list, bottom });
+            DarkList();
 
             // ---- state
             var s = _source.Settings;
