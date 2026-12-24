@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -41,6 +41,9 @@ namespace opentuner
                     () => Save(form, "windows-main-2rx"),
                     () => { form.ScreenshotReceivers = 4; form.RefreshReceiverLayoutForScreenshot(); },
                     () => Save(form, "windows-main-4rx"),
+                    () => { form.ToggleInfo(1); form.ToggleInfo(2); },
+                    () => Save(form, "windows-main-4rx-info-hidden"),
+                    () => { form.ToggleInfo(1); form.ToggleInfo(2); },
                     () => { form.ScreenshotReceivers = 8; form.RefreshReceiverLayoutForScreenshot(); },
                     () => Save(form, "windows-main-8rx"),
                     () => { form.ScreenshotReceivers = 4; form.RefreshReceiverLayoutForScreenshot(); },

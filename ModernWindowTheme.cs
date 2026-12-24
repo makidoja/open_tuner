@@ -135,6 +135,12 @@ namespace opentuner
             if (cb == null || cb.IsDisposed || StyledCombos.Contains(cb)) return;
 
             Form owner = cb.FindForm();
+            // The LNB, SR and RF selectors have their own buttons (ModernSelectorFixPass): a second proxy
+            // here was put at the front of the toolbar (BringToFront), the stray "LNB B / LNB A" on the left.
+            if (owner is ModernConceptForm && cb.Name != null &&
+                (cb.Name.StartsWith("ModernLnb", StringComparison.Ordinal) || cb.Name.StartsWith("ModernSrCombo", StringComparison.Ordinal) ||
+                 cb.Name.StartsWith("ModernRfInput", StringComparison.Ordinal)))
+                return;
             if (owner is ModernConceptForm && cb.Visible)
             {
                 ThemeModernComboAsButton(cb);
