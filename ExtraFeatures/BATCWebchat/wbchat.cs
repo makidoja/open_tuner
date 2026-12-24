@@ -129,6 +129,7 @@ namespace opentuner
             {
                 try { old.DisconnectAsync().ContinueWith(_ => { try { old.Dispose(); } catch { } }); } catch { }
             }
+            lock (_messages) _messages.Clear();
             try { richChat.Clear(); lbUsers.Items.Clear(); } catch { }
             ConnectRoom(room);
         }
@@ -308,6 +309,40 @@ namespace opentuner
             }
         }
 
+        // Every message of this channel, so hidden signal reports come back when they are shown again.
+        private sealed class ChatLine { public string Time, Nick, Message; }
+        private readonly List<ChatLine> _messages = new List<ChatLine>();
+        private const int MaxMessages = 1500;
+
+        /// <summary>A signal report, as sent by OpenTuner, DATV-OT, OpenReceiver and others.</summary>
+        internal static bool IsSignalReport(string message)
+        {
+            return message != null && message.IndexOf("SigReport:", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void ShowMessage(string time, string nick, string message)
+        {
+            lock (_messages)
+            {
+                _messages.Add(new ChatLine { Time = time, Nick = nick, Message = message });
+                if (_messages.Count > MaxMessages) _messages.RemoveAt(0);
+            }
+            if (_settings.hide_sigreports && IsSignalReport(message)) return;
+            AddChat(richChat, time, nick, message);
+        }
+
+        /// <summary>HIDE REPORTS: leave signal reports out of the transcript, or show them again.</summary>
+        internal void SetHideSignalReports(bool hide)
+        {
+            if (_settings.hide_sigreports == hide) return;
+            _settings.hide_sigreports = hide;
+            ChatLine[] lines;
+            lock (_messages) lines = _messages.ToArray();
+            ClearChat(richChat);
+            foreach (ChatLine line in lines)
+                if (!hide || !IsSignalReport(line.Message)) AddChat(richChat, line.Time, line.Nick, line.Message);
+        }
+
         private delegate void ClearRTBDelegate(RichTextBox rtb);
 
         public static void ClearChat(RichTextBox rtb)
@@ -351,6 +386,7 @@ namespace opentuner
         private void initHistory(SocketIOResponse response)
         {
             //ClearAll(lbChat, "");
+            lock (_messages) _messages.Clear();
             ClearChat(richChat);
 
             var history = response.GetValue(0).GetProperty("history").EnumerateArray();
@@ -362,7 +398,7 @@ namespace opentuner
 
                 //string historymsg = timeobj.ToString("HH:mm") + " <" + hist_item.GetProperty("name").ToString() + ">" + " " + hist_item.GetProperty("message").ToString();
                 //AddItem(lbChat, historymsg);
-                AddChat(richChat, timeobj.ToString("HH:mm"), hist_item.GetProperty("name").ToString(), hist_item.GetProperty("message").ToString());
+                ShowMessage(timeobj.ToString("HH:mm"), hist_item.GetProperty("name").ToString(), hist_item.GetProperty("message").ToString());
             }
         }
 
@@ -379,7 +415,7 @@ namespace opentuner
             //string newMsg = timeobj.ToString("HH:mm") + " <" + newMessage.GetProperty("name").ToString() + ">" + " " + newMessage.GetProperty("message").ToString();
             //AddItem(lbChat, newMsg);
 
-            AddChat(richChat, timeobj.ToString("HH:mm"), newMessage.GetProperty("name").ToString(), newMessage.GetProperty("message").ToString());
+            ShowMessage(timeobj.ToString("HH:mm"), newMessage.GetProperty("name").ToString(), newMessage.GetProperty("message").ToString());
         }
 
         private void onNicksCallback(SocketIOResponse response)

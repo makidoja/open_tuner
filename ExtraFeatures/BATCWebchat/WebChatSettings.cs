@@ -10,6 +10,8 @@
         public string chat_room_title = "";
         // Dish size added to signal reports ("Dish: 1.2m"); empty = not added.
         public string dish_size = "";
+        // Leave messages with a signal report ("SigReport:") out of the transcript.
+        public bool hide_sigreports = false;
         public int chat_font_size = 12;
         public int gui_chat_width = 800;
         public int gui_chat_height = 600;

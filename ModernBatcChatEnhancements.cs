@@ -374,6 +374,14 @@ namespace opentuner
             Latch(autoLogOn, 96);
             autoLogOn.CheckedChanged += delegate { if (settings != null) settings.gui_autologin = autoLogOn.Checked; };
             tips.SetToolTip(autoLogOn, "Set your nickname automatically when the chat connects");
+            CheckBox hideReports = new CheckBox
+            {
+                Name = "ModernChatHideReports", Text = "HIDE REPORTS",
+                Checked = settings != null && settings.hide_sigreports, Margin = Padding.Empty
+            };
+            Latch(hideReports, 100);
+            hideReports.CheckedChanged += delegate { form.SetHideSignalReports(hideReports.Checked); };
+            tips.SetToolTip(hideReports, "Leave signal reports (SigReport: ...) out of the chat. Nothing is deleted: switch it off and they are back.");
             if (onTop != null)
             {
                 onTop.Parent = null;
@@ -478,7 +486,8 @@ namespace opentuner
             add(Caption("NICK:"), 4);
             add(RowField(nick, 120), 4);
             add(setNickButton, 10);
-            add(autoLogOn, 10);
+            add(autoLogOn, 6);
+            add(hideReports, 10);
             Button chatSettings = new Button { Name = "ModernChatSettings", Text = "SETTINGS", Width = 70, Height = RowHeight, Margin = Padding.Empty };
             StyleButton(chatSettings, Text, Border);
             chatSettings.Font = new Font("Segoe UI Semibold", 8.5f, FontStyle.Bold);

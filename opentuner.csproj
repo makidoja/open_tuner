@@ -448,6 +448,7 @@
     <Compile Include="settingsForm.Designer.cs">
       <DependentUpon>settingsForm.cs</DependentUpon>
     </Compile>
+    <Compile Include="ExtraFeatures\BATCSpectrum\SrFollow.cs" />
     <Compile Include="ExtraFeatures\BATCSpectrum\signal.cs" />
     <Compile Include="ExtraFeatures\BATCSpectrum\socket.cs" />
     <Compile Include="StoredFrequency.cs" />

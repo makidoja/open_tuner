@@ -1709,6 +1709,7 @@ namespace opentuner
                     {
                         spectrumMissingSince[rx] = DateTime.MinValue;
                         noLockSince[rx] = DateTime.MinValue;
+                        srFollow.Reset(rx);
                         SetAutoScanState(rx, "LOCKED");
                         continue;
                     }
@@ -1721,6 +1722,9 @@ namespace opentuner
                     }
                 }
                 else spectrumMissingSince[rx] = DateTime.MinValue;
+                if (!onBeacon && FollowSymbolRate(rx, now, lastData[rx] != null && lastData[rx].frequency > 0
+                        ? lastData[rx].frequency / 1000.0 : (double)freqInputs[rx].Value, candidates))
+                    continue;
                 if (noLockSince[rx] == DateTime.MinValue)
                 {
                     noLockSince[rx] = now;
@@ -1759,11 +1763,43 @@ namespace opentuner
                 Serilog.Log.Information("QO100 Auto Scan RX{Receiver}: trying {FreqMHz:F3} MHz / {SymbolRate} kS", rx + 1, selected.frequency, srKs);
                 lastAutoFrequency[rx] = selected.frequency;
                 lastAutoTune[rx] = now;
+                srFollow.Reset(rx);
                 freqInputs[rx].Value = mhz;
                 srInputs[rx].Value = srKs;
                 SetAutoScanState(rx, "TUNING " + selected.frequency.ToString("0.000", CultureInfo.InvariantCulture));
                 Tune(rx);
             }
+        }
+
+        private readonly SrFollow srFollow = new SrFollow(GlobalDefines.MaxReceivers);
+
+        // Auto Scan / Rotate: the station on this receiver's frequency came back with another symbol
+        // rate, so it never locks. True = handled here (waiting for the new rate, or tuned to it).
+        private bool FollowSymbolRate(int rx, DateTime now, double tunedMHz, List<signal.Sig> candidates)
+        {
+            bool locked = lastData[rx] != null && lastData[rx].demod_locked;
+            double tunedSrMs = (double)srInputs[rx].Value / 1000.0;
+            var on = candidates.Where(sig => SrFollow.SameStation(sig.frequency, sig.sr, tunedMHz) &&
+                                             AutoScanBandAllows(rx, sig) && !AutoScanCandidateOccupiedByOther(rx, sig))
+                .OrderBy(sig => Math.Abs(sig.frequency - tunedMHz)).FirstOrDefault();
+            SrFollow.Step step = srFollow.Check(rx, now, locked, tunedSrMs, on.sr);
+            if (step == SrFollow.Step.None) return false;
+            if (step == SrFollow.Step.Wait) { SetAutoScanState(rx, "SR CHANGED?"); return true; }
+
+            uint srKs = Convert.ToUInt32(Math.Round(on.sr * 1000.0));
+            decimal mhz = Convert.ToUInt32(Math.Round(on.frequency * 1000.0)) / 1000M;
+            if (mhz < freqInputs[rx].Minimum || mhz > freqInputs[rx].Maximum ||
+                srKs < srInputs[rx].Minimum || srKs > srInputs[rx].Maximum) return false;
+            Serilog.Log.Information("QO100 RX{Receiver}: {FreqMHz:F3} MHz now has {Sr} kS (was {Old}), following",
+                rx + 1, on.frequency, srKs, srInputs[rx].Value);
+            lastAutoFrequency[rx] = on.frequency;
+            lastAutoTune[rx] = now;
+            noLockSince[rx] = DateTime.MinValue;      // the new rate gets its time to lock
+            freqInputs[rx].Value = mhz;
+            srInputs[rx].Value = srKs;
+            SetAutoScanState(rx, "NEW SR " + srKs + " kS");
+            Tune(rx);
+            return true;
         }
 
         private void RotateReceiverEveryThirtySeconds(int rx, DateTime now, List<signal.Sig> candidates)
@@ -1797,6 +1833,7 @@ namespace opentuner
             int remaining = (int)Math.Ceiling(30 - (now - rotationStartedUtc[rx]).TotalSeconds);
             if (!signalGone && remaining > 0)
             {
+                if (currentPresent && FollowSymbolRate(rx, now, currentMHz, candidates)) return;
                 SetAutoScanState(rx, currentPresent ? "ROTATE " + remaining + "s" : "CHECK SIGNAL");
                 return;
             }
@@ -1839,6 +1876,7 @@ namespace opentuner
             rotationStartedUtc[rx] = now;
             lastAutoFrequency[rx] = selected.frequency;
             lastAutoTune[rx] = now;
+            srFollow.Reset(rx);
             Serilog.Log.Information("QO100 RX{Receiver} rotating to {Freq:F3} MHz / {Sr} kS for 30s",
                 rx + 1, selected.frequency, srKs);
             SetAutoScanState(rx, "ROTATE TUNING");
@@ -1917,6 +1955,7 @@ namespace opentuner
         internal void ModernAutoScanChanged(int receiver, bool enabled)
         {
             if (receiver < 0 || receiver >= MaxRx) return;
+            srFollow.Reset(receiver);
             noLockSince[receiver] = DateTime.MinValue;
             spectrumMissingSince[receiver] = DateTime.MinValue;
             rotationStartedUtc[receiver] = DateTime.MinValue;
