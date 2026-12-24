@@ -71,8 +71,20 @@ namespace opentuner
                 box.ForeColor = box.Checked ? Color.White : Text;
                 box.FlatAppearance.BorderColor = box.Checked ? Color.FromArgb(38, 140, 86) : Border;
             };
-            box.CheckedChanged += delegate { paint(); };
+            box.CheckedChanged += delegate { paint(); box.Invalidate(); };
             paint();
+            // Rounded, like every other button (a latch is a tick box drawn as a button, which the
+            // rounded style doesn't reach): drawn over the square one.
+            bool hover = false;
+            box.MouseEnter += delegate { hover = true; box.Invalidate(); };
+            box.MouseLeave += delegate { hover = false; box.Invalidate(); };
+            box.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                Color fill = box.Checked ? Color.FromArgb(17, 91, 59) : Surface2;
+                if (hover) fill = box.Checked ? Color.FromArgb(24, 110, 72) : Color.FromArgb(28, 52, 76);
+                Color edge = box.Checked ? Color.FromArgb(38, 140, 86) : Border;
+                ModernRoundedStyle.PaintPill(e.Graphics, box, fill, edge, box.Text, box.Checked ? Color.White : Text, box.Font);
+            };
         }
 
         private static void StyleButton(Button button, Color foreground, Color border)
