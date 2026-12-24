@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -34,38 +34,86 @@ namespace opentuner
 
             ToolStripManager.Renderer = DarkRenderer;
 
+            // Style each window as it is about to be shown (WM_SHOWWINDOW comes before its first paint), so
+            // it opens dark: styling it at the next idle let it show white first, then flash to dark.
+            try
+            {
+                _showHookProc = ShowHook;
+                _showHook = SetWindowsHookEx(WH_CALLWNDPROC, _showHookProc, IntPtr.Zero, GetCurrentThreadId());
+            }
+            catch { _showHook = IntPtr.Zero; }
+
+            // And any window that slipped past (shown before this, or on another path).
             Application.Idle += delegate
             {
                 try
                 {
                     foreach (Form form in Application.OpenForms)
-                    {
-                        if (form == null || form.IsDisposed || !form.IsHandleCreated)
-                            continue;
-
-                        if (StyledForms.Contains(form.Handle))
-                            continue;
-
-                        if (form is ModernConceptForm)
-                        {
-                            ApplyDarkTitleBar(form);
-                            StyleModernInputsRecursive(form.Controls);
-                            HookDynamicControls(form);
-                        }
-                        else
-                        {
-                            Apply(form);
-                        }
-                        // Rounded buttons, fields and selectors (as the Linux version) on every window.
-                        ModernRoundedStyle.AttachForm(form);
-
-                        StyledForms.Add(form.Handle);
-                    }
+                        StyleForm(form);
                 }
                 catch
                 {
                 }
             };
+        }
+
+        private static void StyleForm(Form form)
+        {
+            if (form == null || form.IsDisposed || !form.IsHandleCreated)
+                return;
+
+            if (StyledForms.Contains(form.Handle))
+                return;
+            IntPtr handle = form.Handle;
+            StyledForms.Add(handle);
+            form.HandleDestroyed += delegate { StyledForms.Remove(handle); };   // a later window may get the same handle
+
+            if (form is ModernConceptForm)
+            {
+                ApplyDarkTitleBar(form);
+                StyleModernInputsRecursive(form.Controls);
+                HookDynamicControls(form);
+            }
+            else
+            {
+                Apply(form);
+            }
+            // Rounded buttons, fields and selectors (as the Linux version) on every window.
+            ModernRoundedStyle.AttachForm(form);
+        }
+
+        private const int WH_CALLWNDPROC = 4;
+        private const int WM_SHOWWINDOW = 0x0018;
+        private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+        private static HookProc _showHookProc;   // kept: the hook calls it for the life of the app
+        private static IntPtr _showHook;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CWPSTRUCT { public IntPtr lParam; public IntPtr wParam; public int message; public IntPtr hwnd; }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, int dwThreadId);
+        [DllImport("user32.dll")]
+        private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll")]
+        private static extern int GetCurrentThreadId();
+
+        private static IntPtr ShowHook(int code, IntPtr wParam, IntPtr lParam)
+        {
+            if (code >= 0)
+            {
+                try
+                {
+                    var msg = (CWPSTRUCT)Marshal.PtrToStructure(lParam, typeof(CWPSTRUCT));
+                    if (msg.message == WM_SHOWWINDOW && msg.wParam != IntPtr.Zero && !StyledForms.Contains(msg.hwnd))
+                    {
+                        Form form = Control.FromHandle(msg.hwnd) as Form;
+                        if (form != null) StyleForm(form);
+                    }
+                }
+                catch { }
+            }
+            return CallNextHookEx(_showHook, code, wParam, lParam);
         }
 
         public static void Apply(Form form)
