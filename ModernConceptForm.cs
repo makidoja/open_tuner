@@ -171,6 +171,11 @@ namespace opentuner
             autoScanTimer = new Timer { Interval = 1000 };
             autoScanTimer.Tick += delegate { AutoScanTick(); };
             Shown += delegate { autoScanTimer.Start(); AutoScanTick(); };
+            channelScanTimer = new Timer { Interval = 250 };
+            channelScanTimer.Tick += delegate { ChannelScanTick(); };
+            channelScanner.TuneRequested += (rx, ch) => ScanTuneTo(rx, ch);
+            channelScanner.StateChanged += (rx, state) => PaintScanButton(rx);
+            Shown += delegate { channelScanTimer.Start(); };
         }
 
         private void BuildInterface()
@@ -559,7 +564,7 @@ namespace opentuner
             controls.Controls.Add(freqInputs[tuner]);
             srInputs[tuner] = new NumericUpDown { Minimum = 1, Maximum = 5000, Value = 333, Location = new Point(364, 10), Width = 82, BackColor = Surface2, ForeColor = Text };
             controls.Controls.Add(srInputs[tuner]);
-            Button tune = FlatButton("TUNE", true); tune.Location = new Point(452, 7); tune.Size = new Size(76, 32); tune.Click += delegate { Tune(tuner); };
+            Button tune = FlatButton("TUNE", true); tune.Location = new Point(452, 7); tune.Size = new Size(76, 32); tune.Click += delegate { channelScanner.Stop(tuner, "TUNE"); Tune(tuner); };
             controls.Controls.Add(tune);
 
             lockLabels[tuner] = new Label { Name = "ModernReceiverLock" + tuner, Text = "NO LOCK", Location = new Point(4, 51), Size = new Size(105, 28), TextAlign = ContentAlignment.MiddleCenter, ForeColor = Muted, BackColor = Surface2, Font = new Font("Segoe UI Semibold", 9f) };
@@ -925,7 +930,8 @@ namespace opentuner
 
         private void Connect()
         {
-            for (int i = 0; i < MaxRx; i++) tuneBoxSynced[i] = false;
+            for (int i = 0; i < MaxRx; i++) { tuneBoxSynced[i] = false; scanStartDone[i] = false; }
+            scanConnectAt = DateTime.UtcNow;
             if (picoResetPending) { Serilog.Log.Warning("[CONNECT-DIAG] Connect ignored: reset pending"); return; }
             if (sourceCombo.SelectedIndex < 0) { Serilog.Log.Warning("[CONNECT-DIAG] Connect ignored: no source selected"); return; }
             Serilog.Log.Information("[CONNECT-DIAG] Connecting source={Index} name={Name}", sourceCombo.SelectedIndex, sourceCombo.SelectedItem);
@@ -1580,6 +1586,7 @@ namespace opentuner
                 ? "Margin  " + data.db_margin.ToString("0.0", CultureInfo.InvariantCulture) + " dB"
                 : "Margin  — dB";
             if (data.frequency > 0) liveFreq[tuner].Text = (data.frequency / 1000M).ToString("0.000") + " MHz";
+            scanLocked[tuner] = data.demod_locked;
             // First status after connecting: the tune box shows where the receiver started (a set start
             // frequency or the last used), not the beacon it was built with.
             if (data.frequency > 0 && !tuneBoxSynced[tuner] && freqInputs[tuner] != null && !freqInputs[tuner].Focused)
@@ -1607,6 +1614,145 @@ namespace opentuner
             box.Visible = !stream;   // a stream has no tuner: the stream's details keep the panel
             tuneBoxTip.SetToolTip(box, stream ? "This window is playing a stream: stop it (green STREAM badge, or STREAMS) to tune the receiver" : null);
             box.Invalidate(true);
+        }
+
+        // ---- Channel scan (a list of channels per receiver: Rob's terrestrial scan)
+        private Timer channelScanTimer;
+        private readonly opentuner.Utilities.ChannelScanner channelScanner = new opentuner.Utilities.ChannelScanner(MaxRx);
+        private opentuner.Utilities.ChannelScanSettings scanSettings;
+        private readonly bool[] scanLocked = new bool[MaxRx];
+        private readonly bool[] scanStartDone = new bool[MaxRx];
+        private DateTime scanConnectAt = DateTime.MinValue;
+
+        private opentuner.Utilities.ChannelScanSettings ScanSettings
+        {
+            get
+            {
+                if (scanSettings == null)
+                {
+                    try { scanSettings = new SettingsManager<opentuner.Utilities.ChannelScanSettings>("channel_scan").LoadSettings(new opentuner.Utilities.ChannelScanSettings()); } catch { }
+                    if (scanSettings == null) scanSettings = new opentuner.Utilities.ChannelScanSettings();
+                    scanSettings.Fit();
+                }
+                return scanSettings;
+            }
+        }
+
+        /// <summary>A receiver that can be tuned (connected, a tuner behind it, not a stream window).</summary>
+        private bool CanScan(int rx)
+        {
+            return rx >= 0 && rx < MaxRx && backend.BackendSourceInitialised && rx < visibleTuners && !StreamOnly(rx);
+        }
+
+        /// <summary>SCAN: start the receiver's scan list, or stop it. No list yet: edit it first.</summary>
+        internal void ToggleChannelScan(int rx)
+        {
+            if (channelScanner.IsScanning(rx)) { channelScanner.Stop(rx, "SCAN"); return; }
+            var list = ScanSettings.Lists[rx];
+            if (list.Count == 0) { EditScanList(rx); list = ScanSettings.Lists[rx]; if (list.Count == 0) return; }
+            if (!CanScan(rx))
+            {
+                MessageBox.Show(this, "Connect a receiver first: RX " + (char)('A' + rx) + " needs a tuner to scan.", "Channel scan", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            channelScanner.Start(rx, list, DateTime.UtcNow);
+        }
+
+        internal void EditScanList(int rx)
+        {
+            var s = ScanSettings;
+            using (var dlg = new opentuner.Utilities.ChannelScanForm(rx, s.Lists[rx], s.AtStart[rx], () => CurrentChannel(rx)))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                s.Lists[rx] = dlg.Result;
+                s.AtStart[rx] = dlg.AtStart;
+                try { new SettingsManager<opentuner.Utilities.ChannelScanSettings>("channel_scan").SaveSettings(s); } catch (Exception ex) { Serilog.Log.Warning(ex, "Channel scan: could not save the lists"); }
+                Serilog.Log.Information("Channel scan RX {Rx}: list saved, {Count} channels, start at connect {AtStart}", (char)('A' + rx), dlg.Result.Count, dlg.AtStart);
+                if (channelScanner.IsScanning(rx)) { channelScanner.Stop(rx, "list changed"); if (dlg.Result.Count > 0) channelScanner.Start(rx, dlg.Result, DateTime.UtcNow); }
+                PaintScanButton(rx);
+            }
+        }
+
+        /// <summary>What the tune box shows now, for ADD CURRENT.</summary>
+        private opentuner.Utilities.ScanChannel CurrentChannel(int rx)
+        {
+            var c = new opentuner.Utilities.ScanChannel { FreqMHz = freqInputs[rx] != null ? freqInputs[rx].Value : 0, SrKs = srInputs[rx] != null ? (int)srInputs[rx].Value : 333 };
+            Control[] lo = Controls.Find("ModernLoText" + rx, true);
+            decimal loMHz;
+            if (lo.Length > 0 && decimal.TryParse((lo[0].Text ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out loMHz)) c.LoMHz = loMHz;
+            Control[] rf = Controls.Find("ModernRfInput" + rx, true);
+            if (rf.Length > 0 && rf[0] is ComboBox rfc) c.Rf = rfc.SelectedIndex == 1 ? 1 : 0;
+            return c;
+        }
+
+        /// <summary>The scan tunes a channel: show its FREQ, LO, SR and RF input, then tune.</summary>
+        private void ScanTuneTo(int rx, opentuner.Utilities.ScanChannel ch)
+        {
+            if (!CanScan(rx)) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            try
+            {
+                if (freqInputs[rx] != null) freqInputs[rx].Value = Math.Min(freqInputs[rx].Maximum, Math.Max(freqInputs[rx].Minimum, ch.FreqMHz));
+                Control[] ft = Controls.Find("ModernFrequencyText" + rx, true);
+                if (ft.Length > 0) ft[0].Text = ch.FreqMHz.ToString("0.000", inv);
+
+                Control[] lo = Controls.Find("ModernLoText" + rx, true);
+                if (lo.Length > 0) lo[0].Text = ch.LoMHz.ToString("0.###", inv);
+                backend.BackendSetOffset(rx, (long)Math.Round(ch.LoMHz * 1000M));
+
+                Control[] rf = Controls.Find("ModernRfInput" + rx, true);
+                if (rf.Length > 0 && rf[0] is ComboBox rfc && rfc.Items.Count > ch.Rf) rfc.SelectedIndex = ch.Rf;
+                backend.BackendSetRfInput(rx, ch.Rf);
+
+                if (srInputs[rx] != null) srInputs[rx].Value = Math.Min(srInputs[rx].Maximum, Math.Max(srInputs[rx].Minimum, ch.SrKs));
+                Control[] src = Controls.Find("ModernSrCombo" + rx, true);
+                if (src.Length > 0 && src[0] is ComboBox sc)
+                {
+                    int at = -1;
+                    for (int i = 0; i < sc.Items.Count; i++) { int v; if (int.TryParse(Convert.ToString(sc.Items[i], inv), out v) && v == ch.SrKs) { at = i; break; } }
+                    if (at < 0) at = sc.Items.Add(ch.SrKs);
+                    sc.SelectedIndex = at;
+                }
+
+                uint freqKHz = Convert.ToUInt32(decimal.Round(ch.FreqMHz * 1000M, 0));
+                Serilog.Log.Information("Channel scan RX {Rx}: {Channel}, LO {Lo} MHz, {State}", (char)('A' + rx), ch, ch.LoMHz, channelScanner.State(rx));
+                backend.BackendTune(rx, freqKHz, (uint)ch.SrKs);
+            }
+            catch (Exception ex) { Serilog.Log.Warning(ex, "Channel scan RX {Rx}: tune failed", (char)('A' + rx)); }
+        }
+
+        private void PaintScanButton(int rx)
+        {
+            Control[] found = Controls.Find("ModernScanButton" + rx, true);
+            if (found.Length == 0 || !(found[0] is Button b)) return;
+            string state = channelScanner.State(rx);
+            bool on = state.Length > 0;
+            bool hold = state.StartsWith("HOLD", StringComparison.Ordinal);
+            b.Text = on ? state : "SCAN";
+            b.BackColor = on ? (hold ? Color.FromArgb(46, 125, 50) : Color.FromArgb(200, 120, 20)) : Color.FromArgb(18, 38, 60);
+            b.FlatAppearance.BorderColor = on ? b.BackColor : Color.FromArgb(37, 67, 94);
+            b.Invalidate();
+        }
+
+        private void ChannelScanTick()
+        {
+            if (IsDisposed || Disposing) return;
+            DateTime now = DateTime.UtcNow;
+            for (int rx = 0; rx < MaxRx; rx++)
+            {
+                if (channelScanner.IsScanning(rx) && !CanScan(rx)) channelScanner.Stop(rx, backend.BackendSourceInitialised ? "not a tuner now" : "disconnected");
+                // Scan at start: a few seconds after connecting, receivers with "start scanning" set begin.
+                if (!scanStartDone[rx] && backend.BackendSourceInitialised && (now - scanConnectAt).TotalSeconds >= 3)
+                {
+                    scanStartDone[rx] = true;
+                    if (CanScan(rx) && ScanSettings.AtStart[rx] && ScanSettings.Lists[rx].Count > 0 && !channelScanner.IsScanning(rx))
+                    {
+                        Serilog.Log.Information("Channel scan RX {Rx}: starting at connect", (char)('A' + rx));
+                        channelScanner.Start(rx, ScanSettings.Lists[rx], now);
+                    }
+                }
+            }
+            channelScanner.Tick(now, rx => scanLocked[rx]);
         }
 
         private void AutoScanTick()
@@ -2262,6 +2408,7 @@ namespace opentuner
             if (picoPollTimer != null) { picoPollTimer.Dispose(); picoPollTimer = null; }
             if (uiTimer != null) uiTimer.Stop();
             if (autoScanTimer != null) { autoScanTimer.Stop(); autoScanTimer.Dispose(); }
+            if (channelScanTimer != null) { channelScanTimer.Stop(); channelScanTimer.Dispose(); }
             try { batcSpectrum?.Close(); } catch { }
             System.Threading.Interlocked.Increment(ref picoProbeGeneration);
             backend.BackendSourceData -= BackendSourceData;

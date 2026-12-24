@@ -423,6 +423,29 @@ namespace opentuner
                     tune.BringToFront();
                 }
 
+                // SCAN: step through this receiver's scan list (right-click: edit it).
+                Button scan = new Button
+                {
+                    Name = "ModernScanButton" + tuner,
+                    Text = "SCAN",
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Surface2,
+                    ForeColor = Text,
+                    Font = new Font("Segoe UI Semibold", 8.5f),
+                    Location = new Point(164, 88),
+                    Size = new Size(92, 26),
+                    TabStop = false
+                };
+                scan.FlatAppearance.BorderColor = Border;
+                scan.MouseUp += delegate(object sender, MouseEventArgs e)
+                {
+                    if (e.Button == MouseButtons.Right) form.EditScanList(captured);
+                    else if (e.Button == MouseButtons.Left) form.ToggleChannelScan(captured);
+                };
+                new ToolTip().SetToolTip(scan, "Scan this receiver's channel list (TUNE stops it). Right-click to edit the list.");
+                tunerBox.Controls.Add(scan);
+                scan.BringToFront();
+
                 loEnabled[tuner].CheckedChanged += delegate
                 {
                     if (loEnabled[captured].Checked)

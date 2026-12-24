@@ -168,6 +168,7 @@ namespace opentuner
             Panel lo = FindByName<Panel>(box, "ModernLoBorder" + tuner);
             CheckBox loEnabled = FindByName<CheckBox>(box, "ModernLoEnabled" + tuner);
             Button tune = FindButtonExact(box, "TUNE");
+            Button scan = FindByName<Button>(box, "ModernScanButton" + tuner);
 
             int left = compact4 ? 7 : 9;
             int full = Math.Max(100, box.ClientSize.Width - left * 2);
@@ -271,6 +272,14 @@ namespace opentuner
                     tune.Bounds = new Rectangle(tuneX, 65, 70, 30);
                     tune.Font = CachedFont("Segoe UI Semibold", 8f);
                     tune.BringToFront();
+                    // SCAN above TUNE, beside LO.
+                    if (scan != null)
+                    {
+                        scan.Bounds = new Rectangle(tuneX, 19, 70, fieldHeight);
+                        scan.Font = CachedFont("Segoe UI Semibold", 8f);
+                        scan.Visible = true;
+                        scan.BringToFront();
+                    }
                 }
                 return;
             }
@@ -323,6 +332,13 @@ namespace opentuner
                 tune.Bounds = new Rectangle(left + full - 70, 110, 70, 25);
                 tune.Font = CachedFont("Segoe UI Semibold", 8f);
                 tune.BringToFront();
+                if (scan != null)
+                {
+                    scan.Bounds = new Rectangle(left + full - 146, 110, 70, 25);
+                    scan.Font = CachedFont("Segoe UI Semibold", 8f);
+                    scan.Visible = true;
+                    scan.BringToFront();
+                }
             }
         }
 
