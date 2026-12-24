@@ -1985,7 +1985,7 @@ namespace opentuner
             // dropouts; do not wait for the 30-second viewing period to end.
             bool signalGone = !currentPresent && spectrumMissingSince[rx] != DateTime.MinValue &&
                 (now - spectrumMissingSince[rx]).TotalSeconds >= 2;
-            int remaining = (int)Math.Ceiling(30 - (now - rotationStartedUtc[rx]).TotalSeconds);
+            int remaining = (int)Math.Ceiling(RotateSeconds(rx) - (now - rotationStartedUtc[rx]).TotalSeconds);
             if (!signalGone && remaining > 0)
             {
                 if (currentPresent && FollowSymbolRate(rx, now, currentMHz, candidates)) return;
@@ -2060,12 +2060,41 @@ namespace opentuner
             return b < 0 || b > 2 ? 0 : b;
         }
 
+        private int[] rotateSeconds;
+
+        /// <summary>ROTATE's period for a receiver: 30, 60 or 120 s.</summary>
+        internal int RotateSeconds(int rx)
+        {
+            if (rotateSeconds == null)
+            {
+                try { rotateSeconds = new opentuner.Utilities.SettingsManager<AutoScanBandSettings>("autoscan_band").LoadSettings(new AutoScanBandSettings()).rotate; }
+                catch { }
+                var fresh = new int[GlobalDefines.MaxReceivers];
+                for (int i = 0; i < fresh.Length; i++)
+                    fresh[i] = rotateSeconds != null && i < rotateSeconds.Length && (rotateSeconds[i] == 60 || rotateSeconds[i] == 120) ? rotateSeconds[i] : 30;
+                rotateSeconds = fresh;
+            }
+            return rx >= 0 && rx < rotateSeconds.Length ? rotateSeconds[rx] : 30;
+        }
+
+        internal void SetRotateSeconds(int rx, int seconds)
+        {
+            RotateSeconds(0);
+            if (rx < 0 || rx >= rotateSeconds.Length) return;
+            rotateSeconds[rx] = seconds == 60 || seconds == 120 ? seconds : 30;
+            AutoScanBand(0);
+            try { new opentuner.Utilities.SettingsManager<AutoScanBandSettings>("autoscan_band").SaveSettings(new AutoScanBandSettings { band = autoScanBand, rotate = rotateSeconds }); }
+            catch { }
+            Serilog.Log.Information("Rotate RX {Rx}: every {Seconds} s", (char)('A' + rx), rotateSeconds[rx]);
+        }
+
         internal void SetAutoScanBand(int rx, int band)
         {
             AutoScanBand(0);
             if (rx < 0 || rx >= autoScanBand.Length) return;
             autoScanBand[rx] = band;
-            try { new opentuner.Utilities.SettingsManager<AutoScanBandSettings>("autoscan_band").SaveSettings(new AutoScanBandSettings { band = autoScanBand }); }
+            RotateSeconds(0);
+            try { new opentuner.Utilities.SettingsManager<AutoScanBandSettings>("autoscan_band").SaveSettings(new AutoScanBandSettings { band = autoScanBand, rotate = rotateSeconds }); }
             catch { }
             Serilog.Log.Information("Auto Scan RX {Rx}: scans for {Band}", (char)('A' + rx), ModernBatcSpectrumPass.BandNames[band]);
         }

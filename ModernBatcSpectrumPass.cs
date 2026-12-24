@@ -162,16 +162,71 @@ namespace opentuner
         private const int RowHeight = 19;
         private const int ColRx = 0;           // colour square + "RX A"
         private const int ColScan = 46;        // first of three equal columns
-        // AUTO SCAN, ROTATE 30s and AUTO REC are narrow tick-box columns; STATUS takes the rest.
-        private const int ColWidth = 62;
-        private const int StatusWidth = StripWidth - ColScan - 4 * ColWidth;
+        // AUTO SCAN, ROTATE and AUTO REC are buttons (click to step through their states); STATUS takes the rest.
+        private const int ColWidth = 66;
+        private const int StatusWidth = StripWidth - ColScan - 3 * ColWidth;
         private const int ScanColWidth = ColWidth;
         private const int RotateColWidth = ColWidth;
         private const int ColRotate = ColScan + ColWidth;
         private const int ColRecord = ColRotate + ColWidth;
-        private const int ColBand = ColRecord + ColWidth;      // ALL / WIDE / NARROW: which signals Auto Scan takes
-        private const int ColStatus = ColBand + ColWidth;
+        private const int ColBand = -1000;                      // (SCAN FOR is now in the AUTO SCAN button)
+        private const int ColStatus = ColRecord + ColWidth;
         private static readonly Button[] bandButtons = new Button[GlobalDefines.MaxReceivers];
+        private static readonly Button[] scanButtons = new Button[GlobalDefines.MaxReceivers];
+        private static readonly Button[] rotateButtons = new Button[GlobalDefines.MaxReceivers];
+        private static readonly Button[] recButtons = new Button[GlobalDefines.MaxReceivers];
+        private static readonly int[] RotateSteps = { 0, 30, 60, 120 };
+        private static readonly Color StateOff = Color.FromArgb(19, 40, 62);
+
+        /// <summary>One colour per state, so each receiver's mode reads at a glance.</summary>
+        private static Color ScanColour(int state)
+        {
+            switch (state) { case 1: return Color.FromArgb(30, 136, 229); case 2: return Color.FromArgb(126, 87, 194); case 3: return Color.FromArgb(0, 150, 136); default: return StateOff; }
+        }
+
+        private static Color RotateColour(int seconds)
+        {
+            switch (seconds) { case 30: return Color.FromArgb(200, 120, 20); case 60: return Color.FromArgb(230, 81, 0); case 120: return Color.FromArgb(173, 20, 87); default: return StateOff; }
+        }
+
+        private static Button StateButton(Control card, string tip)
+        {
+            var b = new Button
+            {
+                FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI Semibold", 7f), ForeColor = Color.White,
+                BackColor = StateOff, TabStop = false, Cursor = Cursors.Hand, Text = "OFF", Padding = Padding.Empty
+            };
+            b.FlatAppearance.BorderColor = Color.FromArgb(37, 67, 94);
+            stripTips.SetToolTip(b, tip);
+            card.Controls.Add(b);
+            b.BringToFront();
+            return b;
+        }
+
+        private static void Paint(Button b, string text, Color back)
+        {
+            if (b == null || b.IsDisposed) return;
+            b.Text = text;
+            b.BackColor = back;
+            b.FlatAppearance.BorderColor = back == StateOff ? Color.FromArgb(37, 67, 94) : back;
+            b.Invalidate();
+        }
+
+        /// <summary>The three buttons from the (hidden) Auto Scan, Rotate and Auto Record state.</summary>
+        internal static void PaintStripButtons(ModernConceptForm form, int rx)
+        {
+            CheckBox[] scans = GetField<CheckBox[]>(form, "autoScanEnabled");
+            CheckBox[] rotates = GetField<CheckBox[]>(form, "rotate30Seconds");
+            bool scanOn = scans != null && scans[rx] != null && scans[rx].Checked;
+            int band = form.AutoScanBand(rx);
+            int scanState = scanOn ? 1 + band : 0;
+            Paint(scanButtons[rx], scanOn ? BandNames[band] : "OFF", ScanColour(scanState));
+            bool rotateOn = scanOn && rotates != null && rotates[rx] != null && rotates[rx].Checked;
+            int secs = rotateOn ? form.RotateSeconds(rx) : 0;
+            Paint(rotateButtons[rx], rotateOn ? secs + "s" : "OFF", RotateColour(secs));
+            bool rec = autoRecordChecks[rx] != null && autoRecordChecks[rx].Checked;
+            Paint(recButtons[rx], rec ? "ON" : "OFF", rec ? Color.FromArgb(198, 40, 40) : StateOff);
+        }
         private static Label bandHeader;
         internal static readonly string[] BandNames = { "ALL", "WIDE", "NARROW" };
 
@@ -187,6 +242,8 @@ namespace opentuner
                     autoRecordChecks[i].Visible = i < receiverCount;
                 if (bandButtons[i] != null && !bandButtons[i].IsDisposed)
                     bandButtons[i].Visible = i < receiverCount;
+                foreach (var b in new[] { scanButtons[i], rotateButtons[i], recButtons[i] })
+                    if (b != null && !b.IsDisposed) b.Visible = i < receiverCount;
             }
         }
 
@@ -367,11 +424,11 @@ namespace opentuner
             display.SetReceiverCount(form.ModernReceiverCount);
             stripTips = stripTips ?? new ToolTip();
             scanHeader = MakeHeader(card, "AUTO SCAN");
-            rotateHeader = MakeHeader(card, "ROTATE 30s");
+            rotateHeader = MakeHeader(card, "ROTATE");
             recordHeader = MakeHeader(card, "AUTO REC");
-            bandHeader = MakeHeader(card, "SCAN FOR");
             statusHeader = MakeHeader(card, "STATUS");
-            stripTips.SetToolTip(bandHeader, "Which signals Auto Scan and Rotate take for each receiver: ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
+            stripTips.SetToolTip(scanHeader, "Click a receiver's button: OFF, ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
+            stripTips.SetToolTip(rotateHeader, "Click a receiver's button: OFF, or move to another station every 30, 60 or 120 s");
             CheckBox[] scanChecks = GetField<CheckBox[]>(form, "autoScanEnabled");
             if (scanChecks != null)
             {
@@ -470,24 +527,50 @@ namespace opentuner
                     card.Controls.Add(autoRec);
                     autoRec.BringToFront();
 
-                    // SCAN FOR: ALL / WIDE / NARROW, click to change (kept with the settings).
-                    int bandRx = rx;
-                    Button band = new Button
+                    // AUTO SCAN, ROTATE and AUTO REC as buttons: each click steps to the next state.
+                    // The tick boxes stay (out of sight) as the state the scan logic reads.
+                    int bRx = rx;
+                    char letter = (char)('A' + rx);
+                    CheckBox rotateBox = rotateChecks != null ? rotateChecks[rx] : null;
+                    Button scanB = scanButtons[rx] = StateButton(card, "RX " + letter + " Auto Scan, click: OFF, ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
+                    scanB.Click += delegate
                     {
-                        FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI Semibold", 7f), ForeColor = Color.White,
-                        BackColor = Color.FromArgb(19, 40, 62), TabStop = false, Cursor = Cursors.Hand,
-                        Text = BandNames[form.AutoScanBand(rx)], Padding = Padding.Empty
+                        int state = check.Checked ? 1 + form.AutoScanBand(bRx) : 0;
+                        int next = (state + 1) % 4;
+                        if (next == 0)
+                        {
+                            if (rotateBox != null) rotateBox.Checked = false;
+                            check.Checked = false;
+                        }
+                        else
+                        {
+                            form.SetAutoScanBand(bRx, next - 1);
+                            check.Checked = true;
+                        }
+                        PaintStripButtons(form, bRx);
                     };
-                    band.FlatAppearance.BorderColor = Color.FromArgb(37, 67, 94);
-                    band.Click += delegate
+                    Button rotateB = rotateButtons[rx] = StateButton(card, "RX " + letter + " Rotate, click: OFF, or move to another station every 30, 60 or 120 s (turns Auto Scan on)");
+                    rotateB.Click += delegate
                     {
-                        form.SetAutoScanBand(bandRx, (form.AutoScanBand(bandRx) + 1) % BandNames.Length);
-                        band.Text = BandNames[form.AutoScanBand(bandRx)];
+                        if (rotateBox == null) return;
+                        int now = check.Checked && rotateBox.Checked ? form.RotateSeconds(bRx) : 0;
+                        int at = Array.IndexOf(RotateSteps, now);
+                        int next = RotateSteps[(at + 1) % RotateSteps.Length];
+                        if (next == 0) rotateBox.Checked = false;
+                        else
+                        {
+                            form.SetRotateSeconds(bRx, next);
+                            if (!check.Checked) check.Checked = true;
+                            if (!rotateBox.Checked) rotateBox.Checked = true;
+                        }
+                        PaintStripButtons(form, bRx);
                     };
-                    stripTips.SetToolTip(band, "Click: which signals Auto Scan and Rotate take for this receiver: ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
-                    bandButtons[rx] = band;
-                    card.Controls.Add(band);
-                    band.BringToFront();
+                    Button recB = recButtons[rx] = StateButton(card, "RX " + letter + " Auto Record, click: ON records every station that locks, one file each, named with its callsign, date and time");
+                    recB.Click += delegate { autoRec.Checked = !autoRec.Checked; PaintStripButtons(form, bRx); };
+                    check.CheckedChanged += delegate { PaintStripButtons(form, bRx); };
+                    if (rotateBox != null) rotateBox.CheckedChanged += delegate { PaintStripButtons(form, bRx); };
+                    autoRec.CheckedChanged += delegate { PaintStripButtons(form, bRx); };
+                    PaintStripButtons(form, rx);
 
                     Label[] statusLabels = GetField<Label[]>(form, "autoScanStatusLabels");
                     if (statusLabels != null)
@@ -682,17 +765,23 @@ namespace opentuner
                 if (name != null && !name.IsDisposed)
                     name.Location = new Point(stripLeft + ColRx + 14, rowTop);
 
+                // The tick boxes hold the state; the buttons show and change it.
                 CheckBox scan = checkboxes != null ? checkboxes[rx] : null;
-                if (scan != null && !scan.IsDisposed)
-                    scan.SetBounds(stripLeft + ColScan + (ScanColWidth - box) / 2, boxTop, box, box);
-
+                if (scan != null && !scan.IsDisposed) scan.SetBounds(-500, -500, 1, 1);
                 CheckBox rotate = rotates != null ? rotates[rx] : null;
-                if (rotate != null && !rotate.IsDisposed)
-                    rotate.SetBounds(stripLeft + ColRotate + (RotateColWidth - box) / 2, boxTop, box, box);
-
+                if (rotate != null && !rotate.IsDisposed) rotate.SetBounds(-500, -500, 1, 1);
                 CheckBox autoRecord = autoRecordChecks[rx];
-                if (autoRecord != null && !autoRecord.IsDisposed)
-                    autoRecord.SetBounds(stripLeft + ColRecord + (ColWidth - box) / 2, boxTop, box, box);
+                if (autoRecord != null && !autoRecord.IsDisposed) autoRecord.SetBounds(-500, -500, 1, 1);
+                bool rowVisible = rx < form.ModernReceiverCount;
+                int bh = Math.Max(10, rowH - 2);
+                Button[] cols = { scanButtons[rx], rotateButtons[rx], recButtons[rx] };
+                int[] xs = { ColScan, ColRotate, ColRecord };
+                for (int c = 0; c < cols.Length; c++)
+                {
+                    if (cols[c] == null || cols[c].IsDisposed) continue;
+                    cols[c].SetBounds(stripLeft + xs[c] + 4, rowTop + 1, ColWidth - 8, bh);
+                    cols[c].Visible = rowVisible;
+                }
 
                 Button band = bandButtons[rx];
                 if (band != null && !band.IsDisposed)

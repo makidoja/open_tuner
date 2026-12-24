@@ -4,5 +4,7 @@
     public class AutoScanBandSettings
     {
         public int[] band { get; set; } = new int[GlobalDefines.MaxReceivers];
+        /// <summary>Rotate period per receiver, seconds (30, 60 or 120).</summary>
+        public int[] rotate { get; set; }
     }
 }
