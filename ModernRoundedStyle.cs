@@ -53,6 +53,14 @@ namespace opentuner
                 Walk(form);
                 Hook(form);
                 if (dialog) HookTabs(form);
+                // Styled as it is about to show (no white flash): buttons its own Shown code makes
+                // flat afterwards (BATC Chat's top bar) were missed and stayed square. Look again once shown.
+                if (dialog)
+                    form.Shown += delegate
+                    {
+                        try { Walk(form); } catch { }
+                        try { form.BeginInvoke((MethodInvoker)delegate { try { if (!form.IsDisposed) Walk(form); } catch { } }); } catch { }
+                    };
             }
             catch { }
         }
