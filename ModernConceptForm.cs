@@ -1293,6 +1293,16 @@ namespace opentuner
         /// name, or the tile selected), so it isn't set back to RX A each time.</summary>
         internal int StreamTarget = -1;
 
+        /// <summary>Stream windows hide the tune box even before any status arrives (idle windows had it).</summary>
+        internal void RefreshStreamTuneBoxes()
+        {
+            for (int i = 0; i < MaxRx; i++)
+            {
+                if (StreamOnly(i)) TuneBoxForStream(i, true);
+                else if (!backend.BackendSourceInitialised) TuneBoxForStream(i, false);   // disconnected: back for tuning
+            }
+        }
+
         internal void OpenStreamsFor(int rx)
         {
             if (rx >= 0 && rx < MaxRx) StreamTarget = rx;

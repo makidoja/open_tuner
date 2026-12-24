@@ -124,6 +124,9 @@ namespace opentuner
 
                 // The native combos are replaced by dark themed buttons.
                 // Show/hide their proxy buttons too when changing source.
+                // LNB supply only for hardware tuners that have one (not streams, not the SDR).
+                SetLnbControlVisibility(bar, lnbA, enabled);
+                SetLnbControlVisibility(bar, lnbB, enabled);
                 SetLnbControlVisibility(bar, lnb2A, dual);
                 SetLnbControlVisibility(bar, lnb2B, dual);
                 SetLnbLabels(dual);
@@ -137,6 +140,8 @@ namespace opentuner
                         SetComboVoltage(lnb2B, backend.BackendGetLnbVoltage(3));
                     }
                 }
+
+                (form as ModernConceptForm)?.RefreshStreamTuneBoxes();
 
                 NumericUpDown[] hiddenFreq = GetFreqInputs(form);
 

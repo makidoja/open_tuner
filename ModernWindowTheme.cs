@@ -107,8 +107,10 @@ namespace opentuner
                     var msg = (CWPSTRUCT)Marshal.PtrToStructure(lParam, typeof(CWPSTRUCT));
                     if (msg.message == WM_SHOWWINDOW && msg.wParam != IntPtr.Zero && !StyledForms.Contains(msg.hwnd))
                     {
+                        // Not the main window: its own passes build the toolbar first (styled
+                        // early, its LNB selectors were copied into a second set).
                         Form form = Control.FromHandle(msg.hwnd) as Form;
-                        if (form != null) StyleForm(form);
+                        if (form != null && !(form is ModernConceptForm)) StyleForm(form);
                     }
                 }
                 catch { }
