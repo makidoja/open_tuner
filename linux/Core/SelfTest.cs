@@ -319,6 +319,35 @@ namespace OpenTuner.Linux.Core
                 Check("Rotate counts down", rot.State[0].StartsWith("ROTATE ", StringComparison.Ordinal) && rt.Count == 0);
                 rot.Tick(t0.AddSeconds(31), true, 1, sigs, new ReceiverStatus[4], at);
                 Check("Rotate moves on after 30 s", rt.Count == 1 && rt[0] == 10497000);
+
+                // A station changes its symbol rate on the same frequency (SrFollow): sr = the rate it now has.
+                Func<int[], double, bool, int, string, int, List<string>> follow = (tunedSr, sr, rotate, seconds, demod, band) =>
+                {
+                    var f = new AutoScan();
+                    f.Band[0] = band;
+                    var got = new List<string>();
+                    f.TuneRequested += (r, khz, ks) => { got.Add(khz + "/" + ks); tunedSr[r] = ks; };
+                    if (rotate) f.SetRotate(0, true); else f.SetEnabled(0, true);
+                    var seen = new List<ScanSignal> { new ScanSignal(10494.76, sr), new ScanSignal(10497.0, 0.333) };
+                    var fs = new ReceiverStatus[4];
+                    if (demod == "locked") fs[0] = new ReceiverStatus { ScanState = 2, FrequencyKHz = 10494750, SymbolRate = 333 };
+                    for (int t = 0; t <= seconds; t++) f.Tick(t0.AddSeconds(t), true, 1, seen, fs, at, tunedSr);
+                    return got;
+                };
+                var fo = follow(new[] { 333, 0, 0, 0 }, 0.5, false, 7, "", 0);
+                Check("Auto scan follows a changed symbol rate", fo.Count == 1 && fo[0] == "10494760/500");
+                fo = follow(new[] { 333, 0, 0, 0 }, 0.5, true, 20, "", 0);
+                Check("Rotate follows a changed symbol rate, once", fo.Count == 1 && fo[0] == "10494760/500");
+                Check("A lock is never retuned for another rate", follow(new[] { 333, 0, 0, 0 }, 0.5, false, 30, "locked", 0).Count == 0);
+                Check("The same rate, or a typed one near it, is not a change",
+                    follow(new[] { 333, 0, 0, 0 }, 0.333, true, 20, "", 0).Count == 0 && follow(new[] { 360, 0, 0, 0 }, 0.333, true, 20, "", 0).Count == 0);
+                fo = follow(new[] { 333, 0, 0, 0 }, 1.5, false, 12, "", 2);
+                Check("NARROW does not follow to a wide rate", fo.Count == 1 && fo[0] == "10497000/333");
+                Check("A wide neighbour is not the station", !opentuner.SrFollow.SameStation(10495.3, 1.5, 10494.75));
+            }
+            {
+                Check("Signal reports recognised for HIDE REPORTS", OpenTuner.Linux.UI.ChatWindow.IsSignalReport("SigReport: PA3ETK/PA3ETK - D4,2 - (8,3 dB)")
+                    && OpenTuner.Linux.UI.ChatWindow.IsSignalReport("@M0CKE sigreport: 5.2") && !OpenTuner.Linux.UI.ChatWindow.IsSignalReport("Thanks for report Ohan"));
             }
 
             var rep = new ReceiverStatus { ScanState = 2, Service = "A71A", Provider = "QARS", Margin = "5.2", Mer = "9.9", SymbolRate = 1500, FrequencyKHz = 10491500 };

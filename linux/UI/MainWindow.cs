@@ -764,7 +764,7 @@ namespace OpenTuner.Linux.UI
             bool have = _spectrum.TryGetSignals(out signals);
             var tuned = new long[LinuxSettings.MaxReceivers];
             for (int rx = 0; rx < LinuxSettings.MaxReceivers; rx++) tuned[rx] = _settings.FrequencyKHz[rx];
-            _scan.Tick(DateTime.UtcNow, Current.Running && Current.Live, _settings.ActiveReceivers, have ? signals : null, _lastStatus, tuned);
+            _scan.Tick(DateTime.UtcNow, Current.Running && Current.Live, _settings.ActiveReceivers, have ? signals : null, _lastStatus, tuned, _settings.SymbolRate);
         }
 
         // ------------------------------------------------------------ updates

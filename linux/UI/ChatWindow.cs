@@ -81,6 +81,8 @@ namespace OpenTuner.Linux.UI
             };
             // Latching buttons: green (as CONNECTED) when on.
             var autoLogin = Latch("AUTO LOG ON", settings.ChatAutoLogin, on => _settings.ChatAutoLogin = on);
+            var hideReports = Latch("HIDE REPORTS", settings.ChatHideReports, SetHideReports);
+            ToolTip.SetTip(hideReports, "Leave signal reports (SigReport: ...) out of the chat. Nothing is deleted: switch it off and they are back.");
             var onTop = Latch("STAY ON TOP", settings.ChatStayOnTop, on => { _settings.ChatStayOnTop = on; Topmost = on; });
 
 
@@ -104,7 +106,8 @@ namespace OpenTuner.Linux.UI
             Add(_channel, 10);
             Add(LTheme.Label("NICK:", 12, true, LTheme.Muted), 6);
             Add(_nick, 4); Add(_setNick, 10);
-            Add(autoLogin, 10);
+            Add(autoLogin, 6);
+            Add(hideReports, 10);
             // SETTINGS: the signal report text (its {placeholders}) and the chat's text size.
             var chatSettings = LTheme.Button("SETTINGS"); chatSettings.Height = 30; chatSettings.Padding = new Thickness(8, 0); chatSettings.MinWidth = 0;
             ToolTip.SetTip(chatSettings, "Chat settings: the signal report text, the chat's text size");
@@ -571,6 +574,7 @@ namespace OpenTuner.Linux.UI
 
         private void ClearChat()
         {
+            _messages.Clear();
             _chat.Inlines?.Clear();
             _lines = 0;
             _users.ItemsSource = null;
@@ -580,6 +584,7 @@ namespace OpenTuner.Linux.UI
         {
             JsonElement history;
             if (v.ValueKind != JsonValueKind.Object || !v.TryGetProperty("history", out history) || history.ValueKind != JsonValueKind.Array) return;
+            _messages.Clear();
             _chat.Inlines.Clear();
             _lines = 0;
             foreach (var item in history.EnumerateArray()) ShowMessage(item);
@@ -604,8 +609,35 @@ namespace OpenTuner.Linux.UI
                 ? t.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) : "";
         }
 
+        // Every line of this channel, so hidden signal reports come back when they are shown again.
+        private readonly List<(string Time, string Nick, string Msg)> _messages = new List<(string, string, string)>();
+
+        /// <summary>A signal report, as sent by OpenTuner, DATV-OT, OpenReceiver and others.</summary>
+        internal static bool IsSignalReport(string msg)
+        {
+            return msg != null && msg.IndexOf("SigReport:", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>HIDE REPORTS: leave signal reports out of the transcript, or show them again.</summary>
+        internal void SetHideReports(bool hide)
+        {
+            _settings.ChatHideReports = hide;
+            _chat.Inlines.Clear();
+            _lines = 0;
+            foreach (var m in _messages) Render(m.Time, m.Nick, m.Msg);
+            Dispatcher.UIThread.Post(() => _chatScroll.ScrollToEnd(), DispatcherPriority.Background);
+        }
+
         public void AddLine(string time, string nick, string msg)
         {
+            _messages.Add((time, nick, msg));
+            if (_messages.Count > MaxLines) _messages.RemoveAt(0);
+            Render(time, nick, msg);
+        }
+
+        private void Render(string time, string nick, string msg)
+        {
+            if (_settings.ChatHideReports && IsSignalReport(msg)) return;
             bool atBottom = _chatScroll.Offset.Y >= _chatScroll.Extent.Height - _chatScroll.Viewport.Height - 30;
             var inl = _chat.Inlines;
             if (time.Length > 0) inl.Add(new Run(time + " ") { Foreground = LTheme.B(LTheme.Muted) });

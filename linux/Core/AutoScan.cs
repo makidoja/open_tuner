@@ -20,6 +20,7 @@ namespace OpenTuner.Linux.Core
     ///  - Auto Scan: when a receiver has no lock for 8 s, tune it to the next
     ///    free signal (never the beacon, never a signal another RX is on);
     ///    keep a lock while that signal is still in the spectrum.
+    ///  - Both: a station that changes its symbol rate is followed (SrFollow).
     ///  - Rotate 30s: move to the next station every 30 s, or straight away
     ///    if the current one disappears from the spectrum.
     /// Tick it every second; it acts at most every 2 s.
@@ -53,6 +54,8 @@ namespace OpenTuner.Linux.Core
         private readonly DateTime[] _lastAutoTune = new DateTime[Receivers];
         private readonly double[] _lastAutoMHz = new double[Receivers];
         private readonly int[] _lastAutoSr = new int[Receivers];
+        private readonly opentuner.SrFollow _srFollow = new opentuner.SrFollow(Receivers);
+        private int[] _tunedSr;
         private DateTime _lastCheck = DateTime.MinValue;
 
         public void SetEnabled(int rx, bool on)
@@ -83,15 +86,18 @@ namespace OpenTuner.Linux.Core
             _noLockSince[rx] = _missingSince[rx] = _rotationStarted[rx] = _lastAutoTune[rx] = DateTime.MinValue;
             _rotationMHz[rx] = _lastAutoMHz[rx] = 0;
             _lastAutoSr[rx] = 0;
+            _srFollow.Reset(rx);
         }
 
         /// <param name="signals">Detected signals, or null when there is no recent BATC data.</param>
         /// <param name="status">Latest status per receiver (null if none yet).</param>
         /// <param name="tunedKHz">Frequency each receiver was last asked for (used when no status).</param>
-        public void Tick(DateTime now, bool connected, int receivers, IList<ScanSignal> signals, ReceiverStatus[] status, long[] tunedKHz)
+        /// <param name="tunedSr">Symbol rate (kS) each receiver was last asked for.</param>
+        public void Tick(DateTime now, bool connected, int receivers, IList<ScanSignal> signals, ReceiverStatus[] status, long[] tunedKHz, int[] tunedSr = null)
         {
             if ((now - _lastCheck).TotalSeconds < 2) return;
             _lastCheck = now;
+            _tunedSr = tunedSr;
             receivers = Math.Max(1, Math.Min(Receivers, receivers));
             for (int rx = receivers; rx < Receivers; rx++) if (Enabled[rx]) SetEnabled(rx, false);
 
@@ -125,6 +131,7 @@ namespace OpenTuner.Linux.Core
                     if (present || currentMHz < 10490.5 || currentMHz > 10499.5)
                     {
                         _missingSince[rx] = _noLockSince[rx] = DateTime.MinValue;
+                        _srFollow.Reset(rx);
                         SetState(rx, "LOCKED");
                         continue;
                     }
@@ -133,6 +140,7 @@ namespace OpenTuner.Linux.Core
                 }
                 else _missingSince[rx] = DateTime.MinValue;
 
+                if (!onBeacon && FollowSymbolRate(rx, now, currentMHz, candidates, receivers, status)) continue;
                 if (_noLockSince[rx] == DateTime.MinValue) { _noLockSince[rx] = now; SetState(rx, "WAIT"); continue; }
                 if ((now - _noLockSince[rx]).TotalSeconds < 8 || (now - _lastAutoTune[rx]).TotalSeconds < 10)
                 {
@@ -149,6 +157,7 @@ namespace OpenTuner.Linux.Core
                 _lastAutoMHz[rx] = pick.MHz;
                 _lastAutoSr[rx] = Ks(pick);
                 _lastAutoTune[rx] = now;
+                _srFollow.Reset(rx);
                 SetState(rx, "TUNING " + pick.MHz.ToString("0.000", CultureInfo.InvariantCulture));
                 Request(rx, pick);
             }
@@ -170,6 +179,7 @@ namespace OpenTuner.Linux.Core
             int remaining = (int)Math.Ceiling(30 - (now - _rotationStarted[rx]).TotalSeconds);
             if (!gone && remaining > 0)
             {
+                if (present && FollowSymbolRate(rx, now, currentMHz, candidates, receivers, status)) return;
                 SetState(rx, present ? "ROTATE " + remaining + "s" : "CHECK SIGNAL");
                 return;
             }
@@ -187,9 +197,34 @@ namespace OpenTuner.Linux.Core
             _lastAutoMHz[rx] = pick.MHz;
             _lastAutoSr[rx] = Ks(pick);
             _lastAutoTune[rx] = now;
+            _srFollow.Reset(rx);
             Log.Information("QO100 RX{Rx} rotating to {MHz:F3} MHz / {Sr} kS for 30 s", (char)('A' + rx), pick.MHz, Ks(pick));
             SetState(rx, "ROTATE TUNING");
             Request(rx, pick);
+        }
+
+        /// <summary>
+        /// The station on this receiver's frequency came back with another symbol rate, so it never
+        /// locks. True = handled here (waiting for the new rate, or tuned to it).
+        /// </summary>
+        private bool FollowSymbolRate(int rx, DateTime now, double tunedMHz, List<ScanSignal> candidates, int receivers, ReceiverStatus[] status)
+        {
+            var st = status[rx];
+            int old = _tunedSr != null && rx < _tunedSr.Length ? _tunedSr[rx] : 0;
+            var on = candidates.Where(s => opentuner.SrFollow.SameStation(s.MHz, s.SrMs, tunedMHz) &&
+                                           BandAllows(rx, s) && !OccupiedByOther(rx, s, receivers, status))
+                .OrderBy(s => Math.Abs(s.MHz - tunedMHz)).FirstOrDefault();
+            var step = _srFollow.Check(rx, now, st != null && st.Locked, old / 1000.0, on.SrMs);
+            if (step == opentuner.SrFollow.Step.None) return false;
+            if (step == opentuner.SrFollow.Step.Wait) { SetState(rx, "SR CHANGED?"); return true; }
+            Log.Information("QO100 RX{Rx}: {MHz:F3} MHz now has {Sr} kS (was {Old}), following", (char)('A' + rx), on.MHz, Ks(on), old);
+            _lastAutoMHz[rx] = on.MHz;
+            _lastAutoSr[rx] = Ks(on);
+            _lastAutoTune[rx] = now;
+            _noLockSince[rx] = DateTime.MinValue;      // the new rate gets its time to lock
+            SetState(rx, "NEW SR " + Ks(on) + " kS");
+            Request(rx, on);
+            return true;
         }
 
         /// <summary>Another receiver is locked on, or Auto Scan has just sent it to, this signal.</summary>

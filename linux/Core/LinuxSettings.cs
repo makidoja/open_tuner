@@ -251,6 +251,8 @@ namespace OpenTuner.Linux.Core
         public bool ChatStayOnTop { get; set; } = false;
         public string ChatDish { get; set; } = "";
         public string ChatSigReport { get; set; } = DefaultSigReport;
+        /// <summary>Leave messages with a signal report ("SigReport:") out of the chat.</summary>
+        public bool ChatHideReports { get; set; } = false;
         public int ChatFontSize { get; set; } = 12;
         public int ChatWidth { get; set; } = 1120;
         public int ChatHeight { get; set; } = 600;

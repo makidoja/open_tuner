@@ -141,7 +141,7 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <p>Press <b>SPECTRUM</b> in the top bar (green when open, red when closed) to show the live BATC wideband spectrum with the band plan (Beacon, Wide &amp; Narrow DATV, Narrow DATV) along the bottom. Click a signal to tune it: with 2 receivers the top half tunes RX A and the bottom half RX B; with 4, the row you click (A–D from the top) picks the receiver. Markers show where each receiver is tuned.</p>
 <p>To the right, each receiver has:</p>
 <ul>
-<li><b>AUTO SCAN</b> — finds and tunes a signal on its own, moving on when the signal ends.</li>
+<li><b>AUTO SCAN</b> — finds and tunes a signal on its own, moving on when the signal ends. If a station changes its symbol rate on the same frequency, the receiver follows it after 5 seconds without a lock (also with ROTATE).</li>
 <li><b>ROTATE 30s</b> — steps through the active stations every 30 seconds.</li>
 <li><b>STATUS</b> — what the scanner is doing.</li>
 </ul>
@@ -181,7 +181,7 @@ sudo dnf install vlc mpv-libs   # Fedora</pre>
 <p><b>Decoder:</b> the DVB-S2 decoder is OnAir's receiver (about 4 dB more sensitive than leandvb: QPSK 2/3 decodes down to MER ≈ 4). It needs a CPU with AVX2 (most PCs since 2013). Each receiver uses about 10–15 % of one core. Based on OnAir by Kristijonas Adomaitis — <a href="https://on-air.dev">on-air.dev</a>; OnAir contributors: <a href="https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md">github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md</a>. The decoder sources come from Daniel HB9IIU's <a href="https://github.com/HB9IIU/SDR-Tiouner">SDR-Tiouner</a>.</p>
 
 <h2 id="chat">13. BATC Chat</h2>
-<p><b>BATC CHAT</b> opens the BATC chat. Along the top: <b>NICK</b> and <b>SET NICK</b>, <b>Auto log on</b> and <b>Stay on top</b>; on the right, <b>DISH (m)</b>, the <b>SIG REPORT</b> buttons <b>RX A</b>–<b>RX D</b> (each puts a signal report for that receiver, with your dish size, into the message line and the clipboard) and the connection indicator. Type in the message line and press Enter or <b>SEND</b>. Select text and right-click for <b>Copy</b>; right-click the message line to <b>Paste</b>.</p>
+<p><b>BATC CHAT</b> opens the BATC chat. Along the top: <b>NICK</b> and <b>SET NICK</b>, <b>Auto log on</b>, <b>HIDE REPORTS</b> (leaves messages with a signal report out of the chat; switch it off and they are back) and <b>Stay on top</b>; on the right, <b>DISH (m)</b>, the <b>SIG REPORT</b> buttons <b>RX A</b>–<b>RX D</b> (each puts a signal report for that receiver, with your dish size, into the message line and the clipboard) and the connection indicator. Type in the message line and press Enter or <b>SEND</b>. Select text and right-click for <b>Copy</b>; right-click the message line to <b>Paste</b>.</p>
 
 <h2 id="updates">14. Updates</h2>
 <p>When a newer Linux build is on GitHub an <b>UPDATE</b> button appears in the top bar. Press it: DATV-OT downloads the installer, closes, installs the new version and starts again. Turn the check off under <b>SETTINGS → Updates</b>. The installed version is shown in the status bar.</p>
