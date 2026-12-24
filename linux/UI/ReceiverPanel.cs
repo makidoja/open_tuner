@@ -83,7 +83,21 @@ namespace OpenTuner.Linux.UI
         private readonly Border _tabsBorder, _tuneBorder;
         private readonly Grid _bottom, _side, _tuneGrid;
         private readonly DockPanel _right;
-        private readonly Button _tune;
+        private readonly Button _tune, _scan;
+
+        /// <summary>SCAN: start or stop this receiver's scan list (right-click: edit the list).</summary>
+        public event Action<int> ScanClicked;
+        public event Action<int> ScanListRequested;
+
+        /// <summary>The scan's state on the SCAN button: "" stopped, "SCAN 2/5" stepping, "HOLD 2/5" on a signal.</summary>
+        public void SetScanState(string state)
+        {
+            bool on = !string.IsNullOrEmpty(state);
+            bool hold = on && state.StartsWith("HOLD", StringComparison.Ordinal);
+            _scan.Content = on ? state : "SCAN";
+            _scan.Background = LTheme.B(on ? (hold ? LTheme.GreenFill : Color.FromRgb(200, 120, 20)) : LTheme.Surface2);
+            _scan.BorderBrush = LTheme.B(on ? (hold ? LTheme.GreenBorder : LTheme.Amber) : LTheme.Border);
+        }
         private readonly TextBlock _freqLabel, _loLabel, _srLabel, _rfLabel;
         private bool _quad, _videoOnly, _tile, _selected;
         // ---- 5-8 receivers (tiles, as the Windows 2.0.0): a data line under the header,
@@ -292,12 +306,18 @@ namespace OpenTuner.Linux.UI
             _rf.SelectionChanged += (s, e) => { if (_rf.SelectedIndex >= 0 && !_updating) RfPortChanged?.Invoke(Rx, _rf.SelectedIndex); };
             _lo.LostFocus += (s, e) => { long lo; if (TryMHzToKHz(_lo.Text, out lo)) OffsetChanged?.Invoke(Rx, lo); };
             var tune = _tune = LTheme.Button("TUNE", true);
+            _scan = LTheme.Button("SCAN");
+            ToolTip.SetTip(_scan, "Scan this receiver's channel list (TUNE stops it). Right-click to edit the list.");
+            _scan.Click += (s, e) => ScanClicked?.Invoke(Rx);
+            _scan.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent,
+                (object s, Avalonia.Input.PointerReleasedEventArgs e) => { if (e.InitialPressMouseButton == Avalonia.Input.MouseButton.Right) { e.Handled = true; ScanListRequested?.Invoke(Rx); } },
+                Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, true);
             tune.Click += (s, e) => RequestTune();
             _freq.KeyDown += (s, e) => { if (e.Key == Avalonia.Input.Key.Enter) RequestTune(); };
 
             var tuneGrid = _tuneGrid = new Grid();
             _freqLabel = SmallLabel("FREQ"); _loLabel = SmallLabel("LO"); _srLabel = SmallLabel("SR"); _rfLabel = SmallLabel("RF INPUT");
-            foreach (var c in new Control[] { _freqLabel, _loLabel, _srLabel, _rfLabel, _freq, _lo, _sr, _rf, tune }) tuneGrid.Children.Add(c);
+            foreach (var c in new Control[] { _freqLabel, _loLabel, _srLabel, _rfLabel, _freq, _lo, _sr, _rf, tune, _scan }) tuneGrid.Children.Add(c);
             ArrangeTuneBox(false);
             var tuneBorder = _tuneBorder = new Border { Child = tuneGrid, BorderBrush = LTheme.B(LTheme.Border), BorderThickness = new Thickness(1), Background = LTheme.B(Color.FromRgb(10, 23, 38)), Margin = new Thickness(8, 0, 0, 0) };
 
@@ -422,9 +442,12 @@ namespace OpenTuner.Linux.UI
                 g.RowDefinitions = new RowDefinitions("16,32,16,32");
                 g.ColumnDefinitions = new ColumnDefinitions("*,*,84");
                 Pos(_freqLabel, 0, 0, 1); Pos(_loLabel, 0, 1, 1);
-                Pos(_freq, 1, 0, 1); Pos(_lo, 1, 1, 1); Pos(_tune, 1, 2, 1);
+                // As Windows: SCAN beside LO, TUNE beside RF INPUT.
+                Pos(_freq, 1, 0, 1); Pos(_lo, 1, 1, 1); Pos(_scan, 1, 2, 1);
                 Pos(_srLabel, 2, 0, 1); Pos(_rfLabel, 2, 1, 1);
-                Pos(_sr, 3, 0, 1); Pos(_rf, 3, 1, 1);
+                Pos(_sr, 3, 0, 1); Pos(_rf, 3, 1, 1); Pos(_tune, 3, 2, 1);
+                _scan.Width = double.NaN; _scan.HorizontalAlignment = HorizontalAlignment.Stretch;
+                _scan.Margin = new Thickness(4, 1, 0, 1);
                 _freq.Margin = new Thickness(0, 1, 4, 1); _lo.Margin = new Thickness(4, 1, 4, 1);
                 _sr.Margin = new Thickness(0, 1, 4, 1); _rf.Margin = new Thickness(4, 1, 4, 1);
                 _tune.Width = double.NaN; _tune.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -438,10 +461,11 @@ namespace OpenTuner.Linux.UI
                 g.ColumnDefinitions = new ColumnDefinitions("*,*");
                 Pos(_freq, 0, 0, 2); Pos(_lo, 1, 0, 2);
                 Pos(_sr, 2, 0, 1); Pos(_rf, 2, 1, 1);
-                Pos(_tune, 3, 0, 2);
+                Pos(_scan, 3, 0, 1); Pos(_tune, 3, 1, 1);
                 _sr.Margin = new Thickness(0, 3, 3, 3); _rf.Margin = new Thickness(3, 3, 0, 3);
                 _freq.Margin = _lo.Margin = new Thickness(0, 3);
-                _tune.HorizontalAlignment = HorizontalAlignment.Right; _tune.Width = 90; _tune.Margin = new Thickness(0, 6, 0, 0);
+                _tune.HorizontalAlignment = HorizontalAlignment.Stretch; _tune.Width = double.NaN; _tune.Margin = new Thickness(3, 6, 0, 0);
+                _scan.HorizontalAlignment = HorizontalAlignment.Stretch; _scan.Width = double.NaN; _scan.Margin = new Thickness(0, 6, 3, 0);
             }
         }
 

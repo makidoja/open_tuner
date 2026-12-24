@@ -405,7 +405,9 @@ namespace OpenTuner.Linux.UI
                 p.LoadTuning(_settings.FrequencyKHz[rx], _settings.SymbolRate[rx], _settings.OffsetKHz[rx], _settings.RfPort[rx]);
                 p.SetVolume(_settings.Volume[rx]);
                 p.SetMuted(_settings.RememberMute && _settings.Muted[rx], false);
-                p.TuneRequested += (r, khz, sr) => Tune(r, khz, sr);
+                p.TuneRequested += (r, khz, sr) => { _channelScan.Stop(r, "TUNE"); Tune(r, khz, sr); };
+                p.ScanClicked += r => ToggleChannelScan(r);
+                p.ScanListRequested += r => EditScanList(r);
                 p.VolumeChanged += (r, v) => { _settings.Volume[r] = v; _players[r]?.SetVolume(v); };
                 p.MuteChanged += (r, m) => { _settings.Muted[r] = m; _players[r]?.SetMute(m); };
                 p.SnapshotRequested += r => Snapshot(r);
@@ -495,6 +497,11 @@ namespace OpenTuner.Linux.UI
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             _timer.Tick += (s, e) => RefreshConnectionState();
+            _channelScan.TuneRequested += (rx, ch) => ScanTuneTo(rx, ch);
+            _channelScan.StateChanged += (rx, state) => { if (rx < _panels.Length && _panels[rx] != null) _panels[rx].SetScanState(state); };
+            _scanTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _scanTimer.Tick += (s, e) => ChannelScanTick();
+            _scanTimer.Start();
             _tsTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _tsTimer.Tick += (s, e) =>
             {
@@ -1370,6 +1377,84 @@ namespace OpenTuner.Linux.UI
                 _players[rx].Play(Current.Pipes[rx]);
             }
             else _players[rx].Stop();
+        }
+
+        // ---- Channel scan (a list of channels per receiver: Rob's terrestrial scan)
+        private readonly ChannelScanner _channelScan = new ChannelScanner(LinuxSettings.MaxReceivers);
+        private DispatcherTimer _scanTimer;
+        private bool _scanWasRunning;
+        private DateTime _scanConnectAt = DateTime.MinValue;
+        private readonly bool[] _scanStartDone = new bool[LinuxSettings.MaxReceivers];
+
+        /// <summary>A receiver that can be tuned (connected, a tuner behind it, not a stream window).</summary>
+        private bool CanScan(int rx)
+        {
+            return rx >= 0 && rx < _settings.ActiveReceivers && Current.Running && Current.Live && !_settings.IsStreamWindow(rx) && !_settings.StreamMode;
+        }
+
+        private async void ToggleChannelScan(int rx)
+        {
+            if (_channelScan.IsScanning(rx)) { _channelScan.Stop(rx, "SCAN"); return; }
+            if (_settings.ChannelScan.Lists[rx].Count == 0)
+            {
+                await EditScanListAsync(rx);
+                if (_settings.ChannelScan.Lists[rx].Count == 0) return;
+            }
+            if (!CanScan(rx)) { Log.Information("Channel scan RX {Rx}: not connected to a tuner", (char)('A' + rx)); _statusText.Text = "Connect a receiver first: RX " + (char)('A' + rx) + " needs a tuner to scan."; return; }
+            _channelScan.Start(rx, _settings.ChannelScan.Lists[rx], DateTime.UtcNow);
+        }
+
+        private async void EditScanList(int rx) { await EditScanListAsync(rx); }
+
+        private async System.Threading.Tasks.Task EditScanListAsync(int rx)
+        {
+            var s = _settings.ChannelScan;
+            var dlg = new ChannelScanWindow(rx, s.Lists[rx], s.AtStart[rx], () => new ScanChannel
+            {
+                FreqMHz = _settings.FrequencyKHz[rx] / 1000M, LoMHz = _settings.OffsetKHz[rx] / 1000M,
+                SrKs = _settings.SymbolRate[rx], Rf = _settings.RfPort[rx] == 1 ? 1 : 0
+            });
+            await dlg.ShowDialog(this);
+            if (dlg.Result == null) return;
+            s.Lists[rx] = dlg.Result;
+            s.AtStart[rx] = dlg.AtStart;
+            _settings.Save();
+            Log.Information("Channel scan RX {Rx}: list saved, {Count} channels, start at connect {AtStart}", (char)('A' + rx), dlg.Result.Count, dlg.AtStart);
+            if (_channelScan.IsScanning(rx)) { _channelScan.Stop(rx, "list changed"); if (dlg.Result.Count > 0) _channelScan.Start(rx, dlg.Result, DateTime.UtcNow); }
+        }
+
+        /// <summary>The scan tunes a channel: set its LO and RF input, then tune (the tune box shows it).</summary>
+        private void ScanTuneTo(int rx, ScanChannel ch)
+        {
+            if (!CanScan(rx)) return;
+            _settings.OffsetKHz[rx] = (long)Math.Round(ch.LoMHz * 1000M);
+            _settings.RfPort[rx] = ch.Rf;
+            long khz = (long)Math.Round(ch.FreqMHz * 1000M);
+            Log.Information("Channel scan RX {Rx}: {Channel}, LO {Lo} MHz, {State}", (char)('A' + rx), ch, ch.LoMHz, _channelScan.State(rx));
+            try { Tune(rx, khz, ch.SrKs); }
+            catch (Exception ex) { Log.Warning(ex, "Channel scan RX {Rx}: tune failed", (char)('A' + rx)); }
+        }
+
+        private void ChannelScanTick()
+        {
+            DateTime now = DateTime.UtcNow;
+            bool running = Current.Running && Current.Live;
+            if (running && !_scanWasRunning) { _scanConnectAt = now; for (int i = 0; i < _scanStartDone.Length; i++) _scanStartDone[i] = false; }
+            _scanWasRunning = running;
+            for (int rx = 0; rx < _scanStartDone.Length; rx++)
+            {
+                if (_channelScan.IsScanning(rx) && !CanScan(rx)) _channelScan.Stop(rx, running ? "not a tuner now" : "disconnected");
+                if (running && !_scanStartDone[rx] && (now - _scanConnectAt).TotalSeconds >= 3)
+                {
+                    _scanStartDone[rx] = true;
+                    if (CanScan(rx) && _settings.ChannelScan.AtStart[rx] && _settings.ChannelScan.Lists[rx].Count > 0 && !_channelScan.IsScanning(rx))
+                    {
+                        Log.Information("Channel scan RX {Rx}: starting at connect", (char)('A' + rx));
+                        _channelScan.Start(rx, _settings.ChannelScan.Lists[rx], now);
+                    }
+                }
+            }
+            _channelScan.Tick(now, rx => { var st = Current.GetStatus(rx); return st != null && st.Locked; });
         }
 
         private void Tune(int rx, long downlinkKHz, int sr)

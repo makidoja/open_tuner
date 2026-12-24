@@ -126,6 +126,8 @@ namespace OpenTuner.Linux.Core
         public bool AudioFollowsPick { get; set; } = true;
         /// <summary>1-4 receivers: each receiver's info panel hidden for a bigger picture.</summary>
         public bool[] InfoHidden { get; set; } = new bool[MaxReceivers];
+        /// <summary>Each receiver's channel scan list, and whether it scans when it connects.</summary>
+        public ChannelScanSettings ChannelScan { get; set; } = new ChannelScanSettings();
         public int ThirdUnitKind { get; set; } = 0;
         public string ThirdUnitHost { get; set; } = "";
         public int ThirdUnitBasePort { get; set; } = 10100;
@@ -311,6 +313,8 @@ namespace OpenTuner.Linux.Core
         /// <summary>Keep arrays the right length after loading an older or edited file.</summary>
         internal void Normalise()
         {
+            if (ChannelScan == null) ChannelScan = new ChannelScanSettings();
+            ChannelScan.Fit();
             FrequencyKHz = Fit(FrequencyKHz, MaxReceivers, 10491500L);
             SymbolRate = Fit(SymbolRate, MaxReceivers, 1500);
             // New receivers (E-H after an upgrade) take RX A's LNB offset, not 9750000: with a
