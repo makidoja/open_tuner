@@ -198,7 +198,7 @@ namespace opentuner.MediaSources.WinterHill
             GroupBox g = new GroupBox
             {
                 Name = "groupThirdUnit", Text = "Receivers 5-8 (optional, with the PicoTuners)",
-                Location = new Point(12, 314), Size = new Size(471, 250)
+                Location = new Point(12, 314), Size = new Size(471, 266)
             };
             const int fieldX = 191;
             int y = 24;
@@ -240,7 +240,7 @@ namespace opentuner.MediaSources.WinterHill
             {
                 Text = "Its base port must be 100 or more from the PicoTuners' (e.g. 10100). The SDR uses the gain and " +
                        "sample rate of its own settings (Receiver type: SDR on this PC). A Longmynd is told to send its TS to this PC on the TS port.",
-                Location = new Point(24, y), Size = new Size(430, 58),
+                Location = new Point(24, y), Size = new Size(430, 74),
                 ForeColor = Color.FromArgb(140, 160, 180)
             });
             EventHandler kind = delegate
