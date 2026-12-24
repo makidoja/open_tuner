@@ -1,14 +1,16 @@
-## DATV-OT for Linux 2.0.5 — follows a changed symbol rate, quieter chat
+## DATV-OT for Linux 2.0.6 — channel scan
 
-- **A changed symbol rate is followed** (Auto Scan and Rotate): when a station changes its symbol rate on the same frequency, the receiver takes the new rate after about 5 seconds without a lock, instead of moving on or waiting unlocked. The status shows "NEW SR 500 kS". A locked receiver is never retuned, and WIDE / NARROW still apply.
-- **HIDE REPORTS** in BATC Chat: leaves messages with a signal report ("SigReport:") out of the chat, for easier reading. Nothing is deleted: switch it off and they are back.
+Thanks to Rob for asking (and testing).
 
-Both ideas are from DH1RK's OpenReceiver. Thanks, Rudy.
+- **Channel scan**: each receiver has its own scan list, for terrestrial and other fixed channels. **SCAN** beside **TUNE** starts and stops it; right-click SCAN to edit the list.
+  - Each channel: frequency, LO, SR, RF input (A/B), a **settle** period (how long to look for a lock before the next channel) and a **tail** period (how long to wait after a signal drops before scanning on). ADD CURRENT adds what the tune box shows.
+  - It holds on a lock (HOLD 2/5, green) and steps on without one (SCAN 2/5, amber); the tune box shows each channel's frequency, LO, SR and RF input as it goes.
+  - **TUNE stops the scan.** "Start scanning when this receiver connects" starts it after CONNECT, so it can scan from boot.
 
-Also in 2.0.4: stream details back in stream windows, click a window's letter to choose receiver or stream, and the stream browser opens on the window you picked.
+Also in 2.0.5: Auto Scan and Rotate follow a station's changed symbol rate; HIDE REPORTS in BATC Chat.
 
 The DVB-S2 decoder: Based on OnAir by Kristijonas Adomaitis - https://on-air.dev. OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md. Thanks to Daniel HB9IIU (SDR-Tiouner).
 
-**Install:** download `DATV-OT-2.0.5-Linux-Install.run` and run `sh DATV-OT-2.0.5-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
+**Install:** download `DATV-OT-2.0.6-Linux-Install.run` and run `sh DATV-OT-2.0.6-Linux-Install.run` (no sudo). Installed copies also get it with the UPDATE button.
 
 Feedback and bug reports: jim@m0cke.co.uk. If DATV-OT is useful to you: https://ko-fi.com/m0cke. 73 de M0CKE
