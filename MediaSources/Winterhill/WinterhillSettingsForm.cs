@@ -208,7 +208,7 @@ namespace opentuner.MediaSources.WinterHill
             comboThirdKind.SelectedIndex = Math.Max(0, Math.Min(3, _settings.ThirdUnitKind));
             g.Controls.Add(comboThirdKind);
             y += 34;
-            g.Controls.Add(new Label { Text = "Winter Hill / Longmynd IP:", AutoSize = true, Location = new Point(24, y + 3) });
+            g.Controls.Add(new Label { Text = "WH / Longmynd IP:", AutoSize = true, Location = new Point(24, y + 3) });
             txtThirdIp = new TextBox { Name = "txtThirdIp", Location = new Point(fieldX, y), Size = new Size(160, 22), Text = _settings.ThirdUnitHost ?? "" };
             g.Controls.Add(txtThirdIp);
             y += 30;
