@@ -22,6 +22,29 @@ namespace opentuner
         private readonly signal.Sig?[] tuned = new signal.Sig?[GlobalDefines.MaxReceivers];
         private readonly double[] lockedFrequencyMHz = new double[GlobalDefines.MaxReceivers];
         private readonly string[] lockedServiceName = new string[GlobalDefines.MaxReceivers];
+
+        /// <summary>A station's callsign stays on its signal after the receiver moves on (clicking
+        /// another signal), until that signal has gone for a while.</summary>
+        private sealed class Heard { public double FreqMHz; public float SrMs; public string Name; public DateTime SeenUtc; }
+        private readonly List<Heard> heard = new List<Heard>();
+        private const double HeardKeepS = 20;   // gone this long: the signal has stopped
+
+        private static bool SameSignal(double aMHz, float aSr, double bMHz, float bSr)
+        {
+            return Math.Abs(aMHz - bMHz) <= Math.Max(0.05, Math.Max(aSr, bSr) / 2.0);
+        }
+
+        /// <summary>The callsign kept for a signal on screen now (and keep it while it is there).</summary>
+        private string HeardName(signal.Sig sig, DateTime now)
+        {
+            Heard best = null;
+            foreach (var h in heard)
+                if (SameSignal(h.FreqMHz, h.SrMs, sig.frequency, sig.sr) && (best == null || Math.Abs(h.FreqMHz - sig.frequency) < Math.Abs(best.FreqMHz - sig.frequency))) best = h;
+            if (best == null) return "";
+            best.SeenUtc = now;
+            best.FreqMHz = sig.frequency;
+            return best.Name;
+        }
         private readonly DateTime[] lockedAtUtc = new DateTime[GlobalDefines.MaxReceivers];
         private bool connected;
         private int receiverCount = 2;
@@ -378,6 +401,8 @@ namespace opentuner
         // not receiver MER or an absolute dBm measurement.
         private void DrawSignals(Graphics g, Rectangle plot, List<signal.Sig> localSignals)
         {
+            DateTime now = DateTime.UtcNow;
+            lock (sync) heard.RemoveAll(h => (now - h.SeenUtc).TotalSeconds > HeardKeepS);
             Font labelFont = FontSemi75;
             Brush labelBrush = TextBrush;
             Brush blockBrush = BlockBrush;
@@ -398,6 +423,7 @@ namespace opentuner
                     g.DrawRectangle(blockPen, block.X, block.Y, block.Width, block.Height);
 
                     string station = string.IsNullOrWhiteSpace(sig.callsign) ? "" : sig.callsign.Trim();
+                    if (station.Length == 0) lock (sync) station = HeardName(sig, now);
                     string power = float.IsNaN(sig.dbb) || float.IsInfinity(sig.dbb)
                         ? "" : sig.dbb.ToString("+0.0;-0.0;0.0") + " dBb";
                     lock (sync)
@@ -465,6 +491,12 @@ namespace opentuner
                     lockedFrequencyMHz[receiver] = frequencyMHz;
                     lockedServiceName[receiver] = serviceName;
                     lockedAtUtc[receiver] = DateTime.UtcNow;
+                    string name = (serviceName ?? "").Trim();
+                    if (name.Length > 0)
+                    {
+                        heard.RemoveAll(h => SameSignal(h.FreqMHz, h.SrMs, frequencyMHz, symbolRateMs));
+                        heard.Add(new Heard { FreqMHz = frequencyMHz, SrMs = symbolRateMs, Name = name, SeenUtc = DateTime.UtcNow });
+                    }
                 }
             }
             SafeInvalidate();
