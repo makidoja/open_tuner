@@ -354,6 +354,7 @@ namespace OpenTuner.Linux.UI
                 _scanChecks[rx].IsChecked = _scan.Enabled[rx];
                 _rotateChecks[rx].IsChecked = _scan.Rotate[rx];
                 _syncingScan = false;
+                PaintStripButtons(rx);
             };
             // 5-8 receivers: SPECTRUM | SIGNAL | INFO above the spectrum (as the Windows 2.0.0);
             // SIGNAL and INFO show the receiver whose tile header was clicked, its callsign large.
@@ -619,18 +620,60 @@ namespace OpenTuner.Linux.UI
             _relabelling = false;
         }
 
-        /// <summary>RX | AUTO SCAN | ROTATE 30s | STATUS, right of the spectrum (as Windows).</summary>
+        // AUTO SCAN (OFF, ALL, WIDE, NARROW) and ROTATE (OFF, 30s, 60s, 120s) as buttons, a colour per state (as Windows).
+        private readonly Button[] _scanBtn = new Button[LinuxSettings.MaxReceivers], _rotateBtn = new Button[LinuxSettings.MaxReceivers];
+        private static readonly int[] RotateSteps = { 0, 30, 60, 120 };
+        private static readonly Color StateOff = Color.FromRgb(19, 40, 62);
+
+        private static Color ScanColour(int state) => state switch
+        {
+            1 => Color.FromRgb(30, 136, 229), 2 => Color.FromRgb(126, 87, 194), 3 => Color.FromRgb(0, 150, 136), _ => StateOff
+        };
+
+        private static Color RotateColour(int seconds) => seconds switch
+        {
+            30 => Color.FromRgb(200, 120, 20), 60 => Color.FromRgb(230, 81, 0), 120 => Color.FromRgb(173, 20, 87), _ => StateOff
+        };
+
+        private void PaintStripButtons(int rx)
+        {
+            if (_scanBtn[rx] == null) return;
+            bool on = _scan.Enabled[rx];
+            int band = _settings.AutoScanBand[rx];
+            _scanBtn[rx].Content = on ? AutoScan.BandNames[band] : "OFF";
+            var sc = ScanColour(on ? 1 + band : 0);
+            LTheme.Paint(_scanBtn[rx], sc, on ? sc : LTheme.Border);
+            bool rot = on && _scan.Rotate[rx];
+            int secs = rot ? _settings.RotateSeconds[rx] : 0;
+            _rotateBtn[rx].Content = rot ? secs + "s" : "OFF";
+            var rc = RotateColour(secs);
+            LTheme.Paint(_rotateBtn[rx], rc, rot ? rc : LTheme.Border);
+        }
+
+        private Button StripButton(string tip)
+        {
+            var b = LTheme.Button("OFF");
+            b.FontSize = 9.5; b.Padding = new Thickness(2, 0); b.Height = 18; b.MinWidth = 0; b.Width = 64;
+            b.HorizontalAlignment = HorizontalAlignment.Center; b.VerticalAlignment = VerticalAlignment.Center;
+            b.HorizontalContentAlignment = HorizontalAlignment.Center;
+            b.Foreground = LTheme.B(Colors.White);
+            ToolTip.SetTip(b, tip);
+            return b;
+        }
+
+        /// <summary>RX | AUTO SCAN | ROTATE | STATUS, right of the spectrum (as Windows).</summary>
         private Control BuildScanStrip()
         {
             var g = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("64,74,74,70,*"),
+                ColumnDefinitions = new ColumnDefinitions("64,74,74,*"),
                 RowDefinitions = new RowDefinitions("20,24,24,24,24,24,24,24,24"),
                 Width = 400, Margin = new Thickness(14, 4, 0, 0), VerticalAlignment = VerticalAlignment.Top
             };
-            string[] heads = { "", "AUTO SCAN", "ROTATE 30s", "SCAN FOR", "STATUS" };
+            string[] heads = { "", "AUTO SCAN", "ROTATE", "STATUS" };
             _scan.Band = _settings.AutoScanBand;
-            for (int c = 1; c < 5; c++)
+            _scan.RotateSeconds = _settings.RotateSeconds;
+            for (int c = 1; c < 4; c++)
             {
                 var h = LTheme.Label(heads[c], 10, true, LTheme.Muted);
                 h.HorizontalAlignment = HorizontalAlignment.Center;
@@ -652,20 +695,40 @@ namespace OpenTuner.Linux.UI
                 _scanStatus[rx].HorizontalAlignment = HorizontalAlignment.Center;
                 _scanStatus[rx].VerticalAlignment = VerticalAlignment.Center;
                 _scanStatus[rx].TextTrimming = TextTrimming.CharacterEllipsis;
-                // SCAN FOR: ALL / WIDE / NARROW, click to change (as Windows).
-                var band = LTheme.Button(AutoScan.BandNames[_settings.AutoScanBand[rx]]);
-                band.FontSize = 9.5; band.Padding = new Thickness(2, 0); band.Height = 18; band.MinWidth = 0; band.Width = 62;
-                band.HorizontalAlignment = HorizontalAlignment.Center; band.VerticalAlignment = VerticalAlignment.Center;
-                band.HorizontalContentAlignment = HorizontalAlignment.Center;
-                ToolTip.SetTip(band, "Click: which signals Auto Scan and Rotate take for RX " + (char)('A' + rx) + ": ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
-                band.Click += (s, e) =>
+                char letter = (char)('A' + rx);
+                var scanB = _scanBtn[rx] = StripButton("RX " + letter + " Auto Scan, click: OFF, ALL, WIDE (1 MS and above) or NARROW (500 kS and below)");
+                scanB.Click += (s, e) =>
                 {
-                    _settings.AutoScanBand[r] = (_settings.AutoScanBand[r] + 1) % AutoScan.BandNames.Length;
-                    band.Content = AutoScan.BandNames[_settings.AutoScanBand[r]];
-                    Log.Information("Auto Scan RX {Rx}: scans for {Band}", (char)('A' + r), AutoScan.BandNames[_settings.AutoScanBand[r]]);
+                    int state = _scan.Enabled[r] ? 1 + _settings.AutoScanBand[r] : 0;
+                    int next = (state + 1) % 4;
+                    if (next == 0) _scan.SetEnabled(r, false);
+                    else
+                    {
+                        _settings.AutoScanBand[r] = next - 1;
+                        Log.Information("Auto Scan RX {Rx}: scans for {Band}", letter, AutoScan.BandNames[next - 1]);
+                        if (!_scan.Enabled[r]) _scan.SetEnabled(r, true);
+                    }
+                    _settings.Save();
+                    PaintStripButtons(r);
                 };
-                var row = new Control[] { name, Shrink(_scanChecks[rx]), Shrink(_rotateChecks[rx]), band, _scanStatus[rx] };
-                for (int c = 0; c < 5; c++) { Grid.SetRow(row[c], rx + 1); Grid.SetColumn(row[c], c); g.Children.Add(row[c]); }
+                var rotB = _rotateBtn[rx] = StripButton("RX " + letter + " Rotate, click: OFF, or move to another station every 30, 60 or 120 s (turns Auto Scan on)");
+                rotB.Click += (s, e) =>
+                {
+                    int now = _scan.Enabled[r] && _scan.Rotate[r] ? _settings.RotateSeconds[r] : 0;
+                    int next = RotateSteps[(Array.IndexOf(RotateSteps, now) + 1) % RotateSteps.Length];
+                    if (next == 0) _scan.SetRotate(r, false);
+                    else
+                    {
+                        _settings.RotateSeconds[r] = next;
+                        Log.Information("Rotate RX {Rx}: every {Seconds} s", letter, next);
+                        if (!_scan.Rotate[r]) _scan.SetRotate(r, true);
+                    }
+                    _settings.Save();
+                    PaintStripButtons(r);
+                };
+                var row = new Control[] { name, scanB, rotB, _scanStatus[rx] };
+                for (int c = 0; c < 4; c++) { Grid.SetRow(row[c], rx + 1); Grid.SetColumn(row[c], c); g.Children.Add(row[c]); }
+                PaintStripButtons(rx);
                 _scanRow[rx] = name;
             }
             _scanGrid = g;

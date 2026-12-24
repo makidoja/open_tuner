@@ -122,6 +122,8 @@ namespace OpenTuner.Linux.Core
         public const int MaxReceivers = 8;
         /// <summary>Auto Scan per receiver: 0 ALL, 1 WIDE (1 MS and above), 2 NARROW (500 kS and below).</summary>
         public int[] AutoScanBand { get; set; } = new int[MaxReceivers];
+        /// <summary>ROTATE's period per receiver: 30, 60 or 120 s.</summary>
+        public int[] RotateSeconds { get; set; } = new[] { 30, 30, 30, 30, 30, 30, 30, 30 };
         /// <summary>Tiles: clicking a receiver's header gives it the sound and mutes the others.</summary>
         public bool AudioFollowsPick { get; set; } = true;
         /// <summary>1-4 receivers: each receiver's info panel hidden for a bigger picture.</summary>
@@ -349,6 +351,8 @@ namespace OpenTuner.Linux.Core
             if (StreamRecent == null) StreamRecent = new List<StreamEntry>();
             StreamAssigned = Fit(StreamAssigned, MaxReceivers, null);
             AutoScanBand = Fit(AutoScanBand, MaxReceivers, 0);
+            RotateSeconds = Fit(RotateSeconds, MaxReceivers, 30);
+            for (int i = 0; i < RotateSeconds.Length; i++) if (RotateSeconds[i] != 60 && RotateSeconds[i] != 120) RotateSeconds[i] = 30;
             InfoHidden = Fit(InfoHidden, MaxReceivers, false);
             for (int i = 0; i < AutoScanBand.Length; i++) if (AutoScanBand[i] < 0 || AutoScanBand[i] > 2) AutoScanBand[i] = 0;
             if (ThirdUnitKind < 0 || ThirdUnitKind > 2) ThirdUnitKind = 0;

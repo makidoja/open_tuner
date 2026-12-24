@@ -34,6 +34,8 @@ namespace OpenTuner.Linux.Core
         public readonly bool[] Rotate = new bool[Receivers];
         /// <summary>Per receiver: 0 ALL, 1 WIDE (1 MS and above), 2 NARROW (500 kS and below).</summary>
         public int[] Band = new int[Receivers];
+        /// <summary>Rotate period per receiver, seconds (30, 60 or 120).</summary>
+        public int[] RotateSeconds = new[] { 30, 30, 30, 30, 30, 30, 30, 30 };
         public static readonly string[] BandNames = { "ALL", "WIDE", "NARROW" };
 
         private bool BandAllows(int rx, ScanSignal s)
@@ -176,7 +178,8 @@ namespace OpenTuner.Linux.Core
             if (present) _missingSince[rx] = DateTime.MinValue;
             else if (_missingSince[rx] == DateTime.MinValue) _missingSince[rx] = now;
             bool gone = !present && _missingSince[rx] != DateTime.MinValue && (now - _missingSince[rx]).TotalSeconds >= 2;
-            int remaining = (int)Math.Ceiling(30 - (now - _rotationStarted[rx]).TotalSeconds);
+            int period = rx < RotateSeconds.Length && (RotateSeconds[rx] == 60 || RotateSeconds[rx] == 120) ? RotateSeconds[rx] : 30;
+            int remaining = (int)Math.Ceiling(period - (now - _rotationStarted[rx]).TotalSeconds);
             if (!gone && remaining > 0)
             {
                 if (present && FollowSymbolRate(rx, now, currentMHz, candidates, receivers, status)) return;
