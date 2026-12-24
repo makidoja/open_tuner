@@ -425,6 +425,7 @@ namespace opentuner
                         int titleWidth = TextRenderer.MeasureText(title, lbl.Font).Width + 4;
                         lbl.Bounds = new Rectangle(6, 5, titleWidth, 27);
                         lbl.TextAlign = ContentAlignment.MiddleLeft;
+                        lbl.ForeColor = ModernLastHeard.RxColours[tuner];   // the receiver's colour, as the chat's report buttons
                         titleRight = lbl.Right;
                     }
                 }
