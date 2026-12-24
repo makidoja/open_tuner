@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 
 namespace opentuner
@@ -31,6 +31,18 @@ namespace opentuner
         public string Provider { get; private set; } = "";
         public int Programs { get; private set; }
 
+        /// <summary>EIT present/following (programme guide): what is on now and next, when sent.</summary>
+        public sealed class Programme
+        {
+            public string Title = "", Text = "";
+            public DateTime StartUtc = DateTime.MinValue;
+            public TimeSpan Duration = TimeSpan.Zero;
+            public bool Known => Title.Length > 0;
+        }
+        public Programme Now { get; private set; } = new Programme();
+        public Programme Next { get; private set; } = new Programme();
+        public DateTime EitSeenUtc { get; private set; } = DateTime.MinValue;
+
         public bool HasPat => TransportStreamId >= 0;
 
         public void Reset()
@@ -41,6 +53,7 @@ namespace opentuner
                 PmtPid = PcrPid = VideoPid = AudioPid = -1;
                 VideoType = AudioType = ServiceName = Provider = "";
                 Programs = 0;
+                Now = new Programme(); Next = new Programme(); EitSeenUtc = DateTime.MinValue;
                 _pmtPid = -1;
                 Array.Clear(_sec, 0, _sec.Length);
                 Array.Clear(_secLen, 0, _secLen.Length);
@@ -51,7 +64,7 @@ namespace opentuner
         public void Feed(byte[] p, int i)
         {
             int pid = ((p[i + 1] & 0x1F) << 8) | p[i + 2];
-            if (pid != 0 && pid != 0x10 && pid != 0x11 && pid != _pmtPid) return;
+            if (pid != 0 && pid != 0x10 && pid != 0x11 && pid != 0x12 && pid != _pmtPid) return;
             if ((p[i + 1] & 0x80) != 0) return;                 // transport error
             int afc = (p[i + 3] >> 4) & 3;
             if ((afc & 1) == 0) return;
@@ -167,15 +180,72 @@ namespace opentuner
                     j += 5 + dLen;
                 }
             }
+            else if (pid == 0x12 && table == 0x4E)
+            {
+                ParseEit(s, body);
+            }
             else if (pid == 0x10 && table == 0x40)
             {
                 NetworkId = (s[3] << 8) | s[4];
             }
         }
 
+        /// <summary>EIT p/f (actual TS): section 0 is now, section 1 next. Title and text from the short
+        /// event descriptor, longer text from extended event descriptors.</summary>
+        private void ParseEit(byte[] s, int body)
+        {
+            int sid = (s[3] << 8) | s[4];
+            if (ProgramNumber >= 0 && sid != ProgramNumber) return;
+            int section = s[6];
+            if (section > 1) return;
+            var prog = new Programme();
+            int j = 14;
+            if (j + 12 <= body)
+            {
+                int mjd = (s[j + 2] << 8) | s[j + 3];
+                try
+                {
+                    if (mjd > 0 && mjd != 0xFFFF)
+                        prog.StartUtc = new DateTime(1858, 11, 17, 0, 0, 0, DateTimeKind.Utc).AddDays(mjd)
+                            .AddHours(FromBcd(s[j + 4])).AddMinutes(FromBcd(s[j + 5])).AddSeconds(FromBcd(s[j + 6]));
+                    prog.Duration = new TimeSpan(FromBcd(s[j + 7]), FromBcd(s[j + 8]), FromBcd(s[j + 9]));
+                }
+                catch { }
+                int dLen = ((s[j + 10] & 0x0F) << 8) | s[j + 11];
+                int d = j + 12, dEnd = Math.Min(body, d + dLen);
+                var extended = new StringBuilder();
+                while (d + 2 <= dEnd)
+                {
+                    int tag = s[d], l = s[d + 1];
+                    if (d + 2 + l > dEnd) break;
+                    if (tag == 0x4D && l >= 5)
+                    {
+                        int nl = s[d + 5];
+                        prog.Title = Text(s, d + 6, Math.Min(nl, l - 4));
+                        int tPos = d + 6 + nl;
+                        if (tPos < d + 2 + l) prog.Text = Text(s, tPos + 1, Math.Min(s[tPos], d + 2 + l - tPos - 1));
+                    }
+                    else if (tag == 0x4E && l >= 6)
+                    {
+                        int items = s[d + 6];
+                        int tPos = d + 7 + items;
+                        if (tPos < d + 2 + l) extended.Append(Text(s, tPos + 1, Math.Min(s[tPos], d + 2 + l - tPos - 1)));
+                    }
+                    d += 2 + l;
+                }
+                if (extended.Length > 0) prog.Text = extended.ToString().Trim();
+            }
+            if (section == 0) Now = prog; else Next = prog;
+            EitSeenUtc = DateTime.UtcNow;
+        }
+
+        private static int FromBcd(byte b) { return ((b >> 4) & 0x0F) * 10 + (b & 0x0F); }
+
         private static string Text(byte[] s, int pos, int len)
         {
             if (len <= 0 || pos < 0 || pos + len > s.Length) return "";
+            if (s[pos] == 0x15 && len > 1)                      // UTF-8
+                return Encoding.UTF8.GetString(s, pos + 1, len - 1).Trim();
             if (s[pos] < 0x20) { pos++; len--; }               // character table byte
             if (len <= 0) return "";
             return Encoding.GetEncoding(28591).GetString(s, pos, len).Trim();
