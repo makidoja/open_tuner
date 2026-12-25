@@ -1,0 +1,821 @@
+#!/usr/bin/env python3
+"""DATV-OT web monitor: a watch-only QO-100 wideband page fed by one SDR.
+
+One SDRplay RSP takes in the whole wideband transponder (10 MS/s). This program finds the stations
+that are on the air, gives each a receiver by itself (up to 8), and shows the live spectrum and
+every station's picture in a web browser. Nobody can tune anything from the page: the web server
+only ever answers GET requests for the page, the spectrum and the video.
+
+  soapy_rx.py -> ddc -> s2rx (one per station) -> ffmpeg -> HLS video -> browsers
+
+Settings: ~/.config/datv-ot-web/settings.json (written with the defaults on the first run).
+
+  ./monitor.py                          the SDRplay
+  ./monitor.py --file band.s16          a recording or a test band (signed 16-bit I/Q), in a loop
+
+GPL v3, M0CKE (DATV-OT). Receiver: based on OnAir by Kristijonas Adomaitis - https://on-air.dev
+"""
+import argparse
+import base64
+import collections
+import json
+import os
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+import numpy as np
+
+import finder
+from tsinfo import TsInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONF_DIR = os.path.expanduser("~/.config/datv-ot-web")
+VERSION = "0.1"
+MAX_RX = 8
+HOME_MHZ = 10495.0                       # the middle of the band the SDR takes in
+MAX_LNB_KHZ = 600.0
+
+DEFAULTS = {
+    "title": "QO-100 Wideband Monitor",
+    "station": "M0CKE",
+    "port": 8080,
+    "lnb_lo_mhz": 9750.0,
+    "receivers": 8,
+    "lna_state": 2,                      # SDRplay RF gain step, 0 = most gain
+    "if_gr": None,                       # SDRplay IF gain reduction 20-59 dB; null = automatic
+    "device": None,                      # SDRplay serial number; null = the first one
+    "ignore_mhz": [],                    # downlink frequencies never to tune (birdies)
+    "max_viewers": 50,
+    "eco_above_viewers": 20,             # more viewers than this: everyone gets the ECO picture
+    "idle_minutes": 15,                  # a page left alone this long stops its video
+    "encoder": "auto",                   # auto, vaapi (Intel / AMD), nvenc, x264
+    "hd_kbps": 1500,
+    "eco_kbps": 400,
+}
+
+MODCODS = ["", "QPSK 1/4", "QPSK 1/3", "QPSK 2/5", "QPSK 1/2", "QPSK 3/5", "QPSK 2/3", "QPSK 3/4", "QPSK 4/5",
+           "QPSK 5/6", "QPSK 8/9", "QPSK 9/10", "8PSK 3/5", "8PSK 2/3", "8PSK 3/4", "8PSK 5/6", "8PSK 8/9",
+           "8PSK 9/10", "16APSK 2/3", "16APSK 3/4", "16APSK 4/5", "16APSK 5/6", "16APSK 8/9", "16APSK 9/10",
+           "32APSK 3/4", "32APSK 4/5", "32APSK 5/6", "32APSK 8/9", "32APSK 9/10"]
+IDEAL = [0, -2.35, -1.24, -0.30, 1.00, 2.23, 3.10, 4.03, 4.68, 5.18, 6.20, 6.42, 5.50, 6.62, 7.91, 9.35, 10.69,
+         10.98, 8.97, 10.21, 11.03, 11.61, 12.89, 13.13, 12.73, 13.64, 14.28, 15.69, 16.05]
+DECODER_LOSS = 1.0                       # as DATV-OT's SDR receiver
+
+
+def log(msg):
+    print(time.strftime("%H:%M:%S ") + msg, flush=True)
+
+
+def tool(name):
+    """ddc, s2rx and soapy_rx.py: beside this program (the kit), or in ../sdr (the source tree)."""
+    for d in (HERE, os.path.join(HERE, "..", "sdr"), os.environ.get("DATV_OT_KIT", HERE)):
+        p = os.path.join(d, name)
+        if os.path.isfile(p):
+            return os.path.abspath(p)
+    sys.exit("%s not found: build the kit first (sh web-monitor/build-kit.sh)" % name)
+
+
+def load_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+    except ValueError as e:
+        sys.exit("%s cannot be read (%s): correct it, or delete it to start again" % (path, e))
+
+
+def save_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w") as f:
+        json.dump(data, f, indent=2)
+    os.replace(path + ".new", path)
+
+
+def end(p, wait=3):
+    if p is None or p.poll() is not None:
+        return
+    p.terminate()
+    try:
+        p.wait(wait)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+
+
+# -------------------------------------------------------------------- the SDR and the channel splitter
+
+class Capture:
+    FS = 10_000_000
+
+    def __init__(self, conf, file, work, lnb_khz):
+        self.conf, self.file, self.work = conf, file, work
+        self.cfg = os.path.join(work, "channels.txt")
+        self.fifo = os.path.join(work, "rx%d.iq")
+        self.spec = os.path.join(work, "spectrum.bin")
+        for n in range(MAX_RX):
+            os.mkfifo(self.fifo % n)
+        self.lock = threading.RLock()
+        self.channels = {}                # n -> (offset Hz, symbol rate kS)
+        self.src = self.ddc = None
+        self.placed_khz = lnb_khz         # the LNB error the capture was centred with
+        self.problem = ""
+        self.closing = False
+        self.start()
+        threading.Thread(target=self._keep_going, daemon=True).start()
+
+    def start(self):
+        with self.lock:
+            self.stop()
+            self._write()
+            if self.file:
+                src = [sys.executable, os.path.join(HERE, "playfile.py"), self.file, str(self.FS)]
+            else:
+                centre = (HOME_MHZ - self.conf["lnb_lo_mhz"]) * 1e6 + self.placed_khz * 1e3
+                src = [sys.executable, tool("soapy_rx.py"), "--driver", "sdrplay", "-f", "%.0f" % centre,
+                       "-s", str(self.FS), "--lna-state", str(self.conf["lna_state"])]
+                if self.conf["if_gr"] is not None:
+                    src += ["--if-gr", str(self.conf["if_gr"])]
+                if self.conf["device"]:
+                    src += ["-d", str(self.conf["device"])]
+            self.src = subprocess.Popen(src, stdout=subprocess.PIPE)
+            self.ddc = subprocess.Popen([tool("ddc"), "-f", str(self.FS), "-c", self.cfg, "-o", self.fifo,
+                                         "-s", self.spec, "-i", "s16"], stdin=self.src.stdout)
+            self.src.stdout.close()
+
+    def stop(self):
+        with self.lock:
+            end(self.src, 8)              # politely: the SDRplay service dislikes a killed client
+            end(self.ddc)
+
+    def _keep_going(self):
+        while True:
+            time.sleep(3)
+            with self.lock:
+                stopped = self.src.poll() is not None or self.ddc.poll() is not None
+                if stopped and not self.closing:
+                    self.problem = "SDR not connected"
+                    log("The SDR stopped: starting it again")
+                    self.start()
+
+    def recentre(self, lnb_khz):
+        log("Moving the SDR to follow the LNB (%.0f kHz)" % lnb_khz)
+        with self.lock:
+            self.placed_khz = lnb_khz
+            self.channels.clear()
+            self.start()
+
+    def decimation(self, sr):
+        return max(1, int(self.FS // max(2.0e6, 1.35 * 1.35 * sr * 1000.0)))
+
+    def set(self, n, offset_hz, sr):
+        with self.lock:
+            self.channels[n] = (offset_hz, sr)
+            self._write()
+
+    def clear(self, n):
+        with self.lock:
+            self.channels.pop(n, None)
+            self._write()
+
+    def _write(self):
+        lines = []
+        for n, (off, sr) in sorted(self.channels.items()):
+            d = self.decimation(sr)
+            # The finder knows the frequency to a few kHz, so the filter can be tight: the
+            # neighbours (250 kHz spacing) stay out of the receiver.
+            edge = min(0.5 * 1.35 * sr * 1000 + 15e3, 0.4 * self.FS / d)
+            lines.append("%d %.0f %d %.0f %.0f\n" % (n, off, d, edge, 100e3 if sr <= 333 else 0.4 * sr * 1000))
+        with open(self.cfg + ".new", "w") as f:
+            f.writelines(lines)
+        os.replace(self.cfg + ".new", self.cfg)
+
+
+# -------------------------------------------------------------------- video for browsers
+
+class Encoders:
+    """Which H.264 encoder this PC has: tried once with a second of test picture."""
+    def __init__(self, want):
+        self.name = "x264"
+        for name in (["vaapi", "nvenc", "x264"] if want == "auto" else [want]):
+            if self._works(name):
+                self.name = name
+                break
+        else:
+            sys.exit("ffmpeg cannot make H.264 video here with encoder '%s'" % want)
+        decs = subprocess.run(["ffmpeg", "-v", "quiet", "-decoders"], capture_output=True, text=True).stdout
+        self.no_decoder = {c for c, d in (("H.266", " vvc "), ("AV1", "av1"), ("H.265", " hevc ")) if d not in decs}
+
+    @staticmethod
+    def device(name):
+        return ["-vaapi_device", "/dev/dri/renderD128"] if name == "vaapi" else []
+
+    @staticmethod
+    def upload(name):
+        return ",format=nv12,hwupload" if name == "vaapi" else ",format=yuv420p"
+
+    @staticmethod
+    def codec(name, i, kbps):
+        v = ":v:%d" % i
+        rate = ["-b" + v, "%dk" % kbps, "-maxrate" + v, "%dk" % (kbps * 5 // 4), "-bufsize" + v, "%dk" % (kbps * 2)]
+        return {"vaapi": ["-c" + v, "h264_vaapi", "-bf" + v, "0"],
+                "nvenc": ["-c" + v, "h264_nvenc", "-preset" + v, "p3", "-forced-idr" + v, "1", "-bf" + v, "0"],
+                "x264": ["-c" + v, "libx264", "-preset" + v, "veryfast", "-bf" + v, "0"]}[name] + rate
+
+    def _works(self, name):
+        cmd = (["ffmpeg", "-v", "error"] + self.device(name) +
+               ["-f", "lavfi", "-i", "testsrc=s=640x360:d=1", "-vf", "null" + self.upload(name)] +
+               self.codec(name, 0, 500) + ["-f", "null", "-"])
+        try:
+            return subprocess.run(cmd, capture_output=True, timeout=20).returncode == 0
+        except FileNotFoundError:
+            sys.exit("ffmpeg not found: sudo apt install ffmpeg")
+        except subprocess.TimeoutExpired:
+            return False
+
+
+class Video:
+    """One station's TS -> HD and ECO HLS pictures in its own folder. The TS is never held up:
+    if ffmpeg falls behind, packets are dropped here."""
+    serial = int(time.time())
+
+    def __init__(self, work, enc, conf, audio, label):
+        Video.serial += 1
+        self.sid = "%d" % Video.serial                     # new for every start: never an old cached file
+        self.dir = os.path.join(work, "live", self.sid)
+        os.makedirs(self.dir)
+        self.label = label
+        size = "scale=w='trunc(oh*dar/2)*2':h='trunc(min(%d,ih)/2)*2',setsar=1" + enc.upload(enc.name)
+        cmd = (["ffmpeg", "-hide_banner", "-loglevel", "fatal", "-nostats"] + enc.device(enc.name) +
+               ["-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err", "-analyzeduration", "3000000",
+                "-probesize", "1500000", "-f", "mpegts", "-i", "pipe:0", "-filter_complex",
+                "[0:v:0]yadif=deint=interlaced,split=2[a][b];[a]" + size % 720 + "[hd];[b]" + size % 360 + "[eco]",
+                "-map", "[hd]"] + (["-map", "0:a:0"] if audio else []) +
+               ["-map", "[eco]"] + (["-map", "0:a:0"] if audio else []) +
+               enc.codec(enc.name, 0, conf["hd_kbps"]) + enc.codec(enc.name, 1, conf["eco_kbps"]) +
+               ["-force_key_frames", "expr:gte(t,n_forced*1)", "-g", "250"] +
+               (["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a:0", "96k", "-b:a:1", "64k",
+                 "-af", "aresample=async=1000"] if audio else []) +
+               ["-max_muxing_queue_size", "1024", "-f", "hls", "-hls_time", "1", "-hls_list_size", "8",
+                "-hls_delete_threshold", "8",
+                "-hls_flags", "delete_segments+independent_segments+omit_endlist+temp_file",
+                "-hls_segment_filename", os.path.join(self.dir, "%v_%d.ts"), "-master_pl_name", "master.m3u8",
+                "-var_stream_map", "v:0,a:0,name:hd v:1,a:1,name:eco" if audio else "v:0,name:hd v:1,name:eco",
+                os.path.join(self.dir, "%v.m3u8")])
+        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                  preexec_fn=lambda: os.nice(3))
+        self.q = queue.Queue(400)
+        self.started = time.time()
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def feed(self, data):
+        try:
+            self.q.put_nowait(data)
+        except queue.Full:
+            pass
+
+    def _pump(self):
+        while True:
+            d = self.q.get()
+            if d is None:
+                break
+            try:
+                self.p.stdin.write(d)
+            except (BrokenPipeError, ValueError, OSError):
+                break
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+
+    def ready(self):
+        """Two segments of the slower picture are there: a player can start."""
+        try:
+            with open(os.path.join(self.dir, "eco.m3u8")) as f:
+                return f.read().count("#EXTINF") >= 2 and os.path.exists(os.path.join(self.dir, "master.m3u8"))
+        except OSError:
+            return False
+
+    def ended(self):
+        return self.p.poll() is not None
+
+    def stop(self):
+        # Emptied first, so the end mark always fits.
+        while True:
+            try:
+                self.q.put_nowait(None)
+                break
+            except queue.Full:
+                try:
+                    self.q.get_nowait()
+                except queue.Empty:
+                    pass
+        end(self.p)
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+# -------------------------------------------------------------------- one receiver
+
+STATUS = re.compile(rb"STATUS state=(\d) mer=(-?[\d.]+) snr=\S+ std=(\d) modcod=(-?\d+) mod=(\S*) cr=(\S*) "
+                    rb"frame=(\d) pilots=(\d) sr=(\S+) cfo=(-?[\d.]+)")
+
+
+class Receiver:
+    LOCK_S = 14                          # no picture data after this long: another symbol rate
+
+    def __init__(self, n, mon):
+        self.n, self.mon = n, mon
+        self.name = "RX " + "ABCDEFGH"[n]
+        self.track = None
+        self.lock = threading.Lock()
+        self.p = self.video = None
+        self.info = TsInfo()
+
+    def tune(self, track):
+        self.track = track
+        track.rx = self
+        self.rates = finder.rate_order(track.width)[:3]
+        self.rate_i = 0
+        self.had_picture = False
+        self._begin()
+
+    def _begin(self):
+        m, t = self.mon, self.track
+        self.sr = self.rates[self.rate_i]
+        self.mhz = t.mhz
+        self.mer = collections.deque(maxlen=5)
+        self.modcod = self.mod = ""
+        self.margin = None
+        self.right = self.wrong = False                    # its carrier: where the station is, or a neighbour's
+        self.info = TsInfo()
+        self.t0, self.last_ts = time.time(), 0.0
+        log("%s: %.3f MHz, %d kS" % (self.name, t.mhz, self.sr))
+        cap = m.cap
+        fs = cap.FS / cap.decimation(self.sr)
+        fd = os.open(cap.fifo % self.n, os.O_RDWR | os.O_NONBLOCK)
+        try:                                               # anything left from the last station
+            while os.read(fd, 1 << 20):
+                pass
+        except BlockingIOError:
+            pass
+        os.set_blocking(fd, True)
+        self.offset = m.offset_hz(t.mhz)
+        cap.set(self.n, self.offset, self.sr)
+        self.p = subprocess.Popen([tool("s2rx"), "-f", "%.0f" % fs, "--sr", str(self.sr * 1000)], stdin=fd,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                                  preexec_fn=lambda: os.nice(1))
+        os.close(fd)
+        threading.Thread(target=self._read_ts, args=(self.p,), daemon=True).start()
+        threading.Thread(target=self._read_status, args=(self.p,), daemon=True).start()
+
+    def _halt(self):
+        p, self.p = self.p, None
+        if p:
+            p.kill()
+            p.wait()
+        self._stop_video()
+
+    def _stop_video(self):
+        with self.lock:
+            v, self.video = self.video, None
+        if v:
+            v.stop()
+
+    def release(self, why):
+        self._halt()
+        self.mon.cap.clear(self.n)
+        log("%s: free (%s)" % (self.name, why))
+        self.track.rx = None
+        self.track = None
+
+    def _read_ts(self, p):
+        rest = b""
+        while True:
+            d = p.stdout.read(65536)
+            if not d:
+                return
+            d = rest + d
+            k = len(d) // 188 * 188
+            d, rest = d[:k], d[k:]
+            if not d or p is not self.p or self.wrong:
+                continue
+            self.last_ts = time.time()
+            self.info.feed(d)
+            with self.lock:
+                if self.video:
+                    self.video.feed(d)
+
+    def _read_status(self, p):
+        for line in iter(p.stderr.readline, b""):
+            g = STATUS.search(line)
+            if not g or p is not self.p:
+                continue
+            state, mer, std, mc, cfo = int(g[1]), float(g[2]), int(g[3]), int(g[4]), float(g[10])
+            if state < 1:
+                continue
+            if state == 2:
+                self.wrong = abs(cfo) > max(20e3, 0.2 * self.sr * 1000)
+                self.right = self.right or not self.wrong
+            if self.wrong:
+                continue
+            self.mer.append(mer)
+            if state == 2:
+                # The decoder's own carrier reading: closer than the spectrum can tell.
+                self.mhz = self.mon.mhz_at(self.offset + cfo)
+                if std != 1 and 1 <= mc <= 28:
+                    self.modcod = MODCODS[mc]
+                    self.margin = mer - IDEAL[mc] - DECODER_LOSS
+                else:
+                    self.modcod = ("DVB-S " if std == 1 else "") + (g[5] + b" " + g[6]).decode("ascii", "replace")
+
+    # called once a second by the monitor
+    def tick(self, now, viewers):
+        t = self.track
+        ts_age = now - self.last_ts if self.last_ts else None
+        if self.right and self.last_ts and not self.had_picture and self.info.known():
+            self.had_picture = True
+            t.tries = 0
+            log("%s: %s on %.3f MHz, %d kS %s, %s" % (self.name, self.info.service or "station", self.mhz, self.sr,
+                                                     self.modcod, self.info.video or "no picture"))
+        if self.info.service.upper().startswith("A71A"):   # the beacon, never shown
+            t.retry_at = now + 600
+            return self.release("the beacon")
+        off_air = now - t.last > 10 and (ts_age is None or ts_age > 10)
+        if off_air:
+            return self.release("off air")
+        if ts_age is None and now - self.t0 > self.LOCK_S and now - t.last < 2:
+            if self.rate_i + 1 < len(self.rates):
+                self._halt()
+                self.rate_i += 1
+                return self._begin()
+            t.tries += 1
+            t.retry_at = now + min(600, 60 * 2 ** (t.tries - 1))
+            return self.release("nothing decodes there, trying again in %d s" % (t.retry_at - now))
+        if ts_age is not None and ts_age > 6 and now - t.last < 2:   # still on the air: it changed mode, or a deep fade
+            self._halt()
+            self.rates = [self.sr] + [r for r in finder.rate_order(t.width) if r != self.sr][:2]
+            self.rate_i = 0
+            return self._begin()
+
+        # The LNB drifts over the day: move the channel before the station leaves its filter.
+        off = self.mon.offset_hz(t.mhz)
+        if ts_age is not None and now - t.last < 2 and abs(off - self.offset) > 10e3:
+            self.offset = off
+            self.mon.cap.set(self.n, off, self.sr)
+
+        # Video only while somebody watches; and again if ffmpeg gave up (the picture changed).
+        v = self.video
+        want = viewers and self.had_picture and self.info.video and self.info.video not in self.mon.enc.no_decoder
+        if v and (not want or v.ended() or v.label != self.info.layout()
+                  or (now - v.started > 25 and not v.ready())):
+            if want:
+                log("%s: starting the video again" % self.name)
+            self._stop_video()
+            v = None
+        if want and not v and ts_age is not None and ts_age < 2:
+            v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio), self.info.layout())
+            with self.lock:
+                self.video = v
+
+    def state(self, now):
+        """What the page shows, or None while there is no picture to show ("live stations only")."""
+        if not self.track or not self.had_picture:
+            return None
+        v = self.video
+        ready = bool(v and v.ready())
+        note = ""
+        if self.info.video in self.mon.enc.no_decoder:
+            note = "%s picture: this monitor cannot show it" % self.info.video
+        elif not self.info.video:
+            note = "No picture in this transmission"
+        mer = sum(self.mer) / len(self.mer) if self.mer else None
+        return {"rx": self.n, "call": self.info.service, "provider": self.info.provider, "mhz": round(self.mhz, 3),
+                "sr": self.sr, "modcod": self.modcod, "mer": None if mer is None else round(mer, 1),
+                "margin": None if self.margin is None else round(self.margin, 1), "video": self.info.video,
+                "audio": self.info.audio, "fading": now - self.last_ts > 2,
+                "live": v.sid if ready else None, "note": note}
+
+
+# -------------------------------------------------------------------- the monitor
+
+class Monitor:
+    def __init__(self, conf, file, work, lnb):
+        self.conf, self.work = conf, work
+        self.saved = os.path.join(CONF_DIR, "lnb.json")
+        self.lnb_khz = lnb if lnb is not None else float(load_json(self.saved, {}).get("lnb_error_khz", 0.0))
+        if abs(self.lnb_khz) > MAX_LNB_KHZ:
+            self.lnb_khz = 0.0
+        self.enc = Encoders(conf["encoder"])
+        log("Video encoder: %s%s" % (self.enc.name, "" if not self.enc.no_decoder else
+                                     "; this ffmpeg cannot show " + ", ".join(sorted(self.enc.no_decoder))))
+        os.makedirs(os.path.join(work, "live"))
+        self.cap = Capture(conf, file, work, self.lnb_khz)
+        self.rx = [Receiver(n, self) for n in range(max(1, min(MAX_RX, int(conf["receivers"]))))]
+        self.tracks = []
+        self.avg = None
+        self.beacon = collections.deque(maxlen=5)
+        self.beacon_ok = False
+        self.started = time.time()
+        self.cond = threading.Condition()
+        self.seq, self.spec_msg = 0, ""
+        self.viewers = 0
+        self.last_viewer = 0.0
+        self.state_msg = json.dumps({"stations": []})
+        self.last_spec = 0.0
+        threading.Thread(target=self._guard, args=(self._spectrum_loop,), daemon=True).start()
+        threading.Thread(target=self._guard, args=(self._control_loop,), daemon=True).start()
+
+    @staticmethod
+    def _guard(loop):
+        """An unexpected error is logged and the loop goes on: this runs for months unattended."""
+        import traceback
+        while True:
+            try:
+                loop()
+            except Exception:
+                traceback.print_exc()
+                time.sleep(1)
+
+    def f0(self, n):
+        """Downlink MHz of spectrum bin 0 (n bins), corrected for the LNB."""
+        return HOME_MHZ + (self.placed() - self.lnb_khz) / 1000.0 - self.cap.FS / 2e6
+
+    def placed(self):
+        # A recording cannot be re-centred: its middle is always HOME_MHZ on an exact LNB.
+        return 0.0 if self.cap.file else self.cap.placed_khz
+
+    def offset_hz(self, mhz):
+        return (mhz - HOME_MHZ) * 1e6 + (self.lnb_khz - self.placed()) * 1e3
+
+    def mhz_at(self, offset_hz):
+        return HOME_MHZ + offset_hz / 1e6 + (self.placed() - self.lnb_khz) / 1e3
+
+    def _spectrum_loop(self):
+        seen = 0
+        while True:
+            time.sleep(0.05)
+            try:
+                st = os.stat(self.cap.spec)
+                if st.st_mtime_ns == seen:
+                    continue
+                seen = st.st_mtime_ns
+                db = np.fromfile(self.cap.spec, np.float32).astype(float)
+            except OSError:
+                continue
+            if len(db) < 256 or not np.all(np.isfinite(db)):
+                continue
+            self.last_spec = time.time()
+            self.cap.problem = ""
+            p = 10 ** (db / 10)
+            self.avg = p if self.avg is None or len(self.avg) != len(p) else self.avg + 0.18 * (p - self.avg)
+            self._publish_spectrum(p)
+
+    def _publish_spectrum(self, p):
+        """The band beside the beacon, as bytes: 0 = 5 dB under the noise, 255 = 25 dB over it."""
+        n = len(p)
+        bin_khz = self.cap.FS / n / 1000
+        f0 = self.f0(n)
+        floor = finder.noise_floor(self.avg, bin_khz)
+        a = int((finder.LIVE_LO - f0) * 1000 / bin_khz)
+        b = min(n - 1, int((finder.LIVE_HI - f0) * 1000 / bin_khz))
+        lev = 10 * np.log10(p[a:b] + 1e-12) - floor[a:b]
+        out = np.clip((lev + 5) * 8.5, 0, 255).astype(np.uint8)
+        msg = json.dumps({"lo": round(f0 + a * bin_khz / 1000, 4), "hi": round(f0 + b * bin_khz / 1000, 4),
+                          "d": base64.b64encode(out.tobytes()).decode()})
+        with self.cond:
+            self.spec_msg = msg
+            self.seq += 1
+            self.cond.notify_all()
+
+    def _lnb(self):
+        """Follow the LNB with the beacon's edge: five readings that agree move the correction."""
+        n = len(self.avg)
+        e = finder.beacon_error_khz(self.avg, self.f0(n), self.cap.FS / n / 1000)
+        if e is None:
+            self.beacon.clear()
+            return
+        self.beacon.append(e)
+        if len(self.beacon) < 5 or max(self.beacon) - min(self.beacon) > 15:
+            return
+        self.beacon_ok = True
+        e = sorted(self.beacon)[2]
+        if abs(e) < 6 or abs(self.lnb_khz + e) > MAX_LNB_KHZ:
+            return
+        self.lnb_khz += e
+        for t in self.tracks:
+            t.mhz -= e / 1000.0                            # the same signals, better named
+        self.beacon.clear()
+        log("LNB error now %+.1f kHz (from the beacon)" % self.lnb_khz)
+        if not self.cap.file:
+            save_json(self.saved, {"lnb_error_khz": round(self.lnb_khz, 1)})
+            if abs(self.lnb_khz - self.cap.placed_khz) > 150:
+                for r in self.rx:
+                    if r.track:
+                        r.release("the SDR is moving")
+                self.tracks, self.avg = [], None
+                self.cap.recentre(self.lnb_khz)
+
+    def _control_loop(self):
+        while True:
+            time.sleep(1.0)
+            now = time.time()
+            if now - self.last_spec > 5:
+                self.cap.problem = self.cap.problem or "No signal from the SDR"
+                self._publish_state(now)
+                if self.avg is not None:
+                    for r in self.rx:
+                        if r.track:
+                            r.release("the SDR stopped")
+                    self.tracks, self.avg = [], None
+                continue
+            if self.avg is None:
+                continue
+            self._lnb()
+            if self.avg is None:
+                continue
+            n = len(self.avg)
+            bin_khz = self.cap.FS / n / 1000
+            found = [s for s in finder.find_stations(self.avg, self.f0(n), bin_khz, finder.LIVE_LO, finder.LIVE_HI)
+                     if not any(abs(s[0] - m) < 0.02 for m in self.conf["ignore_mhz"])]
+            self.tracks = finder.follow(self.tracks, found, now)
+            if self.viewers:
+                self.last_viewer = now
+            for r in self.rx:
+                if r.track:
+                    r.tick(now, now - self.last_viewer < 60)
+            # Wait for the beacon to place the band before tuning (10 s if it cannot be seen).
+            if self.beacon_ok or now - self.started > 10:
+                self._assign(now)
+            self._publish_state(now)
+
+    def _assign(self, now):
+        waiting = [t for t in self.tracks if t.rx is None and now - t.first >= 3 and now >= t.retry_at
+                   and now - t.last < 2]
+        waiting.sort(key=lambda t: (t.tries, t.first))     # first come, first served; nobody is bumped
+        for r in self.rx:
+            if waiting and r.track is None:
+                r.tune(waiting.pop(0))
+
+    def _publish_state(self, now):
+        shown = [s for s in (r.state(now) for r in self.rx) if s]
+        full = all(r.track for r in self.rx)
+        marks = [{"mhz": round(t.mhz, 3), "sr": finder.rate_order(t.width)[0]}
+                 for t in self.tracks if t.rx is None and full and now - t.first >= 3 and now >= t.retry_at]
+        self.state_msg = json.dumps({
+            "stations": shown, "waiting": marks, "viewers": self.viewers, "problem": self.cap.problem,
+            "eco": self.viewers > self.conf["eco_above_viewers"], "receivers": len(self.rx)})
+
+    def stop(self):
+        for r in self.rx:
+            if r.p:
+                r.p.kill()
+            if r.video:
+                r.video.stop()
+        self.cap.closing = True
+        self.cap.stop()
+
+
+# -------------------------------------------------------------------- the web server
+
+MON = None
+PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/hls.js": ("hls.light.min.js", "text/javascript"),
+         "/icon.svg": ("icon.svg", "image/svg+xml")}
+MEDIA = re.compile(r"^/live/(\d+)/(master\.m3u8|(?:hd|eco)\.m3u8|(?:hd|eco)_\d+\.ts)$")
+
+
+class Web(BaseHTTPRequestHandler):
+    """GET only, and only these paths: nothing here can tune, write or list anything."""
+    protocol_version = "HTTP/1.1"
+    server_version = "DATV-OT-web"
+    sys_version = ""
+    timeout = 30
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, body, kind, cache):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        try:
+            self._get()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True
+
+    def _get(self):
+        path = urlsplit(self.path).path
+        if path in PAGES:
+            name, kind = PAGES[path]
+            with open(os.path.join(HERE, "web", name), "rb") as f:
+                return self._send(f.read(), kind, "no-cache" if path == "/" else "max-age=3600")
+        if path == "/about":
+            c = MON.conf
+            return self._send(json.dumps({"title": c["title"], "station": c["station"], "version": VERSION,
+                                          "idle": c["idle_minutes"]}).encode(), "application/json", "no-cache")
+        if path == "/events":
+            return self._events()
+        m = MEDIA.match(path)
+        if m:
+            try:
+                with open(os.path.join(MON.work, "live", m[1], m[2]), "rb") as f:
+                    body = f.read()
+            except OSError:
+                return self.send_error(404)
+            lists = m[2].endswith(".m3u8")
+            return self._send(body, "application/vnd.apple.mpegurl" if lists else "video/mp2t",
+                              "no-cache" if lists else "public, max-age=60")
+        self.send_error(404)
+
+    def _events(self):
+        with MON.cond:
+            full = MON.viewers >= MON.conf["max_viewers"]
+            if not full:
+                MON.viewers += 1
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        if full:
+            self.wfile.write(b"event: full\ndata: {}\n\n")
+            return
+        try:
+            seq, state, sent = 0, None, 0.0
+            while True:
+                with MON.cond:
+                    MON.cond.wait_for(lambda: MON.seq != seq, 1.0)
+                    new, seq, spec = MON.seq != seq, MON.seq, MON.spec_msg
+                out = ""
+                if MON.state_msg != state or time.time() - sent > 5:
+                    state, sent = MON.state_msg, time.time()
+                    out += "event: state\ndata: %s\n\n" % state
+                if new and spec:
+                    out += "event: spec\ndata: %s\n\n" % spec
+                if out:
+                    self.wfile.write(out.encode())
+                    self.wfile.flush()
+        finally:
+            with MON.cond:
+                MON.viewers -= 1
+
+
+def main():
+    global MON
+    ap = argparse.ArgumentParser(description="DATV-OT web monitor: live QO-100 DATV stations in a browser")
+    ap.add_argument("--file", help="a signed 16-bit I/Q recording at 10 MS/s centred on 10495 MHz, instead of the SDR")
+    ap.add_argument("--port", type=int, help="web port (default: from the settings, 8080)")
+    ap.add_argument("--lnb-error-khz", type=float, help="start from this LNB error (normally learned by itself)")
+    args = ap.parse_args()
+
+    path = os.path.join(CONF_DIR, "settings.json")
+    conf = dict(DEFAULTS, **load_json(path, {}))
+    if not os.path.exists(path):
+        save_json(path, conf)
+        log("Settings written to " + path)
+    # Video in memory: a disk would be written to around the clock.
+    shm = "/dev/shm" if os.access("/dev/shm", os.W_OK) else None
+    work = tempfile.mkdtemp(prefix="datv-ot-web-", dir=shm)
+
+    def leave(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, leave)
+    try:
+        port = args.port or conf["port"]
+        try:
+            server = ThreadingHTTPServer(("0.0.0.0", port), Web)
+        except OSError as e:
+            sys.exit("Port %d cannot be used (%s): is the monitor already running?" % (port, e.strerror))
+        server.daemon_threads = True
+        MON = Monitor(conf, args.file, work, args.lnb_error_khz if args.lnb_error_khz is not None
+                      else (0.0 if args.file else None))
+        log("Open http://localhost:%d  (from another PC: this PC's address, port %d)" % (port, port))
+        server.serve_forever()
+    except KeyboardInterrupt:
+        log("Stopping")
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if MON:
+            MON.stop()
+        shutil.rmtree(work, ignore_errors=True)
+        sys.stdout.flush()
+        os._exit(0) if MON else None
+
+
+if __name__ == "__main__":
+    main()

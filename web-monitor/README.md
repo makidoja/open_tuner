@@ -1,0 +1,58 @@
+# DATV-OT web monitor
+
+A watch-only web page for the QO-100 wideband transponder. One SDRplay RSP receives the whole band;
+every station that comes on the air gets a receiver by itself (up to 8) and appears on the page with
+live video. Visitors can watch, listen and choose HD or ECO. Nothing on the page can tune.
+
+## What it needs
+
+- A 64-bit Linux PC with an AVX2 processor. For 8 stations with video: a 6-core Intel with built-in
+  graphics (i5-12500 or similar), 16 GB, a wired network.
+- An SDRplay RSP on a QO-100 dish: LNB on horizontal (18 V), its supply kept away from the RSP by a
+  DC block.
+- `sudo apt install ffmpeg python3-numpy python3-soapysdr soapysdr-tools`, the SDRplay API and
+  SoapySDRPlay3 (the same as DATV-OT's SDR kit). For Intel graphics: `sudo apt install
+  intel-media-va-driver`, and your user in the `render` group.
+
+## Run it
+
+Unpack the kit in your home folder and close DATV-OT's own SDR receiver first (one program at a time
+can use the RSP).
+
+    cd ~/datv-ot-web-monitor
+    ./monitor.py
+
+Open `http://<this PC's address>:8080`. The beacon is used to correct the LNB's frequency error; it
+is never shown. `datv-ot-web.service` starts the monitor with the PC (how: at the top of the file).
+
+Settings are in `~/.config/datv-ot-web/settings.json`, written on the first run; restart after a change.
+
+| Setting | |
+|---|---|
+| `lnb_lo_mhz` | the LNB's oscillator, 9750 |
+| `lna_state`, `if_gr` | RSP gain: 0 = most RF gain; IF gain reduction 20-59 dB, `null` = automatic |
+| `receivers` | most stations at once, 1-8 |
+| `ignore_mhz` | downlink frequencies never to tune, e.g. `[10494.98]` |
+| `max_viewers`, `eco_above_viewers` | the most viewers, and from how many everyone gets ECO |
+| `idle_minutes` | an untouched page stops its video after this long; 0 = never |
+| `encoder` | `auto`, `vaapi` (Intel / AMD), `nvenc`, `x264` (processor only) |
+
+## Before putting it on the internet
+
+It is made for your own network. The web server only answers GET requests for the page, the spectrum
+and the video, but it has no HTTPS and no limit per visitor: put a web server that has both (Caddy or
+nginx, on a rented server or at home) in front of it rather than opening port 8080 on the router.
+
+## Not yet
+
+- AV1 stations: the station is listed, without its picture.
+- H.266 needs an ffmpeg with a VVC decoder (7.1 or later).
+
+## Testing without the SDR
+
+`test/make_test_band.py` makes a band with real DVB-S2 stations; `./monitor.py --file band.s16` plays it.
+
+## Licence
+
+GPL v3. Receiver `s2rx`: based on OnAir by Kristijonas Adomaitis - https://on-air.dev - by way of
+Daniel HB9IIU's SDR-Tiouner. Video in the browser: hls.js (Apache 2.0, `web/hls.js-LICENSE.txt`).

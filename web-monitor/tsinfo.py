@@ -1,0 +1,119 @@
+"""What is inside a transport stream: service name, provider, video and audio type (PAT, PMT, SDT).
+GPL v3, M0CKE (DATV-OT)."""
+
+VIDEO = {0x01: "MPEG-1", 0x02: "MPEG-2", 0x10: "MPEG-4", 0x1B: "H.264", 0x24: "H.265", 0x33: "H.266"}
+AUDIO = {0x03: "MP2", 0x04: "MP2", 0x0F: "AAC", 0x11: "AAC", 0x81: "AC3"}
+
+
+def clean(raw):
+    """A DVB text field as plain printable text (it is shown on a web page), 32 characters at most."""
+    if raw[:1] and raw[0] < 0x20:
+        raw = raw[3:] if raw[0] == 0x10 else raw[1:]
+    text = raw.decode("utf-8", "replace") if _utf8(raw) else raw.decode("latin-1")
+    return "".join(c for c in text if c.isprintable()).strip()[:32]
+
+
+def _utf8(raw):
+    try:
+        raw.decode("utf-8")
+        return True
+    except UnicodeDecodeError:
+        return False
+
+
+class TsInfo:
+    def __init__(self):
+        self.service = self.provider = self.video = self.audio = ""
+        self.pmt_pid = None
+        self.have_pmt = False
+        self.have_sdt = False
+        self.packets = 0
+        self.part = {}                    # pid -> section bytes so far
+
+    def known(self):
+        """Enough to show the station (the name can take a second longer than the picture)."""
+        return self.have_pmt and (self.have_sdt or self.packets > 600)
+
+    def layout(self):
+        return self.video + "/" + self.audio
+
+    def feed(self, data):
+        for i in range(0, len(data) - 187, 188):
+            if data[i] != 0x47:
+                continue
+            self.packets += 1
+            pid = (data[i + 1] & 0x1F) << 8 | data[i + 2]
+            if pid in (0, 0x11) or pid == self.pmt_pid:
+                if not data[i + 1] & 0x80 and data[i + 3] & 0x10:
+                    self._packet(pid, data[i:i + 188])
+
+    def _packet(self, pid, p):
+        q = 4
+        if p[3] & 0x20:
+            q += 1 + p[4]
+        if q >= 188:
+            return
+        if p[1] & 0x40:
+            q += 1 + p[q]
+            self.part[pid] = b""
+        elif pid not in self.part:
+            return
+        sec = self.part[pid] = self.part[pid] + p[q:]
+        if len(sec) < 3:
+            return
+        need = 3 + ((sec[1] & 0x0F) << 8 | sec[2])
+        if len(sec) < need:
+            return
+        del self.part[pid]
+        try:
+            if pid == 0 and sec[0] == 0:
+                self._pat(sec[:need - 4])
+            elif pid == 0x11 and sec[0] == 0x42:
+                self._sdt(sec[:need - 4])
+            elif pid == self.pmt_pid and sec[0] == 2:
+                self._pmt(sec[:need - 4])
+        except IndexError:
+            pass                          # a damaged table: the next one is along in a moment
+
+    def _pat(self, s):
+        for i in range(8, len(s) - 3, 4):
+            if s[i] << 8 | s[i + 1]:
+                self.pmt_pid = (s[i + 2] & 0x1F) << 8 | s[i + 3]
+                return
+
+    def _pmt(self, s):
+        video = audio = ""
+        i = 12 + ((s[10] & 0x0F) << 8 | s[11])
+        while i + 5 <= len(s):
+            kind = s[i]
+            n = (s[i + 3] & 0x0F) << 8 | s[i + 4]
+            desc = s[i + 5:i + 5 + n]
+            if kind in VIDEO:
+                video = video or VIDEO[kind]
+            elif kind in AUDIO:
+                audio = audio or AUDIO[kind]
+            elif kind == 0x06:            # private data: named by its descriptors
+                if b"AV01" in desc:
+                    video = video or "AV1"
+                elif b"Opus" in desc:
+                    audio = audio or "Opus"
+                elif desc[:1] == b"\x6a":
+                    audio = audio or "AC3"
+            i += 5 + n
+        self.video, self.audio, self.have_pmt = video, audio, True
+
+    def _sdt(self, s):
+        i = 11
+        while i + 5 <= len(s):
+            end = i + 5 + ((s[i + 3] & 0x0F) << 8 | s[i + 4])
+            d = i + 5
+            while d + 2 <= end:
+                if s[d] == 0x48:
+                    pl = s[d + 3]
+                    sl = s[d + 4 + pl]
+                    self.provider = clean(s[d + 4:d + 4 + pl])
+                    self.service = clean(s[d + 5 + pl:d + 5 + pl + sl])
+                    self.have_sdt = True
+                    return
+                d += 2 + s[d + 1]
+            i = end

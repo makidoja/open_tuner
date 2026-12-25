@@ -4,7 +4,9 @@
  *   rtl_sdr -s 2400000 ... - | ddc -f 2400000 -c channels.txt -o /tmp/vwh/rx%d.iq [-i u8|s16]
  *
  * channels.txt (re-read whenever it changes), one line per active channel:
- *   <n 0..3> <offset Hz from capture centre> <decimation> <passband edge Hz>
+ *   <n 0..3> <offset Hz from capture centre> <decimation> <passband edge Hz> [<transition Hz>]
+ * (the transition: how soon after the edge the filter shuts, when neighbours must stay out; without
+ * it the filter only keeps out what would fold into the channel, which is less work)
  * A channel not listed is off.
  *
  * Each channel: mix by -offset, windowed-sinc low-pass, decimate, write complex float32 to the
@@ -29,13 +31,15 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifndef NCH                          /* the web monitor builds with -DNCH=8 */
 #define NCH 4
+#endif
 #define BLOCK 16384
 #define MAXTAPS 1024
 
 typedef struct {
     int on, decim, ntaps, fd, phase;
-    double offset, cutoff;
+    double offset, cutoff, sharp;   /* sharp: transition asked for, 0 = as wide as possible */
     double ph, w;                 /* oscillator for mixing: phase, and step per input sample */
     float taps[MAXTAPS];
     /* Mixed input, real and imaginary parts apart so the filter runs on vector instructions. */
@@ -74,6 +78,7 @@ static void design(channel *c)
     double trans = (fo - 2 * edge) * 0.9;
     if (trans < fo * 0.15) trans = fo * 0.15;
     if (trans < 10e3) trans = 10e3;
+    if (c->sharp > 0 && c->sharp < trans) trans = c->sharp;
     int n = (int)(5.5 * fs / trans) | 1;
     if (n > MAXTAPS - 1) n = (MAXTAPS - 1) | 1;
     if (c->decim == 1 && edge >= fs * 0.4) n = 1;
@@ -111,12 +116,12 @@ static void read_config(const char *path)
     char line[256];
     while (fgets(line, sizeof line, f)) {
         int n, decim;
-        double off, cut;
-        if (sscanf(line, "%d %lf %d %lf", &n, &off, &decim, &cut) != 4) continue;
+        double off, cut, sharp = 0;
+        if (sscanf(line, "%d %lf %d %lf %lf", &n, &off, &decim, &cut, &sharp) < 4) continue;
         if (n < 0 || n >= NCH || decim < 1) continue;
         channel *c = &ch[n];
         seen[n] = 1;
-        if (c->on && c->decim == decim && c->cutoff == cut) {
+        if (c->on && c->decim == decim && c->cutoff == cut && c->sharp == sharp) {
             if (c->offset != off) {              /* retune: keep the filter, move the oscillator */
                 c->offset = off;
                 c->w = -2 * M_PI * off / fs;
@@ -129,6 +134,7 @@ static void read_config(const char *path)
         c->offset = off;
         c->decim = decim;
         c->cutoff = cut;
+        c->sharp = sharp;
         design(c);
         fprintf(stderr, "ddc: channel %d offset %+.0f Hz, /%d, cutoff %.0f Hz, %d taps\n", n, off, decim, cut, c->ntaps);
     }

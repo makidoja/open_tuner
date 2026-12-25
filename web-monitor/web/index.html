@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QO-100 Wideband Monitor</title>
+<link rel="icon" href="icon.svg">
+<style>
+/* DATV-OT's own colours (LTheme.cs) */
+:root{color-scheme:dark;--bg:#07111d;--surface:#0d1c2d;--surface2:#12263c;--panel:#0a1726;--border:#25435e;--accent:#1c8bfd;
+--green:#28de7e;--greenfill:#115b3b;--amber:#f0aa28;--red:#ff6363;--text:#f2f7fc;--muted:#8ea5be}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.45 "Segoe UI","Noto Sans",Ubuntu,Cantarell,system-ui,sans-serif;padding:8px;min-height:100vh;display:flex;flex-direction:column;gap:8px}
+button{font:600 12px/1 inherit;font-family:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:3px;padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}button.on{background:var(--accent);border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header,footer,.spec,.tile,.empty{background:var(--surface);border-radius:4px}
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap}
+header img{width:30px;height:30px}
+h1{font-size:18px;font-weight:600}header .sub{color:var(--muted);margin-right:auto}
+.seg{display:flex}.seg button:first-child{border-radius:3px 0 0 3px}.seg button:last-child{border-radius:0 3px 3px 0;border-left:0}
+.spec{padding:8px 10px 6px}.spec canvas{display:block;width:100%;height:190px}
+main{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));flex:1;align-content:start}
+.tile{overflow:hidden;display:flex;flex-direction:column;border:1px solid transparent}
+.head{display:flex;align-items:center;gap:8px;padding:7px 10px;min-width:0}
+.head .rx{font-size:16px;font-weight:600;color:var(--c);white-space:nowrap}
+.head .call{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.badge{font-size:12px;font-weight:600;padding:4px 10px;border-radius:3px;background:var(--greenfill);color:var(--green);white-space:nowrap}
+.badge.fade{background:var(--surface2);color:var(--amber)}
+.icon{background:none;border-color:transparent;padding:0;width:32px;height:30px;display:grid;place-items:center;flex:none}
+.icon:hover{background:var(--surface2);border-color:transparent}.icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.icon .off{stroke:var(--red);stroke-width:2.2}.icon.sound .off{display:none}.icon:not(.sound) .wave{display:none}
+.view{position:relative;background:#000;aspect-ratio:16/9}
+.view video{width:100%;height:100%;display:block;object-fit:contain}
+.msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:16px;color:var(--muted);font-size:14px}
+.info{background:var(--panel);border-top:1px solid var(--border);padding:8px 10px;display:grid;grid-template-columns:auto 1fr 1fr;gap:2px 16px;align-items:center}
+.freq{font-size:20px;font-weight:600;white-space:nowrap;grid-row:span 2}
+.freq small{font-size:12px;color:var(--muted);font-weight:400}
+.meter b{font-weight:600;font-size:12.5px;white-space:nowrap}.bar{height:8px;background:var(--surface2);border-radius:2px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .5s}.bar.m i{background:var(--green)}
+.line{grid-column:2/4;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{grid-column:1/-1;text-align:center;padding:56px 16px;color:var(--muted)}.empty strong{display:block;color:var(--text);font-size:18px;font-weight:600;margin-bottom:6px}
+footer{display:flex;gap:6px 18px;flex-wrap:wrap;padding:8px 14px;color:var(--muted);font-size:12px}footer a{color:var(--muted)}footer #link{color:var(--green)}footer #link.bad{color:var(--amber)}
+#pause{position:fixed;inset:0;background:rgba(7,17,29,.88);display:grid;place-items:center;z-index:9;text-align:center}#pause[hidden]{display:none}
+#pause div{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:28px 36px;max-width:420px}#pause p{margin:0 0 18px;font-size:15px}
+body.only header,body.only .spec,body.only footer{display:none}
+@media(max-width:760px){main{--cols:1!important}.spec canvas{height:150px}.info{gap:2px 12px}header .sub{flex-basis:100%;order:9}h1{margin-right:auto}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt=""><h1>DATV-OT</h1><span class="sub" id="title">QO-100 Wideband Monitor</span>
+  <span class="seg" role="group" aria-label="Picture quality"><button id="hd" class="on" aria-pressed="true">HD</button><button id="eco" aria-pressed="false">ECO</button></span>
+</header>
+<section class="spec"><canvas id="sp" role="img" aria-label="Live spectrum of the QO-100 wideband transponder"></canvas></section>
+<main id="tiles"></main>
+<footer><span id="link" class="bad">● Connecting…</span><span id="count"></span><span id="watch"></span>
+<span style="margin-left:auto">DATV-OT by M0CKE · receiver based on <a href="https://on-air.dev" rel="noopener">OnAir</a> by Kristijonas Adomaitis</span></footer>
+<div id="pause" hidden><div><p id="pausetext"></p><button id="resume" class="on">RESUME</button></div></div>
+<script src="hls.js"></script>
+<script>
+'use strict';
+const COL=['#28de7e','#f0c828','#5abeff','#f078c8','#ff8e48','#c280ff','#40d6e6','#e1e6eb'];   // as DATV-OT's RX A-H
+const $=id=>document.getElementById(id), rxName=n=>'RX '+'ABCDEFGH'[n];
+const only=new URLSearchParams(location.search).get('rx');
+if(only!==null)document.body.classList.add('only');
+let quality='hd',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,soundOn=null;
+try{if(localStorage.quality==='eco')quality='eco'}catch(e){}
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function icon(paths,title){const b=el('button','icon');b.title=title;b.setAttribute('aria-label',title);
+  b.innerHTML='<svg viewBox="0 0 22 22" aria-hidden="true">'+paths+'</svg>';return b}
+
+class Tile{
+  constructor(rx){
+    this.rx=rx;this.sid=null;
+    const r=this.root=el('article','tile');r.style.setProperty('--c',COL[rx]);
+    const h=el('div','head');this.badge=el('span','badge','LOCKED');this.call=el('span','call');
+    this.snd=icon('<path d="M2 8h4l5-4v14l-5-4H2z"/><path class="wave" d="M14 7.5a5 5 0 0 1 0 7M16.5 5a8.5 8.5 0 0 1 0 12"/><path class="off" d="M14 8l5 6M19 8l-5 6"/>','Sound on or off');
+    this.pop=icon('<path d="M12 3h7v7M19 3l-9 9M16 13v6H3V6h6"/>','Open in its own window');
+    this.fs=icon('<path d="M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5"/>','Full screen');
+    h.append(el('span','rx',rxName(rx)),this.badge,this.call,this.snd);if(only===null)h.append(this.pop);h.append(this.fs);
+    this.view=el('div','view');this.v=el('video');this.v.muted=true;this.v.autoplay=true;this.v.playsInline=true;
+    this.msg=el('div','msg','Starting the picture…');this.view.append(this.v,this.msg);
+    const i=el('div','info');this.freq=el('div','freq');
+    const meter=(c)=>{const d=el('div','meter'),b=el('b'),w=el('div','bar'+c),f=el('i');w.append(f);d.append(b,w);i.append(d);return{b,f}};
+    i.append(this.freq);this.mer=meter('');this.mar=meter(' m');this.line=el('div','line');i.append(this.line);
+    r.append(h,this.view,i);
+    this.snd.onclick=()=>setSound(soundOn===rx?null:rx);
+    this.pop.onclick=()=>open('?rx='+rx,'datvot'+rx,'width=860,height=620');
+    this.fs.onclick=()=>document.fullscreenElement?document.exitFullscreen():(this.view.requestFullscreen?this.view.requestFullscreen():this.v.webkitEnterFullscreen&&this.v.webkitEnterFullscreen());
+    this.view.ondblclick=()=>this.fs.click();
+    this.v.addEventListener('playing',()=>{this.msg.hidden=true;this.msg.style.display='none'});
+  }
+  say(t){this.msg.textContent=t;this.msg.style.display=''}
+  update(s){
+    this.call.textContent=s.call||'Unknown station';this.call.title=s.provider||'';
+    this.badge.textContent=s.fading?'FADING':'LOCKED';this.badge.classList.toggle('fade',s.fading);
+    this.freq.replaceChildren(document.createTextNode(s.mhz.toFixed(3)+' '),el('small','','MHz'));
+    const f=x=>x==null?'—':x.toFixed(1);
+    this.mer.b.textContent='MER '+f(s.mer)+' dB';this.mer.f.style.width=Math.max(0,Math.min(100,(s.mer||0)*5))+'%';
+    this.mar.b.textContent='Margin '+f(s.margin)+' dB';this.mar.f.style.width=Math.max(0,Math.min(100,(s.margin||0)/15*100))+'%';
+    this.line.textContent=[s.sr+' kS',s.modcod,s.video,s.audio].filter(Boolean).join('  ·  ');
+    this.snd.style.visibility=s.audio?'':'hidden';
+    if(s.note){this.stop();this.say(s.note)}
+    else if(s.live!==this.sid){this.stop();if(s.live)this.play(s.live);else this.say('Starting the picture…')}
+  }
+  play(sid){
+    this.sid=sid;this.say('Starting the picture…');const url='live/'+sid+'/master.m3u8';
+    if(window.Hls&&Hls.isSupported()){
+      const h=this.h=new Hls({liveSyncDurationCount:3,liveMaxLatencyDurationCount:8,maxBufferLength:10,backBufferLength:10,enableWorker:true});
+      h.on(Hls.Events.MANIFEST_PARSED,()=>{this.setLevel();this.v.play().catch(()=>{})});
+      h.on(Hls.Events.ERROR,(e,d)=>{if(!d.fatal||this.h!==h)return;
+        if(d.type===Hls.ErrorTypes.MEDIA_ERROR)h.recoverMediaError();else setTimeout(()=>{if(this.h===h){this.stop();this.play(sid)}},2000)});
+      h.loadSource(url);h.attachMedia(this.v);
+    }else{this.v.src=url.replace('master',forceEco?'eco':quality);this.v.play().catch(()=>{})}
+  }
+  setLevel(){if(!this.h||!this.h.levels.length)return;   // hls.js keeps levels in order of bit rate: ECO first
+    const n=(forceEco||quality==='eco')?0:this.h.levels.length-1;if(this.h.nextLevel!==n)this.h.nextLevel=n}
+  stop(){this.sid=null;if(this.h){const h=this.h;this.h=null;h.destroy()}this.v.removeAttribute('src');this.v.load()}
+}
+function setSound(rx){soundOn=rx;for(const t of tiles.values()){const on=t.rx===rx;t.v.muted=!on;t.snd.classList.toggle('sound',on);t.snd.setAttribute('aria-pressed',on)}}
+
+function render(){
+  const list=state.stations.filter(s=>only===null||s.rx===+only),ids=new Set(list.map(s=>s.rx)),box=$('tiles');
+  for(const[rx,t]of tiles)if(!ids.has(rx)){t.stop();t.root.remove();tiles.delete(rx);if(soundOn===rx)soundOn=null}
+  for(const s of list){let t=tiles.get(s.rx);
+    if(!t){t=new Tile(s.rx);tiles.set(s.rx,t);const after=[...tiles.keys()].filter(k=>k>s.rx).sort((a,b)=>a-b)[0];
+      box.insertBefore(t.root,after===undefined?null:tiles.get(after).root)}
+    t.update(s)}
+  const n=list.length;box.style.setProperty('--cols',n<=1?1:n<=4?2:n<=6?3:4);
+  box.style.maxWidth=n===1&&only===null?'1000px':'';box.style.width='100%';box.style.margin=n===1?'0 auto':'';
+  let e=box.querySelector('.empty');
+  if(!n){if(!e){e=el('div','empty');e.append(el('strong'),el('span'));box.append(e)}
+    const[a,b]=state.problem?['The receiver is off line',state.problem+'. It comes back by itself.']:
+      only!==null?['This station has gone','Close this window, or leave it open for the next one on this receiver.']:
+      ['No stations on the air','Each one appears here by itself when it starts transmitting.'];
+    e.firstChild.textContent=a;e.lastChild.textContent=b}
+  else if(e)e.remove();
+  if(state.eco!==forceEco){forceEco=!!state.eco;for(const t of tiles.values())t.setLevel()}
+  showQuality();
+  $('count').textContent=n+(n===1?' station':' stations')+' on the air'+((state.waiting||[]).length?', '+state.waiting.length+' waiting for a receiver':'');
+  $('watch').textContent=state.viewers==null?'':state.viewers+(state.viewers===1?' viewer':' viewers');
+}
+function showQuality(){const eco=forceEco||quality==='eco';$('eco').classList.toggle('on',eco);$('hd').classList.toggle('on',!eco);
+  $('eco').setAttribute('aria-pressed',eco);$('hd').setAttribute('aria-pressed',!eco);
+  $('hd').disabled=forceEco;$('hd').title=forceEco?'Many viewers now: everyone gets the ECO picture':'720 lines';$('eco').title='360 lines, about a quarter of the data'}
+function setQuality(q){quality=q;try{localStorage.quality=q}catch(e){}for(const t of tiles.values())t.setLevel();showQuality()}
+$('hd').onclick=()=>setQuality('hd');$('eco').onclick=()=>setQuality('eco');
+
+/* spectrum, drawn as DATV-OT draws it */
+const BANDS=[[10492.5,10497,'WIDE & NARROW DATV','WIDE & NARROW','28,139,253'],[10497,10499.5,'NARROW DATV  (333 kS and below)','NARROW','40,222,126']];
+const cv=$('sp'),g=cv.getContext('2d');
+function draw(){
+  const w=cv.clientWidth,h=cv.clientHeight,d=devicePixelRatio||1;if(!w)return;
+  if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+  g.setTransform(d,0,0,d,0,0);g.fillStyle='#0d1c2d';g.fillRect(0,0,w,h);
+  const top=0,bot=h-18,band=16,base=bot-band;g.fillStyle='#040a12';g.fillRect(0,top,w,bot-top);
+  const lo=spec?spec.lo:10492.45,hi=spec?spec.hi:10499.6,X=m=>(m-lo)/(hi-lo)*w,F='"Segoe UI","Noto Sans",Ubuntu,system-ui,sans-serif';
+  g.textBaseline='top';g.lineWidth=1;
+  for(let m=Math.ceil(lo);m<=hi;m++){const x=Math.round(X(m))+.5;g.strokeStyle='rgba(142,165,190,.22)';g.setLineDash([2,3]);g.beginPath();g.moveTo(x,top);g.lineTo(x,base);g.stroke();
+    g.fillStyle='#8ea5be';g.font='11px '+F;g.textAlign='center';g.fillText(m,Math.max(18,Math.min(w-18,x)),bot+4)}
+  g.setLineDash([]);
+  const Y=v=>base-v/255*(base-top-6);
+  if(shown){const n=shown.length,gr=g.createLinearGradient(0,top,0,base);gr.addColorStop(0,'rgba(60,140,230,.86)');gr.addColorStop(1,'rgba(20,60,140,.78)');
+    g.beginPath();g.moveTo(0,base);for(let i=0;i<n;i++)g.lineTo(i/(n-1)*w,Y(shown[i]));g.lineTo(w,base);g.closePath();g.fillStyle=gr;g.fill()}
+  else{g.fillStyle='#8ea5be';g.font='600 12px '+F;g.textAlign='left';g.fillText('Waiting for the spectrum…',14,12)}
+  for(const[a,b,name,short,c]of BANDS){const x0=X(a),x1=X(b);g.fillStyle='rgba('+c+',.22)';g.fillRect(x0+1,base,x1-x0-2,band);g.fillStyle='rgba('+c+',.8)';g.fillRect(x0+1,base,x1-x0-2,2);
+    g.font='600 10px '+F;g.textAlign='center';g.fillStyle='rgba(242,247,252,.92)';const t=g.measureText(name).width<x1-x0-6?name:short;g.fillText(t,(x0+x1)/2,base+4)}
+  const tag=(m,sr,text,c,row)=>{const x=X(m),y=top+4+row*17,half=(X(lo+sr/1000)-X(lo))/2;
+    g.fillStyle=c;g.globalAlpha=.9;g.fillRect(x-half,base-2,half*2,2);g.globalAlpha=.55;g.fillRect(x-.75,y+13,1.5,Math.max(0,base-y-15));g.globalAlpha=1;
+    g.font='600 12px '+F;const tw=g.measureText(text).width;let tx=Math.max(3,Math.min(w-tw-3,x-tw/2));
+    g.fillStyle='rgba(4,10,18,.78)';g.fillRect(tx-4,y-2,tw+8,16);g.fillStyle=c;g.textAlign='left';g.fillText(text,tx,y)};
+  const marks=[...state.stations.map(s=>({m:s.mhz,sr:s.sr,t:(s.rx==null?'':'ABCDEFGH'[s.rx]+'  ')+(s.call||s.mhz.toFixed(3)),c:COL[s.rx]})),
+    ...(state.waiting||[]).map(s=>({m:s.mhz,sr:s.sr,t:'waiting',c:'#8ea5be'}))].sort((a,b)=>a.m-b.m);
+  const ends=[];g.font='600 12px '+F;
+  for(const k of marks){const half=g.measureText(k.t).width/2+6;let row=0;while(ends[row]>X(k.m)-half)row++;ends[row]=X(k.m)+half;tag(k.m,k.sr,k.t,k.c,Math.min(row,4))}
+}
+addEventListener('resize',draw);
+
+function connect(){
+  if(es)es.close();
+  es=new EventSource('events');
+  es.addEventListener('state',e=>{lastData=Date.now();state=JSON.parse(e.data);render();const l=$('link');l.textContent=state.problem?'● '+state.problem:'● Live';l.classList.toggle('bad',!!state.problem)});
+  es.addEventListener('spec',e=>{const s=JSON.parse(e.data),b=atob(s.d),n=b.length;if(!shown||shown.length!==n)shown=Float32Array.from({length:n},(_,i)=>b.charCodeAt(i));
+    else for(let i=0;i<n;i++)shown[i]+=.45*(b.charCodeAt(i)-shown[i]);spec=s;draw()});
+  es.addEventListener('full',()=>pause('The monitor has as many viewers as it can serve. Please try again in a few minutes.'));
+  es.onerror=()=>{const l=$('link');l.textContent='● Reconnecting…';l.classList.add('bad');if(es&&es.readyState===2){es=null;setTimeout(()=>{if($('pause').hidden)connect()},3000)}};
+}
+function pause(text){if(es){es.close();es=null}for(const t of tiles.values())t.stop();$('pausetext').textContent=text;$('pause').hidden=false;$('resume').focus()}
+$('resume').onclick=()=>{$('pause').hidden=true;lastTouch=Date.now();connect()};
+for(const e of['pointermove','pointerdown','keydown','scroll','touchstart'])addEventListener(e,()=>lastTouch=Date.now(),{passive:true});
+setInterval(()=>{if($('pause').hidden&&idleMs>0&&Date.now()-lastTouch>idleMs)pause('Still watching? The video stopped to save bandwidth.')},5000);
+fetch('about').then(r=>r.json()).then(a=>{$('title').textContent=[a.title,a.station].filter(Boolean).join('  ·  ');document.title=a.title;idleMs=a.idle*60e3}).catch(()=>{});
+showQuality();draw();render();connect();
+</script>
+</body>
+</html>

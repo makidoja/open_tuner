@@ -1,0 +1,13 @@
+# Runs the monitor at every start of the PC, as your own user:
+#   mkdir -p ~/.config/systemd/user && cp datv-ot-web.service ~/.config/systemd/user/
+#   systemctl --user enable --now datv-ot-web && loginctl enable-linger
+[Unit]
+Description=DATV-OT web monitor
+
+[Service]
+ExecStart=%h/datv-ot-web-monitor/monitor.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
