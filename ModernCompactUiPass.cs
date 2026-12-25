@@ -9,7 +9,7 @@ namespace opentuner
     {
         private static bool attached;
         // Terrestrial DATV uses higher rates (e.g. 4000 kS repeaters in VK); any rate can also be typed.
-        private static readonly int[] SymbolRates = { 66, 125, 250, 333, 500, 1000, 1500, 2000, 3000, 4000 };
+        private static readonly int[] SymbolRates = { 33, 66, 125, 250, 333, 500, 1000, 1500, 2000, 3000, 4000 };
         private static Panel spectrumCard;
         private static PictureBox spectrumProxy;
         private static Button connectButton;

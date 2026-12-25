@@ -140,7 +140,7 @@ namespace opentuner.MediaSources.WinterHill
             switch (contextMenuStrip.SourceControl.Name)
             {
                 case "symbol_rate":
-                    uint[] symbol_rates = new uint[] { 2000, 1500, 1000, 500, 333, 250, 125, 66 };
+                    uint[] symbol_rates = new uint[] { 2000, 1500, 1000, 500, 333, 250, 125, 66, 33 };
                     foreach (uint rate in symbol_rates)
                         contextMenuStrip.Items.Add(ConfigureMenuItem(rate.ToString(), LongmyndPropertyCommands.SETSYMBOLRATE, new int[] { (int)contextMenuStrip.SourceControl.Tag, (int)rate }));
                     break;
