@@ -36,6 +36,7 @@ import numpy as np
 
 import calibrate
 import finder
+import gain
 from tsinfo import TsInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -70,7 +71,6 @@ MODCODS = ["", "QPSK 1/4", "QPSK 1/3", "QPSK 2/5", "QPSK 1/2", "QPSK 3/5", "QPSK
            "32APSK 3/4", "32APSK 4/5", "32APSK 5/6", "32APSK 8/9", "32APSK 9/10"]
 IDEAL = [0, -2.35, -1.24, -0.30, 1.00, 2.23, 3.10, 4.03, 4.68, 5.18, 6.20, 6.42, 5.50, 6.62, 7.91, 9.35, 10.69,
          10.98, 8.97, 10.21, 11.03, 11.61, 12.89, 13.13, 12.73, 13.64, 14.28, 15.69, 16.05]
-DECODER_LOSS = 1.0                       # as DATV-OT's SDR receiver
 
 
 def log(msg):
@@ -458,7 +458,7 @@ class Receiver:
                 self.mhz = self.mon.mhz_at(self.offset + cfo)
                 if std != 1 and 1 <= mc <= 28:
                     self.modcod = MODCODS[mc]
-                    self.margin = mer - IDEAL[mc] - DECODER_LOSS
+                    self.margin = mer - IDEAL[mc]        # as DATV-OT shows it for a PicoTuner
                 else:
                     self.modcod = ("DVB-S " if std == 1 else "") + (g[5] + b" " + g[6]).decode("ascii", "replace")
 
@@ -865,6 +865,7 @@ def main():
     ap.add_argument("--port", type=int, help="web port (default: from the settings, 8080)")
     ap.add_argument("--lnb-error-khz", type=float, help="start from this LNB error (normally learned by itself)")
     ap.add_argument("--calibrate", action="store_true", help="measure the SDR's own passband, once (a minute)")
+    ap.add_argument("--best-gain", action="store_true", help="find the SDR gain that receives best and save it")
     args = ap.parse_args()
     global HOME_MHZ
     if args.file:
@@ -875,8 +876,10 @@ def main():
     if not os.path.exists(path):
         save_json(path, conf)
         log("Settings written to " + path)
+    lnb = float(load_json(os.path.join(CONF_DIR, "lnb.json"), {}).get("lnb_error_khz", 0.0))
+    if args.best_gain:
+        return gain.run(conf, tool("soapy_rx.py"), lnb, path)
     if args.calibrate:
-        lnb = float(load_json(os.path.join(CONF_DIR, "lnb.json"), {}).get("lnb_error_khz", 0.0))
         return calibrate.run(conf, tool("soapy_rx.py"), (HOME_MHZ - conf["lnb_lo_mhz"]) * 1e6 + lnb * 1e3,
                              os.path.join(CONF_DIR, "passband.json"))
     # Video in memory: a disk would be written to around the clock.

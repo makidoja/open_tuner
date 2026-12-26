@@ -3,6 +3,7 @@
 #   ./setup.sh             install what is missing, build the SDRplay module, start at every boot
 #   ./setup.sh check       test this PC: processor, SDRplay speed, video encoder (changes nothing)
 #   ./setup.sh calibrate   measure the SDRplay's own filter once, LNB connected (a minute)
+#   ./setup.sh gain        find the SDRplay gain that receives best, LNB connected (two minutes)
 #   ./setup.sh headless    from the next restart: no desktop, never sleeps, lid can be shut
 #   ./setup.sh desktop     undo headless
 #   ./setup.sh tunnel USER@SERVER [SSH-PORT]    link this PC to the relay on your VPS (vps/)
@@ -203,12 +204,21 @@ calibrate() {
     return $r
 }
 
+best_gain() {
+    echo "Finding the best gain, on the beacon (leave the LNB connected):"
+    systemctl --user stop datv-ot-web 2>/dev/null; sleep 3
+    python3 "$HOME_DIR/monitor.py" --best-gain; local r=$?
+    systemctl --user start datv-ot-web && ok "the monitor is running again"
+    return $r
+}
+
 case "${1:-}" in
     calibrate) calibrate ;;
+    gain) best_gain ;;
     tunnel) shift; tunnel "$@" ;;
     "") install_all ;;
     check) processor; encoder; radio; echo; [ $FAILED = 0 ] && echo "All good." || echo "Some checks failed (above)."; exit $FAILED ;;
     headless) headless ;;
     desktop) desktop ;;
-    *) sed -n '2,10p' "$0"; exit 2 ;;
+    *) sed -n '2,11p' "$0"; exit 2 ;;
 esac
