@@ -46,6 +46,10 @@ typedef struct {
     float hr[MAXTAPS + BLOCK], hi[MAXTAPS + BLOCK];
     int nhist;
     float complex out[BLOCK];
+    /* Second filter, only when a sharp one is asked for: after the decimation, where the same
+       sharpness takes a fraction of the work. */
+    int ntaps2, nhist2;
+    float taps2[MAXTAPS], hr2[MAXTAPS + BLOCK], hi2[MAXTAPS + BLOCK];
     /* Own buffer in front of the pipe: leandvb stops reading while its LDPC helper works
        through a batch, longer than a pipe (1 MB = 0.1 s at 1.2 MS/s) can hold. */
     char *ring;
@@ -68,6 +72,23 @@ static double fs;
 static const char *outfmt;
 static int blocking;                /* -b: wait for slow readers (tests with files) */
 
+static int lowpass(float *taps, double rate, double edge, double trans)
+{
+    /* Blackman-windowed sinc: flat to edge, shut at edge + trans. */
+    int n = (int)(5.5 * rate / trans) | 1;
+    if (n > MAXTAPS - 1) n = (MAXTAPS - 1) | 1;
+    double fc = (edge + trans / 2) / rate, sum = 0;
+    for (int i = 0; i < n; i++) {
+        double m = i - (n - 1) / 2.0;
+        double s = m == 0 ? 2 * fc : sin(2 * M_PI * fc * m) / (M_PI * m);
+        double w = 0.42 - 0.5 * cos(2 * M_PI * i / (n - 1)) + 0.08 * cos(4 * M_PI * i / (n - 1));
+        taps[i] = (float)(s * w);
+        sum += s * w;
+    }
+    for (int i = 0; i < n; i++) taps[i] /= (float)sum;
+    return n;
+}
+
 static void design(channel *c)
 {
     /* Blackman-windowed sinc. c->cutoff is the passband edge: the signal must pass flat up to it.
@@ -78,7 +99,10 @@ static void design(channel *c)
     double trans = (fo - 2 * edge) * 0.9;
     if (trans < fo * 0.15) trans = fo * 0.15;
     if (trans < 10e3) trans = 10e3;
-    if (c->sharp > 0 && c->sharp < trans) trans = c->sharp;
+    c->ntaps2 = c->sharp > 0 && c->sharp < trans ? lowpass(c->taps2, fo, edge, c->sharp) : 0;
+    c->nhist2 = c->ntaps2 ? c->ntaps2 - 1 : 0;
+    memset(c->hr2, 0, sizeof c->hr2);
+    memset(c->hi2, 0, sizeof c->hi2);
     int n = (int)(5.5 * fs / trans) | 1;
     if (n > MAXTAPS - 1) n = (MAXTAPS - 1) | 1;
     if (c->decim == 1 && edge >= fs * 0.4) n = 1;
@@ -136,7 +160,7 @@ static void read_config(const char *path)
         c->cutoff = cut;
         c->sharp = sharp;
         design(c);
-        fprintf(stderr, "ddc: channel %d offset %+.0f Hz, /%d, cutoff %.0f Hz, %d taps\n", n, off, decim, cut, c->ntaps);
+        fprintf(stderr, "ddc: channel %d offset %+.0f Hz, /%d, cutoff %.0f Hz, %d+%d taps\n", n, off, decim, cut, c->ntaps, c->ntaps2);
     }
     fclose(f);
     for (int n = 0; n < NCH; n++)
@@ -195,10 +219,29 @@ FAST static int mix_filter(channel *c, const float *inr, const float *ini, int c
     return nout;
 }
 
+/* The second filter, over c->out in place: the same number of samples out as in. */
+FAST static void sharpen(channel *c, int count)
+{
+    int n = c->ntaps2, h = c->nhist2;
+    float *xr = c->hr2, *xi = c->hi2;
+    const float *t = c->taps2, *o = (const float *)c->out;
+    for (int i = 0; i < count; i++) { xr[h + i] = o[2 * i]; xi[h + i] = o[2 * i + 1]; }
+    for (int i = 0; i < count; i++) {
+        const float *pr = xr + i, *pi = xi + i;
+        float ar = 0, ai = 0;
+#pragma omp simd reduction(+:ar,ai)
+        for (int k = 0; k < n; k++) { ar += pr[k] * t[k]; ai += pi[k] * t[k]; }
+        c->out[i] = ar + I * ai;
+    }
+    memmove(xr, xr + count, sizeof(float) * h);
+    memmove(xi, xi + count, sizeof(float) * h);
+}
+
 static void process(channel *c, const float *inr, const float *ini, int count)
 {
     int nout = mix_filter(c, inr, ini, count);
     if (nout == 0) return;
+    if (c->ntaps2) sharpen(c, nout);
     if (c->fd < 0) {
         char path[512];
         snprintf(path, sizeof path, outfmt, (int)(c - ch));

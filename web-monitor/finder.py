@@ -31,6 +31,30 @@ def noise_floor(p, bin_khz):
     return smooth(np.interp(np.arange(len(db)), at, loc), 4 * step) + 0.25
 
 
+def station_shape(s, i, j, bin_khz):
+    """Does the block in bins i..j look like a DATV signal: a flat top with steep sides? A hump of
+    interference, or a slice of its slope, does not (and each one would keep a receiver busy)."""
+    n = j - i + 1
+    if n < 8:
+        return True                                        # too narrow to tell
+    db = 10 * np.log10(smooth(s, max(3, n // 12))[i:j + 1] + 1e-3)
+    core = db[n // 6:n - n // 6]
+    x = np.linspace(-0.5, 0.5, len(core))
+    tilt = abs(np.polyfit(x, core, 1)[0])
+    if tilt > 3.0 or np.percentile(core, 95) - np.percentile(core, 5) > 4.0:
+        return False
+    # DATV rolls off within 0.35 of its width at most; a rounded hump, and a slice of its slope, do
+    # not: they are still well up a quarter of their width beyond the half power points.
+    top = 10 ** (np.median(core) / 10)
+    block = smooth(s, 5)
+    if np.count_nonzero(block[i:j + 1] > 0.7 * top) < 0.8 * n:
+        return False
+    reach = max(10, int(0.3 * n))
+    left, right = block[max(0, i - reach):i], block[j + 1:j + 1 + reach]
+    # One steep side will do: on the other a neighbour may stand right beside it.
+    return any(len(side) < 4 or side.min() < 0.33 * top for side in (left, right))
+
+
 def find_stations(p, f0_mhz, bin_khz, lo_mhz, hi_mhz):
     """p: power per bin (linear, averaged about 1.5 s), bin 0 at f0_mhz. Returns [(centre MHz, width kHz,
     level dB)], width at half power (= symbol rate), for stations centred inside lo..hi."""
@@ -40,7 +64,9 @@ def find_stations(p, f0_mhz, bin_khz, lo_mhz, hi_mhz):
 
     def carve(a, b, depth=0):
         """Station(s) in bins a..b-1: the one at the peak, then whatever is left beside it."""
-        if (b - a) * bin_khz < 18 or depth > 12:
+        # What is left beside a bigger block, with no gap between, must be wide enough to be a
+        # station: thin strips there are the block's own slope.
+        if (b - a) * bin_khz < (60 if depth else 18) or depth > 12:
             return
         part = smooth(s[a:b], 5) if b - a > 12 else s[a:b]
         k = a + int(np.argmax(part))
@@ -62,7 +88,7 @@ def find_stations(p, f0_mhz, bin_khz, lo_mhz, hi_mhz):
         width = (j - i + 1) * bin_khz
         centre = f0_mhz + (i + j) / 2.0 * bin_khz / 1000
         level = float(np.median(s[i:j + 1]))
-        if width >= 18 and lo_mhz <= centre <= hi_mhz:
+        if width >= (60 if depth else 18) and lo_mhz <= centre <= hi_mhz and station_shape(s, i, j, bin_khz):
             out.append((centre, width, 10 * math.log10(level + 1e-9)))
         skirt = int(0.2 * width / bin_khz) + 2             # its roll-off belongs to it
         carve(a, i - skirt, depth + 1)

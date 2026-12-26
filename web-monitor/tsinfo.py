@@ -21,6 +21,28 @@ def _utf8(raw):
         return False
 
 
+def _crc_table():
+    out = []
+    for i in range(256):
+        c = i << 24
+        for _ in range(8):
+            c = (c << 1 ^ 0x04C11DB7 if c & 0x80000000 else c << 1) & 0xFFFFFFFF
+        out.append(c)
+    return out
+
+
+_CRC = _crc_table()
+
+
+def crc_good(section):
+    """MPEG section check: 0 over the whole section. Without it a table damaged by a fade reads as a
+    station with no picture, or with a nonsense name."""
+    c = 0xFFFFFFFF
+    for b in section:
+        c = (c << 8 & 0xFFFFFFFF) ^ _CRC[c >> 24 ^ b]
+    return c == 0
+
+
 class TsInfo:
     def __init__(self):
         self.service = self.provider = self.video = self.audio = ""
@@ -65,6 +87,8 @@ class TsInfo:
         if len(sec) < need:
             return
         del self.part[pid]
+        if not crc_good(sec[:need]):
+            return
         try:
             if pid == 0 and sec[0] == 0:
                 self._pat(sec[:need - 4])

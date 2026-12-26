@@ -9,7 +9,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 KIT="$WORK/datv-ot-web-monitor"
 mkdir -p "$KIT/web" "$OUT"
-gcc -O3 -march=x86-64-v2 -ffast-math -fopenmp-simd -pthread -static -DNCH=8 -o "$KIT/ddc" "$HERE/../sdr/ddc.c" -lm -lpthread
+gcc -O3 -march=x86-64-v3 -ffast-math -fopenmp-simd -pthread -static -DNCH=8 -o "$KIT/ddc" "$HERE/../sdr/ddc.c" -lm -lpthread
 sh "$HERE/../sdr/s2rx/build.sh" "$WORK/s2rx" -static
 cp "$WORK/s2rx/s2rx" "$HERE/../sdr/soapy_rx.py" "$HERE/monitor.py" "$HERE/finder.py" "$HERE/tsinfo.py" "$HERE/playfile.py" \
    "$HERE/README.md" "$HERE/setup.sh" "$HERE/datv-ot-web.service" "$HERE/../LICENSE" "$KIT/"

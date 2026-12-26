@@ -438,6 +438,10 @@ class Receiver:
                     self.modcod = ("DVB-S " if std == 1 else "") + (g[5] + b" " + g[6]).decode("ascii", "replace")
 
     # called once a second by the monitor
+    def searching(self):
+        """Tuned and nothing decoded yet: the time a receiver needs most of a processor core."""
+        return self.track is not None and not self.last_ts
+
     def tick(self, now, viewers):
         t = self.track
         ts_age = now - self.last_ts if self.last_ts else None
@@ -490,6 +494,8 @@ class Receiver:
         """What the page shows, or None while there is no picture to show ("live stations only")."""
         if not self.track or not self.had_picture:
             return None
+        if not self.info.video and now - self.t0 < 20:
+            return None                                    # no picture found yet: give it time
         v = self.video
         ready = bool(v and v.ready())
         note = ""
@@ -520,6 +526,7 @@ class Monitor:
         os.makedirs(os.path.join(work, "live"))
         self.cap = Capture(conf, file, work, self.lnb_khz)
         self.rx = [Receiver(n, self) for n in range(max(1, min(MAX_RX, int(conf["receivers"]))))]
+        self.searchers = max(1, (os.cpu_count() or 2) // 2)
         self.tracks = []
         self.avg = None
         self.beacon = collections.deque(maxlen=5)
@@ -661,9 +668,12 @@ class Monitor:
         waiting = [t for t in self.tracks if t.rx is None and now - t.first >= 3 and now >= t.retry_at
                    and now - t.last < 2]
         waiting.sort(key=lambda t: (t.tries, t.first))     # first come, first served; nobody is bumped
+        # Only so many may search at once, or a small PC falls behind and nothing locks.
+        room = self.searchers - sum(r.searching() for r in self.rx)
         for r in self.rx:
-            if waiting and r.track is None:
+            if waiting and r.track is None and room > 0:
                 r.tune(waiting.pop(0))
+                room -= 1
 
     def _publish_state(self, now):
         shown = [s for s in (r.state(now) for r in self.rx) if s]
