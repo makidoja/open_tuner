@@ -16,14 +16,17 @@ live video. Visitors can watch, listen and choose HD or ECO. Nothing on the page
 
 ## Run it
 
-Unpack the kit in your home folder and close DATV-OT's own SDR receiver first (one program at a time
-can use the RSP).
+Close DATV-OT's own SDR receiver first (one program at a time can use the RSP), unpack the kit, then:
 
-    cd ~/datv-ot-web-monitor
-    ./monitor.py
+    cd datv-ot-web-monitor
+    ./setup.sh             # packages, SDRplay module, starts at every boot
+    ./setup.sh check       # tests the processor, the SDRplay at 10 MS/s and the video encoder
+    ./setup.sh headless    # optional: no desktop, no sleep, lid can be shut (undo: ./setup.sh desktop)
+
+By hand, without setup: `./monitor.py`.
 
 Open `http://<this PC's address>:8080`. The beacon is used to correct the LNB's frequency error; it
-is never shown. `datv-ot-web.service` starts the monitor with the PC (how: at the top of the file).
+is never shown.
 
 Settings are in `~/.config/datv-ot-web/settings.json`, written on the first run; restart after a change.
 
