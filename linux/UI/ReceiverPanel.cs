@@ -233,7 +233,18 @@ namespace OpenTuner.Linux.UI
             var udpInfo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             Detach(_udp);
             udpInfo.Children.Add(_udp); udpInfo.Children.Add(_full); udpInfo.Children.Add(_info);
-            Add(header, recSnap, 4); Add(header, udpInfo, 5); Add(header, _lockBadge, 7); Add(header, _service, 8); Add(header, _streamState, 9);
+            // The callsign, then TXT when the station sends a programme guide (EIT).
+            _txt = new Border
+            {
+                Background = LTheme.B(Color.FromRgb(200, 150, 20)), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 0),
+                Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
+                Child = new TextBlock { Text = "TXT", FontSize = 10.5, FontWeight = FontWeight.Bold, Foreground = Brushes.Black }
+            };
+            ToolTip.SetTip(_txt, "This station sends a programme guide (EIT): it scrolls under the picture and is in the PIDs tab");
+            var serviceDock = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(_service, Dock.Left); DockPanel.SetDock(_txt, Dock.Left);
+            serviceDock.Children.Add(_service); serviceDock.Children.Add(_txt);
+            Add(header, recSnap, 4); Add(header, udpInfo, 5); Add(header, _lockBadge, 7); Add(header, serviceDock, 8); Add(header, _streamState, 9);
             _udp.Margin = new Thickness(0, 2, 4, 2);
             _speaker.Margin = new Thickness(0, 2, 0, 2);
             _snapshot.Margin = new Thickness(4, 2, 4, 2);
@@ -252,6 +263,24 @@ namespace OpenTuner.Linux.UI
 
             // ---- video
             _videoHost = new Border { Background = Brushes.Black, MinHeight = 120, ClipToBounds = true };
+            // The picture, and under it (not over it: the video is a native window) the programme guide line.
+            _guideText = new TextBlock { FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(Color.FromRgb(255, 200, 40)), VerticalAlignment = VerticalAlignment.Center };
+            _guideCanvas = new Canvas { Height = 22, ClipToBounds = true };
+            _guideCanvas.Children.Add(_guideText);
+            Canvas.SetTop(_guideText, 1);
+            _guideBar = new Border
+            {
+                Height = 22, Background = LTheme.B(Color.FromRgb(28, 22, 6)), BorderBrush = LTheme.B(Color.FromRgb(90, 70, 20)),
+                BorderThickness = new Thickness(0, 1, 0, 0), ClipToBounds = true, IsVisible = false, Child = _guideCanvas
+            };
+            _guideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+            _guideTimer.Tick += (s, e) => ScrollGuide();
+            _videoSlot = new Border { Background = Brushes.Black };
+            var videoDock = new DockPanel();
+            DockPanel.SetDock(_guideBar, Dock.Bottom);
+            videoDock.Children.Add(_guideBar);
+            videoDock.Children.Add(_videoSlot);
+            _videoHost.Child = videoDock;
 
             // ---- Current tab
             _bigFreq = new TextBlock { Text = "— MHz", FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = LTheme.B(LTheme.Text), TextTrimming = TextTrimming.CharacterEllipsis };
@@ -597,7 +626,51 @@ namespace OpenTuner.Linux.UI
 
         public void SetPlayerView(Control view)
         {
-            _videoHost.Child = view;
+            _videoSlot.Child = view;
+        }
+
+        // ---- programme guide (EIT): TXT in the header and a scrolling line under the picture (as Windows)
+        private Border _txt, _guideBar, _videoSlot;
+        private Canvas _guideCanvas;
+        private TextBlock _guideText;
+        private DispatcherTimer _guideTimer;
+        private double _guideX;
+
+        private static string GuideLine(TsPsi p)
+        {
+            if (p == null || !p.Now.Known || (DateTime.UtcNow - p.EitSeenUtc).TotalSeconds > 30) return "";
+            string t = p.Now.Title;
+            if (p.Now.Text.Length > 0 && p.Now.Text != p.Now.Title) t += "   —   " + p.Now.Text;
+            if (p.Next.Known) t += "   ·   Next: " + p.Next.Title;
+            return t.Replace("\r", " ").Replace("\n", " ");
+        }
+
+        private void ShowGuide(TsPsi p)
+        {
+            string line = GuideLine(p);
+            bool on = line.Length > 0;
+            if (_txt.IsVisible != on || _guideBar.IsVisible != on)
+                Serilog.Log.Information("RX {Rx}: programme guide {State}{Line}", (char)('A' + Rx), on ? "shown: " : "gone", on ? line : "");
+            _txt.IsVisible = on;
+            _guideBar.IsVisible = on;
+            if (!on) { _guideTimer.Stop(); _guideText.Text = ""; return; }
+            if (_guideText.Text != line)
+            {
+                _guideText.Text = line;
+                _guideX = _guideCanvas.Bounds.Width > 0 ? _guideCanvas.Bounds.Width : 6;
+            }
+            if (!_guideTimer.IsEnabled) _guideTimer.Start();
+        }
+
+        /// <summary>Right to left when it doesn't fit; still when it does.</summary>
+        private void ScrollGuide()
+        {
+            double w = _guideCanvas.Bounds.Width, tw = _guideText.Bounds.Width;
+            if (w <= 0 || tw <= 0) return;
+            if (tw <= w - 12) { Canvas.SetLeft(_guideText, 6); return; }
+            _guideX -= 1.5;
+            if (_guideX < -(tw + 80)) _guideX = w;
+            Canvas.SetLeft(_guideText, _guideX);
         }
 
         /// <summary>While the video is in a pop-out window: a note in its place (click brings it back).</summary>
@@ -614,7 +687,7 @@ namespace OpenTuner.Linux.UI
             };
             var box = new Border { Background = LTheme.B(Color.FromRgb(12, 16, 22)), Child = note, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
             box.PointerPressed += (s, e) => bringBack();
-            _videoHost.Child = box;
+            _videoSlot.Child = box;
         }
 
         /// <summary>Fill the tune box from settings.</summary>
@@ -823,6 +896,7 @@ namespace OpenTuner.Linux.UI
             _tsInfo.UpdateStats(stats);
             ShowStreamState(stats);
             if (_pids != null && stats != null) _pids.Text = PidText(stats.Psi, _quad);
+            ShowGuide(stats?.Psi);
         }
 
         /// <summary>The PIDs tab: PAT / PMT / SDT / NIT of the received transport stream.</summary>
