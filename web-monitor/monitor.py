@@ -353,7 +353,7 @@ class Video:
         self.label = label
         self.gpu = gpu
         # ffmpeg does not find AV1 in a transport stream: it gets it as Matroska, with a clean clock already.
-        self.av1 = av1ts.Av1ToMkv(*pids) if codec == "AV1" else None
+        self.av1 = av1ts.Av1ToMkv(*pids, 90000 / fps) if codec == "AV1" else None
         source = (enc.av1_decoder + ["-fflags", "+genpts", "-f", "matroska"] if self.av1 else
                   ["-dts_delta_threshold", "1", "-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err", "-analyzeduration", "3000000",
                    "-probesize", "1500000", "-f", "mpegts"])
@@ -464,6 +464,7 @@ class Receiver:
         self.modcod = self.mod = ""
         self.margin = None
         self.sr_seen = self.sr
+        self.picture_at = 0
         self.right = self.wrong = False                    # its carrier: where the station is, or a neighbour's
         self.info = TsInfo()
         self.t0, self.last_ts = time.time(), 0.0
@@ -497,6 +498,10 @@ class Receiver:
         with self.lock:
             v, self.video = self.video, None
         if v:
+            a = v.av1
+            if a:
+                log("%s: AV1: %d pictures in %d s, %.2f/s as sent, %d pieces damaged, %d clock leaps, %d without a time" % (
+                    self.name, a.frames, time.time() - v.started, 90000 / a.step, a.dropped, a.leaps, a.untimed))
             v.stop()
 
     def release(self, why):
@@ -607,12 +612,17 @@ class Receiver:
                 log("%s: starting the video again" % self.name)
             self._stop_video()
             v = None
-        if want and not v and ts_age is not None and ts_age < 2:
+        if self.had_picture and not self.picture_at:
+            self.picture_at = now
+        # A few seconds of pictures tell the frame rate: a wrong one makes it judder all the time.
+        timed = len(self.info.pts) >= 40 or now - self.picture_at > 4
+        if want and not v and timed and ts_age is not None and ts_age < 2:
             v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio) and not self.no_audio, self.info.layout(),
                       self.info.fps(), self.info.video, self.mon.enc.gpu and not self.no_gpu,
                       (self.info.video_pid, self.info.audio_pid, "" if self.no_audio else self.info.audio))
             with self.lock:
                 self.video = v
+            log("%s: %s picture at %g frames/s" % (self.name, self.info.video, self.info.fps()))
 
     def state(self, now):
         """What the page shows, or None while there is no picture to show ("live stations only")."""

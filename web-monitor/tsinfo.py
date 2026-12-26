@@ -62,12 +62,15 @@ class TsInfo:
         return self.have_pmt and (self.have_sdt and bool(self.video) or self.packets > 600)
 
     def fps(self):
-        """Frames a second, from the frames' own times: the commonest step, as a usual rate."""
-        t = sorted(set(self.pts))
-        steps = sorted(b - a for a, b in zip(t, t[1:]) if 1400 < b - a < 20000)
+        """Frames a second, from the frames' own times, as a usual rate."""
+        t = sorted(self.pts)
+        steps = sorted(b - a for a, b in zip(t, t[1:]) if b - a < 20000)
         if len(steps) < 8:
             return 25
-        rate = 90000 / steps[len(steps) // 2]
+        usual, mean = steps[len(steps) // 2], sum(steps) / len(steps)
+        # Uneven times: the mean. Otherwise the commonest, which a few lost pictures do not change.
+        even = sum(abs(x - usual) < 0.12 * usual for x in steps) > 0.7 * len(steps)
+        rate = 90000 / max(1400, usual if even else mean)
         rate = min((5, 6, 7.5, 8, 10, 12, 12.5, 15, 20, 24, 25, 30, 50, 60), key=lambda r: abs(r / rate - 1))
         return rate / 2 if rate > 30 else rate
 

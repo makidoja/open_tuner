@@ -135,7 +135,7 @@ UNKNOWN = b"\x01" + b"\xff" * 7
 class Av1ToMkv:
     """feed(TS packets) -> Matroska bytes. sound: "AAC", "MP2", "Opus" or "" for none."""
 
-    def __init__(self, video_pid, audio_pid, sound):
+    def __init__(self, video_pid, audio_pid, sound, step=3600):
         self.pids = {video_pid: "v"}
         self.sound = sound if sound in SOUNDS and audio_pid else ""
         if self.sound:
@@ -149,8 +149,13 @@ class Av1ToMkv:
         self.shift = 0
         self.heard = -1                                    # time of the latest sound: it only goes forward
         self.cluster = None
-        self.step = collections.deque([3600], 9)
-        self.dropped = 0
+        self.step = step                                   # between two pictures, followed as it goes
+        self.raw = None                                    # the latest picture's time as it was sent
+        self.gaps = collections.deque(maxlen=50)
+        self.lost = False                                  # pictures are missing before the next one
+        self.marks = False                                 # each picture begins with a temporal delimiter
+        self.held = b""                                    # headers sent ahead of their picture
+        self.dropped = self.frames = self.leaps = self.untimed = 0
 
     def feed(self, data):
         self.out = []
@@ -175,7 +180,7 @@ class Av1ToMkv:
         elif got is not None:
             if p[1] & 0x80 or (was is not None and cc != (was + 1) & 15):
                 self.pes[kind] = None                      # a piece is missing: the whole frame goes
-                self.dropped += 1
+                self._lose(kind)
                 return
             got += p[q:]
         got = self.pes.get(kind)
@@ -186,23 +191,28 @@ class Av1ToMkv:
 
     def _done(self, kind):
         d, self.pes[kind] = self.pes.get(kind), None
-        if not d or len(d) < 14 or not d[7] & 0x80:
+        if not d or len(d) < 14:
             return
         n = d[4] << 8 | d[5]
         if n:
             if len(d) < n + 6:
-                return
+                return self._lose(kind)
             del d[n + 6:]
         b = d[9:14]
-        t = (b[0] >> 1 & 7) << 30 | b[1] << 22 | b[2] >> 1 << 15 | b[3] << 7 | b[4] >> 1
+        t = None if not d[7] & 0x80 else (b[0] >> 1 & 7) << 30 | b[1] << 22 | b[2] >> 1 << 15 | b[3] << 7 | b[4] >> 1
         body = bytes(d[9 + d[8]:])
         try:
             if kind == "v":
                 self._video(body, t)
-            else:
+            elif t is not None:
                 self._audio(body, t)
         except (ValueError, IndexError):
-            self.dropped += 1
+            self._lose(kind)
+
+    def _lose(self, kind):
+        self.dropped += 1
+        if kind == "v":
+            self.lost = True
 
     def _near(self, t):
         """t on the video's running clock, past the wraps of the 33 bits."""
@@ -211,6 +221,41 @@ class Av1ToMkv:
             t += round((self.last - t) / WRAP) * WRAP
         return t
 
+    def _clock(self, sent):
+        """The time for this picture. Transmitters send uneven times, some out of order or none at all: taken as
+        they are, pictures get repeated and left out. So the pictures go at an even pace that follows the sent times."""
+        if sent is None:
+            self.untimed += 1
+            if self.last is None:
+                self.base = 0
+                return 0
+            self.raw = None if self.raw is None else self.raw + round(self.step)
+            return self.last + round(self.step)
+        if self.last is None:
+            self.base = self.raw = sent
+            return sent
+        t = self._near(sent)
+        expect = self.last + self.step
+        off = t - expect
+        if abs(off) > 90000 or (self.raw is None and self.untimed):
+            # The clock leapt (a glitch, a restart, a long fade): carry on smoothly.
+            self.leaps += self.raw is not None
+            self.shift += round(expect - t)
+            self.raw, self.lost = round(expect), False
+            return round(expect)
+        if not self.lost and self.raw is not None:
+            gap = t - self.raw
+            if -9000 < gap < 18000:
+                self.gaps.append(gap)
+                if len(self.gaps) >= 12:
+                    self.step = min(18000, max(1400, sum(self.gaps) / len(self.gaps)))
+        self.raw = t
+        if self.lost:
+            expect += max(0, round(off / self.step)) * self.step   # that many pictures are missing
+            off = t - expect
+        self.lost = False
+        return round(max(self.last + self.step / 2, expect + off * 0.08))
+
     def _video(self, d, t):
         unit = obus(d)
         if not unit:
@@ -218,19 +263,18 @@ class Av1ToMkv:
         seq = next((o for k, o in unit if k == 1), None)
         if self.last is None and seq is None:
             return                                         # begins in the middle: wait for a whole picture
-        t = self._near(t)
-        if self.last is not None:
-            gap = t - self.last
-            if gap < 0 or gap > 45000 * 4:                 # its clock leapt (a glitch, a restart): carry on smoothly
-                usual = sorted(self.step)[len(self.step) // 2]
-                self.shift += self.last + usual - t
-                t = self.last + usual
-            elif gap:
-                self.step.append(gap)
+        frame = self.held + b"".join(o for _, o in unit)
+        self.held = b""
+        if not any(k in (3, 4, 6) for k, _ in unit):
+            self.held = frame if len(frame) < 65536 else b""   # no picture in it yet: goes with the next
+            return
+        mark = d[:1] == b"\x12" or d[:4] in (b"\0\0\1\x10", b"\0\0\1\x12")
+        self.marks = self.marks or mark
+        if self.last is not None and self.marks and not mark:
+            t = self.last                                  # the rest of the same picture
         else:
-            self.base = t
-        self.last = t
-        frame = b"".join(o for _, o in unit)
+            t = self.last = self._clock(t)
+            self.frames += 1
         if self.header:
             return self._block(1, t, seq is not None, frame)
         if seq is not None and not self.waiting:
