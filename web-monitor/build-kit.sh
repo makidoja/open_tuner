@@ -16,5 +16,10 @@ cp "$WORK/s2rx/s2rx" "$HERE/../sdr/soapy_rx.py" "$HERE/monitor.py" "$HERE/finder
 cp -r "$WORK/s2rx/onair-licence" "$KIT/"
 cp "$HERE"/web/* "$KIT/web/"
 chmod +x "$KIT/setup.sh" "$KIT/monitor.py" "$KIT/ddc" "$KIT/s2rx" "$KIT/soapy_rx.py"
+# The relay for the public server: plain Python, nothing to build.
+mkdir -p "$WORK/datv-ot-relay/web"
+cp "$HERE"/vps/* "$HERE/../LICENSE" "$WORK/datv-ot-relay/"
+cp "$HERE"/web/* "$WORK/datv-ot-relay/web/"
+tar -C "$WORK" -czf "$OUT/datv-ot-relay.tar.gz" datv-ot-relay
 tar -C "$WORK" -czf "$OUT/datv-ot-web-monitor-linux-x64.tar.gz" datv-ot-web-monitor
 echo "built $OUT/datv-ot-web-monitor-linux-x64.tar.gz"

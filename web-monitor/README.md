@@ -40,11 +40,17 @@ Settings are in `~/.config/datv-ot-web/settings.json`, written on the first run;
 | `idle_minutes` | an untouched page stops its video after this long; 0 = never |
 | `encoder` | `auto`, `vaapi` (Intel / AMD), `nvenc`, `x264` (processor only) |
 
-## Before putting it on the internet
+## On the internet: the relay (`vps/relay.py`)
 
-It is made for your own network. The web server only answers GET requests for the page, the spectrum
-and the video, but it has no HTTPS and no limit per visitor: put a web server that has both (Caddy or
-nginx, on a rented server or at home) in front of it rather than opening port 8080 on the router.
+It is made for your own network: do not open port 8080 on the router. Visitors go to `relay.py` on a
+public server, which takes one copy of the spectrum and video from home and shares it out. The PC at home
+makes the connection (an SSH tunnel, so CGNAT does not matter) with a key that can do nothing else:
+
+    ./setup.sh tunnel USER@SERVER [SSH-PORT]
+
+The relay listens on the server itself only (port 18090); the web server there (nginx, Caddy) gives it
+HTTPS and must pass the visitor's address as `X-Real-IP`. Its settings are in `relay.json`: most viewers,
+pages per address, from how many viewers everyone gets ECO. With nobody watching, nothing leaves home.
 
 ## Not yet
 
