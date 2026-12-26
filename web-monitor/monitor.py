@@ -369,7 +369,8 @@ class Receiver:
         self.track = track
         track.rx = self
         order = finder.rate_order(track.width)
-        self.rates = [track.sr] if track.sr else order[:2] if track.width < 80 else order[:3]
+        # The likeliest rate gets a second go: a station just coming up may miss the first.
+        self.rates = [track.sr] if track.sr else order[:2] if track.width < 80 else [order[0], order[1], order[0], order[2]]
         self.no_audio = False
         self.rate_i = 0
         self.had_picture = False
@@ -495,7 +496,8 @@ class Receiver:
                 self.rate_i += 1
                 return self._begin()
             t.tries += 1
-            t.retry_at = now + min(600, 60 * 2 ** (t.tries - 1))
+            strong = t.width >= 80 and t.level > 4             # clearly a station: do not leave it for long
+            t.retry_at = now + min(600, (10 if strong else 60) * 2 ** (t.tries - 1))
             return self.release("nothing decodes there, trying again in %d s" % (t.retry_at - now))
         if ts_age is not None and ts_age > 12 and now - t.last < 2:
             # Still on the air: it changed mode, or a long fade the receiver did not get over. It goes
@@ -550,6 +552,42 @@ class Receiver:
 
 # -------------------------------------------------------------------- the monitor
 
+class BandNoise:
+    """The shape of the empty band, learned slowly, so that the page can draw it as a flat line. The
+    transponder's own noise is what the dish hears between the stations, and it is not level: it rises
+    a few dB just inside the transponder's upper edge. For the page only: stations are found without it."""
+    GRID = np.arange(finder.LIVE_LO, finder.LIVE_HI, 0.015)
+    STEP, SETTLED, SAVE_S = 0.5, 1200, 600                 # s between frames; frames in the average; s between saves
+
+    def __init__(self, path):
+        self.path, self.saved = path, time.time()
+        self.db, self.n = np.zeros(len(self.GRID)), np.zeros(len(self.GRID))
+        old = load_json(path, {}) if path else {}
+        if len(old.get("db", [])) == len(self.GRID):
+            self.db, self.n = np.array(old["db"], float), np.full(len(self.GRID), 120.0)
+
+    def learn(self, mhz, lev, busy):
+        """lev: dB over the noise floor at mhz; busy: [(MHz, kHz wide)] of the stations, left out."""
+        now = np.interp(self.GRID, mhz, lev)
+        free = np.ones(len(self.GRID), bool)
+        for f, w in busy:
+            free &= abs(self.GRID - f) * 1000 > 0.8 * w + 40
+        near = np.pad(now, 5, mode="edge")                 # a median 165 kHz wide: a thin carrier stays visible
+        now = np.median(np.lib.stride_tricks.sliding_window_view(near, 11), axis=1)
+        free &= now < 5                                    # no hump is that high: something is there
+        self.n[free] = np.minimum(self.n[free] + 1, self.SETTLED)
+        self.db[free] += (np.clip(now[free], -2, 5) - self.db[free]) / self.n[free]
+        if self.path and time.time() - self.saved > self.SAVE_S and np.mean(self.n > 60) > 0.6:
+            self.saved = time.time()
+            save_json(self.path, {"db": [round(float(v), 2) for v in self.at(self.GRID)]})
+
+    def at(self, mhz):
+        known = self.n > 20                                # 10 s seen empty; the rest from its neighbours
+        if np.count_nonzero(known) < 20:
+            return np.zeros(len(mhz))
+        return np.interp(mhz, self.GRID[known], self.db[known])
+
+
 class Monitor:
     def __init__(self, conf, file, work, lnb):
         self.conf, self.work = conf, work
@@ -557,6 +595,7 @@ class Monitor:
         self.lnb_khz = lnb if lnb is not None else float(load_json(self.saved, {}).get("lnb_error_khz", 0.0))
         if abs(self.lnb_khz) > MAX_LNB_KHZ:
             self.lnb_khz = 0.0
+        self.band = BandNoise(None if file else os.path.join(CONF_DIR, "band.json"))
         self.shape = None                                  # the SDR's own passband, dB (setup.sh calibrate)
         if not file:
             r = load_json(os.path.join(CONF_DIR, "passband.json"), None)
@@ -649,6 +688,10 @@ class Monitor:
         a = int((finder.LIVE_LO - f0) * 1000 / bin_khz)
         b = min(n - 1, int((finder.LIVE_HI - f0) * 1000 / bin_khz))
         lev = finder.smooth(10 * np.log10(p + 1e-12) - floor, 5)[a:b]
+        mhz = f0 + np.arange(a, b) * bin_khz / 1000
+        if self.beacon_ok or time.time() - self.started > 30:
+            self.band.learn(mhz, lev, [(t.mhz, t.width) for t in list(self.tracks)])
+        lev = lev - self.band.at(mhz)
         lev = lev[: len(lev) // 3 * 3].reshape(-1, 3).mean(1)
         out = np.clip((lev + 5) * 8.5, 0, 255).astype(np.uint8)
         msg = json.dumps({"lo": round(f0 + a * bin_khz / 1000, 4), "hi": round(f0 + b * bin_khz / 1000, 4),
@@ -786,8 +829,13 @@ class Monitor:
         full = all(r.track for r in self.rx)
         marks = [{"mhz": round(t.mhz, 3), "sr": finder.rate_order(t.width)[0]}
                  for t in self.tracks if t.rx is None and full and now - t.first >= 3 and now >= t.retry_at]
+        # Seen but not decoded yet: marked too, or it looks as if nobody noticed. Not what may be interference.
+        busy = {r.track.id for r in self.rx if r.track and r.had_picture}
+        tuning = [] if full else [
+            {"mhz": round(t.mhz, 3), "sr": finder.rate_order(t.width)[0]} for t in self.tracks
+            if t.id not in busy and (t.width >= 80 or t.level > 5) and now - t.first >= 2 and now - t.last < 4 and t.tries < 4]
         self.state_msg = json.dumps({
-            "stations": shown, "waiting": marks, "viewers": self.viewers, "problem": self.cap.problem,
+            "stations": shown, "waiting": marks, "tuning": tuning, "viewers": self.viewers, "problem": self.cap.problem,
             "eco": self.viewers > self.conf["eco_above_viewers"], "receivers": len(self.rx)})
 
     def stop(self):

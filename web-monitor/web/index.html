@@ -58,6 +58,7 @@ body.only header,body.only .spec,body.only footer{display:none}
 <body>
 <header>
   <img src="icon.svg" alt=""><h1>DATV-OT</h1><span class="sub" id="title">QO-100 Wideband Monitor</span>
+  <button id="chat" title="BATC's QO-100 wideband chat, in its own window">CHAT</button>
   <span class="seg" role="group" aria-label="Layout"><button id="auto" title="As large as the number of stations allows">AUTO</button><button id="l4x2" title="4 across, 2 down: all eight on one screen">4 × 2</button><button id="l2x4" title="2 across, 4 down: larger pictures">2 × 4</button></span>
   <span class="seg" role="group" aria-label="Picture quality"><button id="hd" class="on" aria-pressed="true">HD</button><button id="eco" aria-pressed="false">ECO</button></span>
 </header>
@@ -159,6 +160,9 @@ function setQuality(q){quality=q;try{localStorage.quality=q}catch(e){}for(const 
 function setLayout(l){layout=l;for(const k of['4x2','2x4'])document.body.classList.toggle('l'+k,l===k);
   for(const[id,k]of[['auto','auto'],['l4x2','4x2'],['l2x4','2x4']]){$(id).classList.toggle('on',l===k);$(id).setAttribute('aria-pressed',l===k)}render();draw()}
 for(const[id,k]of[['auto','auto'],['l4x2','4x2'],['l2x4','2x4']])$(id).onclick=()=>{try{localStorage.layout=k}catch(e){}setLayout(k)};
+// BATC's own chat page. It does not allow being shown inside other sites, so it gets a window beside this one.
+$('chat').onclick=()=>{const w=440,h=Math.min(820,screen.availHeight-80),x=Math.max(0,(screen.availLeft||0)+screen.availWidth-w-16);
+  const c=open('https://eshail.batc.org.uk/wb/chat/','batcchat','popup,width='+w+',height='+h+',left='+x+',top=40');if(c)c.focus()};
 $('hd').onclick=()=>setQuality('hd');$('eco').onclick=()=>setQuality('eco');
 
 /* spectrum: a calm line, with a block in its receiver's colour behind each station */
@@ -175,7 +179,7 @@ function draw(){
   for(let m=Math.ceil(lo);m<=hi;m++){const x=Math.round(X(m))+.5;g.strokeStyle='rgba(142,165,190,.16)';g.beginPath();g.moveTo(x,0);g.lineTo(x,base);g.stroke();
     g.fillStyle='#8ea5be';g.font='11px '+F;g.textAlign='center';g.fillText(m,Math.max(18,Math.min(w-18,x)),bot+4)}
   const marks=[...state.stations.map(s=>({m:s.mhz,sr:s.sr,t:s.call||'RX '+'ABCDEFGH'[s.rx],c:COL[s.rx]})),
-    ...(state.waiting||[]).map(s=>({m:s.mhz,sr:s.sr,t:'waiting',c:'#8ea5be'}))].sort((a,b)=>a.m-b.m);
+    ...(state.waiting||[]).map(s=>({m:s.mhz,sr:s.sr,t:'waiting',c:'#8ea5be'})),...(state.tuning||[]).map(s=>({m:s.mhz,sr:s.sr,t:'tuning…',c:'#8ea5be'}))].sort((a,b)=>a.m-b.m);
   const half=k=>Math.max(5,(X(lo+k.sr*1.3/1000)-X(lo))/2);     // the station with its roll-off
   for(const k of marks){const x=X(k.m),r=half(k);g.fillStyle=k.c;g.globalAlpha=.15;g.fillRect(x-r,0,2*r,base);g.globalAlpha=.9;g.fillRect(x-r,0,2*r,2);g.globalAlpha=1}
   const head=small?34:36;
