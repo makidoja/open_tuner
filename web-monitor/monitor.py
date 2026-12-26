@@ -230,7 +230,7 @@ class Capture:
 class Encoders:
     """Which H.264 encoder this PC has: tried once with a second of test picture."""
     def __init__(self, want):
-        self.name = "x264"
+        self.name, self.why = "x264", ""
         for name in (["vaapi", "nvenc", "x264"] if want == "auto" else [want]):
             if self._works(name):
                 self.name = name
@@ -261,7 +261,16 @@ class Encoders:
                ["-f", "lavfi", "-i", "testsrc=s=640x360:d=1", "-vf", "null" + self.upload(name)] +
                self.codec(name, 0, 500) + ["-f", "null", "-"])
         try:
-            return subprocess.run(cmd, capture_output=True, timeout=20).returncode == 0
+            for again in (True, False):                    # twice: the graphics chip may still be busy after a restart
+                got = subprocess.run(cmd, capture_output=True, timeout=20)
+                if got.returncode == 0:
+                    return True
+                if name == "vaapi":
+                    self.why = " | ".join(got.stderr.decode("utf-8", "replace").strip().splitlines()[:3])
+                    if again and os.path.exists("/dev/dri/renderD128"):
+                        time.sleep(3)
+                        continue
+                return False
         except FileNotFoundError:
             sys.exit("ffmpeg not found: sudo apt install ffmpeg")
         except subprocess.TimeoutExpired:
@@ -371,8 +380,10 @@ class Receiver:
         self.track = track
         track.rx = self
         order = finder.rate_order(track.width)
+        if track.sr:                                       # known from before: first, but it may have changed since
+            order = [track.sr] + [r for r in order if r != track.sr]
         # The likeliest rate gets a second go: a station just coming up may miss the first.
-        self.rates = [track.sr] if track.sr else order[:2] if track.width < 80 else [order[0], order[1], order[0], order[2]]
+        self.rates = order[:2] if track.width < 80 else [order[0], order[1], order[0], order[2]]
         self.no_audio = False
         self.rate_i = 0
         self.had_picture = False
@@ -498,6 +509,7 @@ class Receiver:
                 self.rate_i += 1
                 return self._begin()
             t.tries += 1
+            t.sr = None
             strong = t.width >= 80 and t.level > 4             # clearly a station: do not leave it for long
             t.retry_at = now + min(600, (10 if strong else 60) * 2 ** (t.tries - 1))
             return self.release("nothing decodes there, trying again in %d s" % (t.retry_at - now))
@@ -609,6 +621,8 @@ class Monitor:
         self.enc = Encoders(conf["encoder"])
         log("Video encoder: %s%s" % (self.enc.name, "" if not self.enc.no_decoder else
                                      "; this ffmpeg cannot show " + ", ".join(sorted(self.enc.no_decoder))))
+        if self.enc.name == "x264" and self.enc.why:
+            log("The graphics chip cannot make the video, so the processor does (heavy): " + self.enc.why)
         os.makedirs(os.path.join(work, "live"))
         self.cap = Capture(conf, file, work, self.lnb_khz, self.shape)
         self.rx = [Receiver(n, self) for n in range(max(1, min(MAX_RX, int(conf["receivers"]))))]
@@ -802,7 +816,7 @@ class Monitor:
 
     def _recall(self, t):
         for mhz, sr, when in self.known:
-            if abs(mhz - t.mhz) < 0.015 and time.time() - when < 1800 and 0.6 < t.width / sr < 1.6:
+            if abs(mhz - t.mhz) < 0.015 and time.time() - when < 1800 and 0.8 < t.width / sr < 1.25:
                 return sr
         return None
 
