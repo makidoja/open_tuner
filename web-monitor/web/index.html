@@ -30,6 +30,9 @@ main{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,1),minmax(0,1f
 .icon{background:none;border-color:transparent;padding:0;width:32px;height:30px;display:grid;place-items:center;flex:none}
 .icon:hover{background:var(--surface2);border-color:transparent}.icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .icon .off{stroke:var(--red);stroke-width:2.2}.icon.sound .off{display:none}.icon:not(.sound) .wave{display:none}
+.vol{width:84px;height:30px;margin:0 6px 0 -4px;flex:none;accent-color:var(--accent);cursor:pointer;opacity:.55}.vol.on,.vol:hover,.vol:focus-visible{opacity:1}
+.novol .vol{display:none}
+.osd{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);padding:8px 16px;border-radius:4px;background:rgba(7,17,29,.8);font-size:18px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none}.osd.show{opacity:1}
 .view{position:relative;background:#000;aspect-ratio:16/9}
 .view video{width:100%;height:100%;display:block;object-fit:contain}
 .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:16px;color:var(--muted);font-size:14px}
@@ -47,9 +50,9 @@ footer{display:flex;gap:6px 18px;flex-wrap:wrap;padding:8px 14px;color:var(--mut
 body.l4x2 .spec canvas{height:120px}
 body.l4x2 main{--cols:4;width:100%;margin:0 auto;max-width:max(900px,calc(((100vh - 256px)/2 - 104px)*64/9 + 24px))}
 body.l2x4 main{--cols:2}
-@container (max-width:400px){.badge{padding:4px 7px;font-size:11px}.head{gap:5px;padding:5px 8px}.head .rx,.head .call{font-size:14px}.icon{width:26px;height:26px}.icon svg{width:16px;height:16px}
+@container (max-width:400px){.vol{width:56px;margin-right:2px}.vol:not(.on){display:none}.badge{padding:4px 7px;font-size:11px}.head{gap:5px;padding:5px 8px}.head .rx,.head .call{font-size:14px}.icon{width:26px;height:26px}.icon svg{width:16px;height:16px}
 .info{gap:1px 10px;padding:6px 8px}.freq{font-size:15px}.freq small{display:none}.meter b{font-size:11px}.bar{height:6px}.line{font-size:11px}}
-@container (max-width:300px){.badge,.icon.pop{display:none}.head .rx{font-size:13px}.info{grid-template-columns:1fr 1fr}.freq{grid-row:auto;grid-column:1/3}.line{grid-column:1/3}}
+@container (max-width:300px){.badge,.icon.pop,.vol.on{display:none}.head .rx{font-size:13px}.info{grid-template-columns:1fr 1fr}.freq{grid-row:auto;grid-column:1/3}.line{grid-column:1/3}}
 body.only header,body.only .spec,body.only footer{display:none}
 @media(max-width:760px){body:not(.l2x4) main{--cols:1!important;max-width:none}#l4x2{display:none}body.l4x2 #auto{background:var(--accent);border-color:var(--accent)}body.l4x2 .spec canvas{height:150px}.spec canvas{height:150px}.info{gap:2px 12px}header .sub{flex-basis:100%;order:9}h1{margin-right:auto}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
@@ -74,8 +77,8 @@ const COL=['#28de7e','#f0c828','#5abeff','#f078c8','#ff8e48','#c280ff','#40d6e6'
 const $=id=>document.getElementById(id), rxName=n=>'RX '+'ABCDEFGH'[n];
 const only=new URLSearchParams(location.search).get('rx');
 if(only!==null)document.body.classList.add('only');
-let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,soundOn=null;
-try{if(localStorage.quality==='eco')quality='eco';layout=localStorage.layout||'auto'}catch(e){}
+let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,soundOn=null,volume=.8;
+try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';layout=localStorage.layout||'auto'}catch(e){}
 layout=new URLSearchParams(location.search).get('layout')||layout;   // ?layout=4x2 for a screen on the wall
 if(!['4x2','2x4'].includes(layout)||only!==null)layout='auto';
 
@@ -83,6 +86,8 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 function icon(paths,title){const b=el('button','icon');b.title=title;b.setAttribute('aria-label',title);
   b.innerHTML='<svg viewBox="0 0 22 22" aria-hidden="true">'+paths+'</svg>';return b}
 
+// iPhones and iPads only have their own volume buttons: a page cannot change it there.
+{const v=document.createElement('video');v.volume=.5;if(v.volume!==.5)document.body.classList.add('novol')}
 class Tile{
   constructor(rx){
     this.rx=rx;this.sid=null;
@@ -91,19 +96,29 @@ class Tile{
     this.snd=icon('<path d="M2 8h4l5-4v14l-5-4H2z"/><path class="wave" d="M14 7.5a5 5 0 0 1 0 7M16.5 5a8.5 8.5 0 0 1 0 12"/><path class="off" d="M14 8l5 6M19 8l-5 6"/>','Sound on or off');
     this.pop=icon('<path d="M12 3h7v7M19 3l-9 9M16 13v6H3V6h6"/>','Open in its own window');this.pop.classList.add('pop');
     this.fs=icon('<path d="M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5"/>','Full screen');
-    h.append(el('span','rx',rxName(rx)),this.badge,this.call,this.snd);if(only===null)h.append(this.pop);h.append(this.fs);
+    this.vol=el('input','vol');Object.assign(this.vol,{type:'range',min:0,max:100,step:1,value:Math.round(volume*100),title:'Volume'});this.vol.setAttribute('aria-label','Volume');
+    h.append(el('span','rx',rxName(rx)),this.badge,this.call,this.snd,this.vol);if(only===null)h.append(this.pop);h.append(this.fs);
     this.view=el('div','view');this.v=el('video');this.v.muted=true;this.v.autoplay=true;this.v.playsInline=true;
-    this.msg=el('div','msg','Starting the picture…');this.view.append(this.v,this.msg);
+    this.msg=el('div','msg','Starting the picture…');this.osd=el('div','osd');this.view.append(this.v,this.msg,this.osd);this.v.volume=volume;
     const i=el('div','info');this.freq=el('div','freq');
     const meter=(c)=>{const d=el('div','meter'),b=el('b'),w=el('div','bar'+c),f=el('i');w.append(f);d.append(b,w);i.append(d);return{b,f}};
     i.append(this.freq);this.mer=meter('');this.mar=meter(' m');this.line=el('div','line');i.append(this.line);
     r.append(h,this.view,i);
     this.snd.onclick=()=>setSound(soundOn===rx?null:rx);
+    this.vol.oninput=()=>this.setVolume(this.vol.value/100);
+    // In full screen, where the slider is not seen: the mouse wheel and the up and down arrows; M is mute.
+    this.view.addEventListener('wheel',e=>{if(document.fullscreenElement===this.view){e.preventDefault();this.nudge(e.deltaY<0?.05:-.05)}},{passive:false});
     this.pop.onclick=()=>open('?rx='+rx,'datvot'+rx,'width=860,height=620');
     this.fs.onclick=()=>document.fullscreenElement?document.exitFullscreen():(this.view.requestFullscreen?this.view.requestFullscreen():this.v.webkitEnterFullscreen&&this.v.webkitEnterFullscreen());
     this.view.ondblclick=()=>this.fs.click();
     this.v.addEventListener('playing',()=>{this.msg.hidden=true;this.msg.style.display='none'});
   }
+  setVolume(x){                                          // moving it turns this window's sound on, all the way down turns it off
+    x=Math.round(Math.max(0,Math.min(1,x))*100)/100;
+    if(x>0){volume=x;try{localStorage.volume=x}catch(e){}this.v.volume=x;if(soundOn!==this.rx)setSound(this.rx)}else if(soundOn===this.rx)setSound(null);
+    this.vol.value=Math.round(x*100)}
+  nudge(d){if(this.snd.style.visibility==='hidden')return;this.setVolume((soundOn===this.rx?this.v.volume:0)+d);this.tell()}
+  tell(){this.osd.textContent=soundOn===this.rx?'Volume '+Math.round(this.v.volume*100)+'%':'Sound off';this.osd.classList.add('show');clearTimeout(this.osdT);this.osdT=setTimeout(()=>this.osd.classList.remove('show'),1200)}
   say(t){this.msg.textContent=t;this.msg.style.display=''}
   update(s){
     this.call.textContent=s.call||'Unknown station';this.call.title=s.provider||'';
@@ -113,7 +128,7 @@ class Tile{
     this.mer.b.textContent='MER '+f(s.mer)+' dB';this.mer.f.style.width=Math.max(0,Math.min(100,(s.mer||0)*5))+'%';
     this.mar.b.textContent='Margin '+f(s.margin)+' dB';this.mar.f.style.width=Math.max(0,Math.min(100,(s.margin||0)/15*100))+'%';
     this.line.textContent=[s.sr+' kS',s.modcod,s.video,s.audio].filter(Boolean).join('  ·  ');
-    this.snd.style.visibility=s.audio?'':'hidden';
+    this.snd.style.visibility=this.vol.style.visibility=s.audio?'':'hidden';
     if(s.note){this.stop();this.say(s.note)}
     else if(s.live!==this.sid){this.stop();if(s.live)this.play(s.live);else this.say('Starting the picture…')}
   }
@@ -131,7 +146,7 @@ class Tile{
     const n=(forceEco||quality==='eco')?0:this.h.levels.length-1;if(this.h.nextLevel!==n)this.h.nextLevel=n}
   stop(){this.sid=null;if(this.h){const h=this.h;this.h=null;h.destroy()}this.v.removeAttribute('src');this.v.load()}
 }
-function setSound(rx){soundOn=rx;for(const t of tiles.values()){const on=t.rx===rx;t.v.muted=!on;t.snd.classList.toggle('sound',on);t.snd.setAttribute('aria-pressed',on)}}
+function setSound(rx){soundOn=rx;for(const t of tiles.values()){const on=t.rx===rx;t.v.muted=!on;if(on){t.v.volume=volume;t.vol.value=Math.round(volume*100)}t.vol.classList.toggle('on',on);t.snd.classList.toggle('sound',on);t.snd.setAttribute('aria-pressed',on)}}
 
 function render(){
   const list=state.stations.filter(s=>only===null||s.rx===+only),ids=new Set(list.map(s=>s.rx)),box=$('tiles');
@@ -161,6 +176,8 @@ function setLayout(l){layout=l;for(const k of['4x2','2x4'])document.body.classLi
   for(const[id,k]of[['auto','auto'],['l4x2','4x2'],['l2x4','2x4']]){$(id).classList.toggle('on',l===k);$(id).setAttribute('aria-pressed',l===k)}render();draw()}
 for(const[id,k]of[['auto','auto'],['l4x2','4x2'],['l2x4','2x4']])$(id).onclick=()=>{try{localStorage.layout=k}catch(e){}setLayout(k)};
 // BATC's own chat page. It does not allow being shown inside other sites, so it gets a window beside this one.
+addEventListener('keydown',e=>{const t=[...tiles.values()].find(t=>document.fullscreenElement===t.view);if(!t)return;
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();t.nudge(e.key==='ArrowUp'?.05:-.05)}else if(e.key==='m'||e.key==='M'){t.snd.click();t.tell()}});
 $('chat').onclick=()=>{const w=440,h=Math.min(820,screen.availHeight-80),x=Math.max(0,(screen.availLeft||0)+screen.availWidth-w-16);
   const c=open('https://eshail.batc.org.uk/wb/chat/','batcchat','popup,width='+w+',height='+h+',left='+x+',top=40');if(c)c.focus()};
 $('hd').onclick=()=>setQuality('hd');$('eco').onclick=()=>setQuality('eco');
