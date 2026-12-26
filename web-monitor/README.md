@@ -61,6 +61,11 @@ pages per address, from how many viewers everyone gets ECO. With nobody watching
 It names the SDR and this PC by itself. In `settings.json`, `"antenna": "1.2 m dish"` adds to it, and
 `"equipment": "..."` replaces it with your own words (`""` for nothing).
 
+## Recordings for fault-finding
+
+The first AV1 picture of a station, and any picture that does not decode, leaves 20 seconds of the stream in
+`~/.config/datv-ot-web/samples` (the newest eight are kept).
+
 ## Not yet
 
 - H.266 needs an ffmpeg with a VVC decoder (7.1 or later).

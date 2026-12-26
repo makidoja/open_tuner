@@ -452,6 +452,10 @@ class Receiver:
         # The likeliest rate gets a second go: a station just coming up may miss the first.
         self.rates = order[:2] if track.width < 80 else [order[0], order[1], order[0], order[2]]
         self.no_audio = self.no_gpu = False
+        self.sample = None                                 # its stream is being recorded, for finding out what is wrong
+        self.sampled = False
+        self.failed = 0                                    # pictures that never came, one after another
+        self.failed_at = 0
         self.rate_i = 0
         self.had_picture = False
         self._begin()
@@ -504,7 +508,26 @@ class Receiver:
                     self.name, a.frames, time.time() - v.started, 90000 / a.step, a.dropped, a.leaps, a.untimed))
             v.stop()
 
+    def _save_sample(self):
+        """A few seconds of the station's stream as received, in samples/: the newest eight are kept."""
+        data, self.sample = self.sample, None
+        if not data:
+            return
+        folder = os.path.join(CONF_DIR, "samples")
+        call = re.sub(r"[^A-Za-z0-9]", "_", self.info.service or "station")[:16]
+        path = os.path.join(folder, "%s_%s_%s.ts" % (time.strftime("%m%d-%H%M%S"), call, re.sub(r"\W", "", self.info.video)))
+        try:
+            os.makedirs(folder, exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+            for old in sorted(n for n in os.listdir(folder) if n.endswith(".ts"))[:-8]:
+                os.unlink(os.path.join(folder, old))
+            log("%s: %d kB of this station kept in %s" % (self.name, len(data) // 1000, path))
+        except OSError as e:
+            log("%s: no recording: %s" % (self.name, e))
+
     def release(self, why):
+        self._save_sample()
         self._halt()
         self.mon.cap.clear(self.n)
         log("%s: free (%s)" % (self.name, why))
@@ -527,6 +550,8 @@ class Receiver:
             with self.lock:
                 if self.video:
                     self.video.feed(d)
+            if self.sample is not None:
+                self.sample += d
 
     def _read_status(self, p):
         for line in iter(p.stderr.readline, b""):
@@ -598,6 +623,8 @@ class Receiver:
             self.offset = off
             self.mon.cap.set(self.n, off, self.sr)
 
+        if self.sample is not None and (len(self.sample) > 3000000 or now - self.sample_at > 20):
+            self._save_sample()
         # Video only while somebody watches; and again if ffmpeg gave up (the picture changed).
         v = self.video
         want = viewers and self.had_picture and self.info.video and self.info.video not in self.mon.enc.no_decoder
@@ -609,13 +636,26 @@ class Receiver:
         if v and (not want or v.ended() or v.label != self.info.layout()
                   or (now - v.started > 25 and not v.ready())):
             if want:
-                log("%s: starting the video again" % self.name)
+                if not v.ready():
+                    self.failed, self.failed_at = self.failed + 1, now
+                if self.failed < 4:
+                    log("%s: starting the video again" % self.name)
+                elif self.failed == 4:
+                    log("%s: its picture does not decode; trying once a minute. It carries%s" % (self.name, self.info.streams))
+                if not self.sampled:
+                    self.sampled, self.sample, self.sample_at = True, bytearray(), now
             self._stop_video()
             v = None
         if self.had_picture and not self.picture_at:
             self.picture_at = now
         # A few seconds of pictures tell the frame rate: a wrong one makes it judder all the time.
         timed = len(self.info.pts) >= 40 or now - self.picture_at > 4
+        if v and v.ready():
+            self.failed = 0
+            if self.info.video == "AV1" and not self.sampled:
+                self.sampled, self.sample, self.sample_at = True, bytearray(), now
+        if self.failed >= 4 and now - self.failed_at < 60:
+            want = False
         if want and not v and timed and ts_age is not None and ts_age < 2:
             v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio) and not self.no_audio, self.info.layout(),
                       self.info.fps(), self.info.video, self.mon.enc.gpu and not self.no_gpu,
@@ -637,6 +677,8 @@ class Receiver:
             note = "%s picture: this monitor cannot show it" % self.info.video
         elif not self.info.video:
             note = "No picture in this transmission"
+        elif self.failed >= 2 and not ready:
+            note = "The picture does not decode"
         mer = sum(self.mer) / len(self.mer) if self.mer else None
         return {"rx": self.n, "call": self.info.service, "provider": self.info.provider, "mhz": round(self.mhz, 3),
                 "sr": self.sr_seen, "modcod": self.modcod, "mer": None if mer is None else round(mer, 1),
