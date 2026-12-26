@@ -56,8 +56,12 @@ The relay listens on the server itself only (port 18090); Caddy there gives it H
 address as `X-Real-IP`. Its settings are in `/etc/datv-ot-relay/relay.json`: most viewers,
 pages per address, from how many viewers everyone gets ECO. With nobody watching, nothing leaves home.
 
-## Not yet
+## The line at the bottom of the page
 
+It names the SDR and this PC by itself. In `settings.json`, `"antenna": "1.2 m dish"` adds to it, and
+`"equipment": "..."` replaces it with your own words (`""` for nothing).
+
+## Not yet
 
 - H.266 needs an ffmpeg with a VVC decoder (7.1 or later).
 
