@@ -227,6 +227,22 @@ class Capture:
 
 # -------------------------------------------------------------------- video for browsers
 
+def render_node(drm="/sys/class/drm"):
+    """The graphics chip for the video: the Intel one, in a laptop that has two; otherwise the first."""
+    nodes = sorted(n for n in (os.listdir(drm) if os.path.isdir(drm) else []) if n.startswith("renderD"))
+    for n in nodes:
+        try:
+            with open(os.path.join(drm, n, "device", "vendor")) as f:
+                if f.read().strip() == "0x8086":
+                    return "/dev/dri/" + n
+        except OSError:
+            pass
+    return "/dev/dri/" + (nodes[0] if nodes else "renderD128")
+
+
+RENDER = render_node()
+
+
 class Encoders:
     """Which H.264 encoder this PC has: tried once with a second of test picture."""
     def __init__(self, want):
@@ -243,7 +259,7 @@ class Encoders:
 
     @staticmethod
     def device(name):
-        return ["-vaapi_device", "/dev/dri/renderD128"] if name == "vaapi" else []
+        return ["-vaapi_device", RENDER] if name == "vaapi" else []
 
     @staticmethod
     def upload(name):
@@ -263,7 +279,7 @@ class Encoders:
 
     @staticmethod
     def gpu_input(decode):
-        d = ["-init_hw_device", "vaapi=va:/dev/dri/renderD128", "-filter_hw_device", "va"]
+        d = ["-init_hw_device", "vaapi=va:" + RENDER, "-filter_hw_device", "va"]
         return d + (["-hwaccel", "vaapi", "-hwaccel_device", "va", "-hwaccel_output_format", "vaapi",
                      "-extra_hw_frames", "24"] if decode else [])
 
@@ -306,7 +322,7 @@ class Encoders:
                     return True
                 if name == "vaapi":
                     self.why = " | ".join(got.stderr.decode("utf-8", "replace").strip().splitlines()[:3])
-                    if again and os.path.exists("/dev/dri/renderD128"):
+                    if again and os.path.exists(RENDER):
                         time.sleep(3)
                         continue
                 return False

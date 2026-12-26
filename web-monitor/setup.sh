@@ -31,13 +31,22 @@ processor() {
     ok "AVX2"
 }
 
+# The graphics chip for the video: the Intel one, if there are two (as monitor.py).
+render_node() {
+    local v
+    v=$(grep -lx 0x8086 /sys/class/drm/renderD*/device/vendor 2>/dev/null | head -1)
+    [ -n "$v" ] || v=$(ls /sys/class/drm/renderD*/device/vendor 2>/dev/null | head -1)
+    v=${v#/sys/class/drm/}; echo "/dev/dri/${v:-renderD128}" | sed 's#/device/vendor$##'
+}
+
 encoder() {
+    local node; node=$(render_node)
     echo "Video encoder:"
-    if ls /dev/dri/renderD* >/dev/null 2>&1 && [ ! -w /dev/dri/renderD128 ]; then
+    if ls /dev/dri/renderD* >/dev/null 2>&1 && [ ! -w "$node" ]; then
         note "you are not in the 'render' group yet (setup adds you; it counts after a restart)"
     fi
-    if ffmpeg -v error -vaapi_device /dev/dri/renderD128 -f lavfi -i testsrc=s=1280x720:d=1 \
-         -vf format=nv12,hwupload -c:v h264_vaapi -b:v 1500k -maxrate 1900k -bufsize 3000k -f null - >/dev/null 2>&1; then ok "graphics chip (vaapi)"
+    if ffmpeg -v error -vaapi_device "$node" -f lavfi -i testsrc=s=1280x720:d=1 \
+         -vf format=nv12,hwupload -c:v h264_vaapi -b:v 1500k -maxrate 1900k -bufsize 3000k -f null - >/dev/null 2>&1; then ok "graphics chip (vaapi, $node)"
     elif ffmpeg -v error -f lavfi -i testsrc=s=1280x720:d=1 -vf format=yuv420p -c:v h264_nvenc -f null - >/dev/null 2>&1; then ok "NVIDIA (nvenc)"
     else
         note "processor only (x264): fine for a few stations, heavy for eight"
