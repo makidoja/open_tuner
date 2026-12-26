@@ -46,15 +46,16 @@ main{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,1),minmax(0,1f
 footer{display:flex;gap:6px 18px;flex-wrap:wrap;padding:8px 14px;color:var(--muted);font-size:12px}footer a{color:var(--muted)}footer #link{color:var(--green)}footer #link.bad{color:var(--amber)}
 #pause{position:fixed;inset:0;background:rgba(7,17,29,.88);display:grid;place-items:center;z-index:9;text-align:center}#pause[hidden]{display:none}
 #pause div{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:28px 36px;max-width:420px}#pause p{margin:0 0 18px;font-size:15px}
-/* 4 across and 2 down: sized so that all eight fit on the screen. 2 across and 4 down: as wide as the window. */
+/* 4 across and 2 down: sized so that all eight fit on the screen. 3 or 2 across: as wide as the window. 1 across: each one as large as the screen is high. */
 body.l4x2 .spec canvas{height:120px}
 body.l4x2 main{--cols:4;width:100%;margin:0 auto;max-width:max(900px,calc(((100vh - 256px)/2 - 104px)*64/9 + 24px))}
-body.l2x4 main{--cols:2}
+body.l3x3 main{--cols:3}body.l2x4 main{--cols:2}
+body.l1x6 main{--cols:1;width:100%;margin:0 auto;max-width:max(640px,calc((100vh - 130px)*16/9))}
 @container (max-width:400px){.vol{width:56px;margin-right:2px}.vol:not(.on){display:none}.badge{padding:4px 7px;font-size:11px}.head{gap:5px;padding:5px 8px}.head .rx,.head .call{font-size:14px}.icon{width:26px;height:26px}.icon svg{width:16px;height:16px}
 .info{gap:1px 10px;padding:6px 8px}.freq{font-size:15px}.freq small{display:none}.meter b{font-size:11px}.bar{height:6px}.line{font-size:11px}}
 @container (max-width:300px){.badge,.icon.pop,.vol.on{display:none}.head .rx{font-size:13px}.info{grid-template-columns:1fr 1fr}.freq{grid-row:auto;grid-column:1/3}.line{grid-column:1/3}}
 body.only header,body.only .spec,body.only footer{display:none}
-@media(max-width:760px){body:not(.l2x4) main{--cols:1!important;max-width:none}#l4x2{display:none}body.l4x2 #auto{background:var(--accent);border-color:var(--accent)}body.l4x2 .spec canvas{height:150px}.spec canvas{height:150px}.info{gap:2px 12px}header .sub{flex-basis:100%;order:9}h1{margin-right:auto}}
+@media(max-width:760px){body:not(.l2x4) main{--cols:1!important;max-width:none}#l4x2,#l3x3,#l1x6{display:none}body.l4x2 #auto,body.l3x3 #auto,body.l1x6 #auto{background:var(--accent);border-color:var(--accent)}body.l4x2 .spec canvas{height:150px}.spec canvas{height:150px}.info{gap:2px 12px}header .sub{flex-basis:100%;order:9}h1{margin-right:auto}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
@@ -62,7 +63,7 @@ body.only header,body.only .spec,body.only footer{display:none}
 <header>
   <img src="icon.svg" alt=""><h1>DATV-OT</h1><span class="sub" id="title">QO-100 Wideband Monitor</span>
   <button id="chat" title="BATC's QO-100 wideband chat, in its own window">CHAT</button>
-  <span class="seg" role="group" aria-label="Layout"><button id="auto" title="As large as the number of stations allows">AUTO</button><button id="l4x2" title="4 across, 2 down: all eight on one screen">4 × 2</button><button id="l2x4" title="2 across, 4 down: larger pictures">2 × 4</button></span>
+  <span class="seg" role="group" aria-label="Layout"><button id="auto" title="As large as the number of stations allows">AUTO</button><button id="l1x6" title="One below the other, each as large as fits the screen">1 × 6</button><button id="l2x4" title="2 across, 4 down">2 × 4</button><button id="l3x3" title="3 across, 3 down">3 × 3</button><button id="l4x2" title="4 across, 2 down: all eight on one screen">4 × 2</button></span>
   <span class="seg" role="group" aria-label="Picture quality"><button id="hd" class="on" aria-pressed="true">HD</button><button id="eco" aria-pressed="false">ECO</button></span>
 </header>
 <section class="spec"><canvas id="sp" role="img" aria-label="Live spectrum of the QO-100 wideband transponder"></canvas></section>
@@ -80,7 +81,7 @@ if(only!==null)document.body.classList.add('only');
 let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,soundOn=null,volume=.8;
 try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';layout=localStorage.layout||'auto'}catch(e){}
 layout=new URLSearchParams(location.search).get('layout')||layout;   // ?layout=4x2 for a screen on the wall
-if(!['4x2','2x4'].includes(layout)||only!==null)layout='auto';
+if(!['1x6','2x4','3x3','4x2'].includes(layout)||only!==null)layout='auto';
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function icon(paths,title){const b=el('button','icon');b.title=title;b.setAttribute('aria-label',title);
@@ -172,9 +173,9 @@ function showQuality(){const eco=forceEco||quality==='eco';$('eco').classList.to
   $('eco').setAttribute('aria-pressed',eco);$('hd').setAttribute('aria-pressed',!eco);
   $('hd').disabled=forceEco;$('hd').title=forceEco?'Many viewers now: everyone gets the ECO picture':'720 lines';$('eco').title='360 lines, about a quarter of the data'}
 function setQuality(q){quality=q;try{localStorage.quality=q}catch(e){}for(const t of tiles.values())t.setLevel();showQuality()}
-function setLayout(l){layout=l;for(const k of['4x2','2x4'])document.body.classList.toggle('l'+k,l===k);
-  for(const[id,k]of[['auto','auto'],['l4x2','4x2'],['l2x4','2x4']]){$(id).classList.toggle('on',l===k);$(id).setAttribute('aria-pressed',l===k)}render();draw()}
-for(const[id,k]of[['auto','auto'],['l4x2','4x2'],['l2x4','2x4']])$(id).onclick=()=>{try{localStorage.layout=k}catch(e){}setLayout(k)};
+function setLayout(l){layout=l;for(const k of['1x6','2x4','3x3','4x2'])document.body.classList.toggle('l'+k,l===k);
+  for(const[id,k]of[['auto','auto'],['l1x6','1x6'],['l2x4','2x4'],['l3x3','3x3'],['l4x2','4x2']]){$(id).classList.toggle('on',l===k);$(id).setAttribute('aria-pressed',l===k)}render();draw()}
+for(const[id,k]of[['auto','auto'],['l1x6','1x6'],['l2x4','2x4'],['l3x3','3x3'],['l4x2','4x2']])$(id).onclick=()=>{try{localStorage.layout=k}catch(e){}setLayout(k)};
 // BATC's own chat page. It does not allow being shown inside other sites, so it gets a window beside this one.
 addEventListener('keydown',e=>{const t=[...tiles.values()].find(t=>document.fullscreenElement===t.view);if(!t)return;
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();t.nudge(e.key==='ArrowUp'?.05:-.05)}else if(e.key==='m'||e.key==='M'){t.snd.click();t.tell()}});

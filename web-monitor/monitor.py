@@ -237,6 +237,7 @@ class Encoders:
                 break
         else:
             sys.exit("ffmpeg cannot make H.264 video here with encoder '%s'" % want)
+        self.gpu = self.name == "vaapi" and self._gpu_works()
         decs = subprocess.run(["ffmpeg", "-v", "quiet", "-decoders"], capture_output=True, text=True).stdout
         self.no_decoder = {c for c, d in (("H.266", " vvc "), ("AV1", "av1"), ("H.265", " hevc ")) if d not in decs}
 
@@ -255,6 +256,44 @@ class Encoders:
         return {"vaapi": ["-c" + v, "h264_vaapi", "-bf" + v, "0"],
                 "nvenc": ["-c" + v, "h264_nvenc", "-preset" + v, "p3", "-forced-idr" + v, "1", "-bf" + v, "0"],
                 "x264": ["-c" + v, "libx264", "-preset" + v, "veryfast", "-bf" + v, "0"]}[name] + rate
+
+    # The whole way on the graphics chip: decoding, resizing and encoding, the pictures never leave it.
+    # (Resizing in software takes more of a small processor than everything else about the video.)
+    HW_DECODES = ("H.264", "H.265", "MPEG-2")
+
+    @staticmethod
+    def gpu_input(decode):
+        d = ["-init_hw_device", "vaapi=va:/dev/dri/renderD128", "-filter_hw_device", "va"]
+        return d + (["-hwaccel", "vaapi", "-hwaccel_device", "va", "-hwaccel_output_format", "vaapi",
+                     "-extra_hw_frames", "24"] if decode else [])
+
+    @staticmethod
+    def graph(gpu, name, fps):
+        size = "w='trunc(oh*dar/2)*2':h='trunc(min(%d,ih)/2)*2'"
+        if gpu:
+            first = "format=nv12|vaapi,hwupload,deinterlace_vaapi=auto=1,fps=%g,split=2" % fps
+            each = "scale_vaapi=" + size + ":format=nv12,setsar=1"
+        else:
+            first = "yadif=deint=interlaced,fps=%g,split=2" % fps
+            each = "scale=" + size + ",setsar=1" + Encoders.upload(name)
+        return "[0:v:0]" + first + "[a][b];[a]" + each % 720 + "[hd];[b]" + each % 360 + "[eco]"
+
+    def _gpu_works(self):
+        """Two seconds of a real stream through it, as a station's picture goes."""
+        made = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=2", "-pix_fmt", "yuv420p",
+                               "-c:v", "libx264", "-preset", "ultrafast", "-f", "mpegts", "-"], capture_output=True, timeout=60)
+        cmd = (["ffmpeg", "-v", "error"] + self.gpu_input(True) + ["-f", "mpegts", "-i", "pipe:0", "-filter_complex",
+               self.graph(True, self.name, 25), "-map", "[hd]", "-map", "[eco]"] + self.codec(self.name, 0, 1500) +
+               self.codec(self.name, 1, 400) + ["-f", "mpegts", "-"])
+        try:
+            got = subprocess.run(cmd, input=made.stdout, capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            log("The graphics chip only encodes: the test of the rest took too long")
+            return False
+        if got.returncode == 0 and len(got.stdout) > 20000:
+            return True
+        log("The graphics chip only encodes: " + " | ".join(got.stderr.decode("utf-8", "replace").strip().splitlines()[:3]))
+        return False
 
     def _works(self, name):
         cmd = (["ffmpeg", "-v", "error"] + self.device(name) +
@@ -282,19 +321,19 @@ class Video:
     if ffmpeg falls behind, packets are dropped here."""
     serial = int(time.time())
 
-    def __init__(self, work, enc, conf, audio, label, fps):
+    def __init__(self, work, enc, conf, audio, label, fps, codec="", gpu=False):
         Video.serial += 1
         self.sid = "%d" % Video.serial                     # new for every start: never an old cached file
         self.dir = os.path.join(work, "live", self.sid)
         os.makedirs(self.dir)
         self.label = label
-        size = "scale=w='trunc(oh*dar/2)*2':h='trunc(min(%d,ih)/2)*2',setsar=1" + enc.upload(enc.name)
-        cmd = (["ffmpeg", "-hide_banner", "-loglevel", "fatal", "-nostats"] + enc.device(enc.name) +
+        self.gpu = gpu
+        cmd = (["ffmpeg", "-hide_banner", "-loglevel", "fatal", "-nostats"] + (enc.gpu_input(codec in enc.HW_DECODES) if gpu else enc.device(enc.name)) +
                # A glitch in the signal makes its clock leap: anything over a second is taken out again, and
                # the frames are laid out evenly, or the browser skips and stalls after every glitch.
                ["-dts_delta_threshold", "1", "-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err", "-analyzeduration", "3000000",
                 "-probesize", "1500000", "-f", "mpegts", "-i", "pipe:0", "-filter_complex",
-                "[0:v:0]yadif=deint=interlaced,fps=%g,split=2" % fps + "[a][b];[a]" + size % 720 + "[hd];[b]" + size % 360 + "[eco]",
+                enc.graph(gpu, enc.name, fps),
                 "-map", "[hd]"] + (["-map", "0:a:0"] if audio else []) +
                ["-map", "[eco]"] + (["-map", "0:a:0"] if audio else []) +
                enc.codec(enc.name, 0, conf["hd_kbps"]) + enc.codec(enc.name, 1, conf["eco_kbps"]) +
@@ -384,7 +423,7 @@ class Receiver:
             order = [track.sr] + [r for r in order if r != track.sr]
         # The likeliest rate gets a second go: a station just coming up may miss the first.
         self.rates = order[:2] if track.width < 80 else [order[0], order[1], order[0], order[2]]
-        self.no_audio = False
+        self.no_audio = self.no_gpu = False
         self.rate_i = 0
         self.had_picture = False
         self._begin()
@@ -529,7 +568,10 @@ class Receiver:
         # Video only while somebody watches; and again if ffmpeg gave up (the picture changed).
         v = self.video
         want = viewers and self.had_picture and self.info.video and self.info.video not in self.mon.enc.no_decoder
-        if v and v.ended() and now - v.started < 12 and self.info.audio:
+        if v and v.gpu and ((v.ended() and now - v.started < 12) or (now - v.started > 25 and not v.ready())):
+            self.no_gpu = True                             # this station's stream is not for the chip: as before then
+            log("%s: the graphics chip does not take this picture; the processor decodes it" % self.name)
+        elif v and v.ended() and now - v.started < 12 and self.info.audio:
             self.no_audio = True                           # announced, but there is none: do without
         if v and (not want or v.ended() or v.label != self.info.layout()
                   or (now - v.started > 25 and not v.ready())):
@@ -539,7 +581,7 @@ class Receiver:
             v = None
         if want and not v and ts_age is not None and ts_age < 2:
             v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio) and not self.no_audio, self.info.layout(),
-                      self.info.fps())
+                      self.info.fps(), self.info.video, self.mon.enc.gpu and not self.no_gpu)
             with self.lock:
                 self.video = v
 
@@ -619,7 +661,7 @@ class Monitor:
             else:
                 log("The SDR's passband has not been measured: run ./setup.sh calibrate once")
         self.enc = Encoders(conf["encoder"])
-        log("Video encoder: %s%s" % (self.enc.name, "" if not self.enc.no_decoder else
+        log("Video encoder: %s%s%s" % (self.enc.name, " (decodes and resizes too)" if self.enc.gpu else "", "" if not self.enc.no_decoder else
                                      "; this ffmpeg cannot show " + ", ".join(sorted(self.enc.no_decoder))))
         if self.enc.name == "x264" and self.enc.why:
             log("The graphics chip cannot make the video, so the processor does (heavy): " + self.enc.why)
