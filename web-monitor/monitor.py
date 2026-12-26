@@ -34,6 +34,7 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+import calibrate
 import finder
 from tsinfo import TsInfo
 
@@ -41,7 +42,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONF_DIR = os.path.expanduser("~/.config/datv-ot-web")
 VERSION = "0.1"
 MAX_RX = 8
-HOME_MHZ = 10495.0                       # the middle of the band the SDR takes in
+HOME_MHZ = 10496.0                       # where the SDR is centred: the middle of the band without the beacon
+FILE_MHZ = 10495.0                       # where a recording is centred
 MAX_LNB_KHZ = 600.0
 
 DEFAULTS = {
@@ -117,8 +119,13 @@ def end(p, wait=3):
 class Capture:
     FS = 10_000_000
 
-    def __init__(self, conf, file, work, lnb_khz):
+    def __init__(self, conf, file, work, lnb_khz, shape):
         self.conf, self.file, self.work = conf, file, work
+        self.shape = None
+        if shape is not None:
+            self.shape = os.path.join(work, "passband.txt")
+            with open(self.shape, "w") as f:
+                f.write("\n".join("%.2f" % v for v in shape))
         self.cfg = os.path.join(work, "channels.txt")
         self.fifo = os.path.join(work, "rx%d.iq")
         self.spec = os.path.join(work, "spectrum.bin")
@@ -149,7 +156,7 @@ class Capture:
                     src += ["-d", str(self.conf["device"])]
             self.src = subprocess.Popen(src, stdout=subprocess.PIPE)
             self.ddc = subprocess.Popen([tool("ddc"), "-f", str(self.FS), "-c", self.cfg, "-o", self.fifo,
-                                         "-s", self.spec, "-i", "s16"], stdin=self.src.stdout)
+                                         "-s", self.spec, "-i", "s16"] + (["-q", self.shape] if self.shape else []), stdin=self.src.stdout)
             self.src.stdout.close()
 
     def stop(self):
@@ -427,8 +434,8 @@ class Receiver:
                 self.right = self.right or not self.wrong
             if self.wrong:
                 continue
-            self.mer.append(mer)
             if state == 2:
+                self.mer.append(mer)
                 # The decoder's own carrier reading: closer than the spectrum can tell.
                 self.mhz = self.mon.mhz_at(self.offset + cfo)
                 if std != 1 and 1 <= mc <= 28:
@@ -520,11 +527,18 @@ class Monitor:
         self.lnb_khz = lnb if lnb is not None else float(load_json(self.saved, {}).get("lnb_error_khz", 0.0))
         if abs(self.lnb_khz) > MAX_LNB_KHZ:
             self.lnb_khz = 0.0
+        self.shape = None                                  # the SDR's own passband, dB (setup.sh calibrate)
+        if not file:
+            r = load_json(os.path.join(CONF_DIR, "passband.json"), None)
+            if r and r.get("fs") == Capture.FS:
+                self.shape = np.array(r["db"])
+            else:
+                log("The SDR's passband has not been measured: run ./setup.sh calibrate once")
         self.enc = Encoders(conf["encoder"])
         log("Video encoder: %s%s" % (self.enc.name, "" if not self.enc.no_decoder else
                                      "; this ffmpeg cannot show " + ", ".join(sorted(self.enc.no_decoder))))
         os.makedirs(os.path.join(work, "live"))
-        self.cap = Capture(conf, file, work, self.lnb_khz)
+        self.cap = Capture(conf, file, work, self.lnb_khz, self.shape)
         self.rx = [Receiver(n, self) for n in range(max(1, min(MAX_RX, int(conf["receivers"]))))]
         self.searchers = max(1, (os.cpu_count() or 2) // 2)
         self.tracks = []
@@ -582,6 +596,9 @@ class Monitor:
                 continue
             self.last_spec = time.time()
             self.cap.problem = ""
+            if self.shape is not None:
+                n, m = len(db), len(self.shape)
+                db = db - np.interp((np.arange(n) + 0.5) / n, (np.arange(m) + 0.5) / m, self.shape)
             p = 10 ** (db / 10)
             self.avg = p if self.avg is None or len(self.avg) != len(p) else self.avg + 0.18 * (p - self.avg)
             self._publish_spectrum(p)
@@ -791,13 +808,21 @@ def main():
     ap.add_argument("--file", help="a signed 16-bit I/Q recording at 10 MS/s centred on 10495 MHz, instead of the SDR")
     ap.add_argument("--port", type=int, help="web port (default: from the settings, 8080)")
     ap.add_argument("--lnb-error-khz", type=float, help="start from this LNB error (normally learned by itself)")
+    ap.add_argument("--calibrate", action="store_true", help="measure the SDR's own passband, once (a minute)")
     args = ap.parse_args()
+    global HOME_MHZ
+    if args.file:
+        HOME_MHZ = FILE_MHZ
 
     path = os.path.join(CONF_DIR, "settings.json")
     conf = dict(DEFAULTS, **load_json(path, {}))
     if not os.path.exists(path):
         save_json(path, conf)
         log("Settings written to " + path)
+    if args.calibrate:
+        lnb = float(load_json(os.path.join(CONF_DIR, "lnb.json"), {}).get("lnb_error_khz", 0.0))
+        return calibrate.run(conf, tool("soapy_rx.py"), (HOME_MHZ - conf["lnb_lo_mhz"]) * 1e6 + lnb * 1e3,
+                             os.path.join(CONF_DIR, "passband.json"))
     # Video in memory: a disk would be written to around the clock.
     shm = "/dev/shm" if os.access("/dev/shm", os.W_OK) else None
     work = tempfile.mkdtemp(prefix="datv-ot-web-", dir=shm)

@@ -21,6 +21,7 @@ Close DATV-OT's own SDR receiver first (one program at a time can use the RSP), 
     cd datv-ot-web-monitor
     ./setup.sh             # packages, SDRplay module, starts at every boot
     ./setup.sh check       # tests the processor, the SDRplay at 10 MS/s and the video encoder
+    ./setup.sh calibrate   # once, LNB connected: measures the SDRplay's own filter so it can be corrected
     ./setup.sh headless    # optional: no desktop, no sleep, lid can be shut (undo: ./setup.sh desktop)
 
 By hand, without setup: `./monitor.py`.
