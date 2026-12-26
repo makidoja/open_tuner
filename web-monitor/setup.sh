@@ -142,6 +142,14 @@ install_all() {
         module_there || die "SoapySDRPlay3 was built, but SoapySDR does not list it: send me 'SoapySDRUtil --info'."
     fi
     ok "SoapySDR has the SDRplay module"
+    # The kernel's own TV driver takes an RSP1 before the SDRplay API can: keep it away.
+    if ! grep -qs '^blacklist msi2500' /etc/modprobe.d/*.conf; then
+        printf 'blacklist %s\n' msi2500 msi001 sdr_msi3101 | sudo tee /etc/modprobe.d/datv-ot-sdrplay.conf >/dev/null
+    fi
+    if lsmod | grep -q '^msi2500'; then
+        sudo modprobe -r msi2500 msi001 2>/dev/null; sudo systemctl restart sdrplay 2>/dev/null; sleep 3
+    fi
+    ok "the kernel's TV driver leaves the SDRplay alone"
 
     if [ "$HERE" != "$HOME_DIR" ]; then
         mkdir -p "$HOME_DIR" && cp -R "$HERE/." "$HOME_DIR/" || die "could not copy the kit to $HOME_DIR."
