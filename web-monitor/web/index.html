@@ -68,7 +68,7 @@ body.only header,body.only .spec,body.only footer{display:none}
 </header>
 <section class="spec"><canvas id="sp" role="img" aria-label="Live spectrum of the QO-100 wideband transponder"></canvas></section>
 <main id="tiles"></main>
-<footer><span id="link" class="bad">● Connecting…</span><span id="count"></span><span id="watch"></span>
+<footer><span id="link" class="bad">● Connecting…</span><span id="count"></span><span id="watch"></span><span id="gear"></span>
 <span style="margin-left:auto">DATV-OT by M0CKE · receiver based on <a href="https://on-air.dev" rel="noopener">OnAir</a> by Kristijonas Adomaitis</span></footer>
 <div id="pause" hidden><div><p id="pausetext"></p><button id="resume" class="on">RESUME</button></div></div>
 <script src="hls.js"></script>
@@ -167,6 +167,7 @@ function render(){
   if(state.eco!==forceEco){forceEco=!!state.eco;for(const t of tiles.values())t.setLevel()}
   showQuality();
   $('count').textContent=n+(n===1?' station':' stations')+' on the air'+((state.waiting||[]).length?', '+state.waiting.length+' waiting for a receiver':'');
+  if(state.equipment!=null)$('gear').textContent=state.equipment;
   $('watch').textContent=state.viewers==null?'':state.viewers+(state.viewers===1?' viewer':' viewers');
 }
 function showQuality(){const eco=forceEco||quality==='eco';$('eco').classList.toggle('on',eco);$('hd').classList.toggle('on',!eco);

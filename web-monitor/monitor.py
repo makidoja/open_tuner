@@ -34,6 +34,7 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+import av1ts
 import calibrate
 import finder
 import gain
@@ -50,6 +51,8 @@ MAX_LNB_KHZ = 600.0
 DEFAULTS = {
     "title": "QO-100 Wideband Monitor",
     "station": "M0CKE",
+    "equipment": None,                   # the line at the bottom of the page; null = this PC and its SDR
+    "antenna": "",                       # added to that line, such as "1.2 m dish"
     "port": 8080,
     "lnb_lo_mhz": 9750.0,
     "receivers": 8,
@@ -139,6 +142,7 @@ class Capture:
         self.placed_khz = lnb_khz         # the LNB error the capture was centred with
         self.problem = ""
         self.closing = False
+        self.sdr = "test recording" if file else "SDRplay"
         self.start()
         threading.Thread(target=self._keep_going, daemon=True).start()
 
@@ -179,6 +183,9 @@ class Capture:
                     self.lost_since = now
                 self.lost_at = now
                 line = "This PC is falling behind: " + line.split(":", 1)[-1].split("(")[0].strip()
+            g = re.search(r"hwVer: (\d+)", line)
+            if g:
+                self.sdr = "SDRplay " + RSP.get(int(g[1]), "")
             log(line)
 
     def _keep_going(self):
@@ -255,6 +262,7 @@ class Encoders:
             sys.exit("ffmpeg cannot make H.264 video here with encoder '%s'" % want)
         self.gpu = self.name == "vaapi" and self._gpu_works()
         decs = subprocess.run(["ffmpeg", "-v", "quiet", "-decoders"], capture_output=True, text=True).stdout
+        self.av1_decoder = ["-c:v", "libdav1d"] if " libdav1d " in decs else []
         self.no_decoder = {c for c, d in (("H.266", " vvc "), ("AV1", "av1"), ("H.265", " hevc ")) if d not in decs}
 
     @staticmethod
@@ -337,18 +345,22 @@ class Video:
     if ffmpeg falls behind, packets are dropped here."""
     serial = int(time.time())
 
-    def __init__(self, work, enc, conf, audio, label, fps, codec="", gpu=False):
+    def __init__(self, work, enc, conf, audio, label, fps, codec="", gpu=False, pids=(None, None, "")):
         Video.serial += 1
         self.sid = "%d" % Video.serial                     # new for every start: never an old cached file
         self.dir = os.path.join(work, "live", self.sid)
         os.makedirs(self.dir)
         self.label = label
         self.gpu = gpu
+        # ffmpeg does not find AV1 in a transport stream: it gets it as Matroska, with a clean clock already.
+        self.av1 = av1ts.Av1ToMkv(*pids) if codec == "AV1" else None
+        source = (enc.av1_decoder + ["-fflags", "+genpts", "-f", "matroska"] if self.av1 else
+                  ["-dts_delta_threshold", "1", "-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err", "-analyzeduration", "3000000",
+                   "-probesize", "1500000", "-f", "mpegts"])
         cmd = (["ffmpeg", "-hide_banner", "-loglevel", "fatal", "-nostats"] + (enc.gpu_input(codec in enc.HW_DECODES) if gpu else enc.device(enc.name)) +
                # A glitch in the signal makes its clock leap: anything over a second is taken out again, and
                # the frames are laid out evenly, or the browser skips and stalls after every glitch.
-               ["-dts_delta_threshold", "1", "-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err", "-analyzeduration", "3000000",
-                "-probesize", "1500000", "-f", "mpegts", "-i", "pipe:0", "-filter_complex",
+               source + ["-i", "pipe:0", "-filter_complex",
                 enc.graph(gpu, enc.name, fps),
                 "-map", "[hd]"] + (["-map", "0:a:0"] if audio else []) +
                ["-map", "[eco]"] + (["-map", "0:a:0"] if audio else []) +
@@ -380,7 +392,7 @@ class Video:
             if d is None:
                 break
             try:
-                self.p.stdin.write(d)
+                self.p.stdin.write(self.av1.feed(d) if self.av1 else d)
             except (BrokenPipeError, ValueError, OSError):
                 break
         try:
@@ -551,7 +563,7 @@ class Receiver:
             t.tries, t.sr = 0, self.sr
             self.mon.remember(self.mhz, self.sr)
             log("%s: %s on %.3f MHz, %d kS %s, %s" % (self.name, self.info.service or "station", self.mhz, self.sr,
-                                                     self.modcod, self.info.video or "no picture"))
+                                                     self.modcod, self.info.video or "no picture; it carries" + self.info.streams))
         if self.info.service.upper().startswith("A71A"):   # the beacon, never shown
             t.retry_at = now + 600
             return self.release("the beacon")
@@ -597,7 +609,8 @@ class Receiver:
             v = None
         if want and not v and ts_age is not None and ts_age < 2:
             v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio) and not self.no_audio, self.info.layout(),
-                      self.info.fps(), self.info.video, self.mon.enc.gpu and not self.no_gpu)
+                      self.info.fps(), self.info.video, self.mon.enc.gpu and not self.no_gpu,
+                      (self.info.video_pid, self.info.audio_pid, "" if self.no_audio else self.info.audio))
             with self.lock:
                 self.video = v
 
@@ -660,6 +673,35 @@ class BandNoise:
         return np.interp(mhz, self.GRID[known], self.db[known])
 
 
+RSP = {1: "RSP1", 2: "RSP2", 3: "RSPduo", 4: "RSPdx", 6: "RSP1B", 7: "RSPdx-R2", 255: "RSP1A"}
+
+
+def this_pc():
+    """This PC in a few words: "Lenovo V330-15IKB, i7-8550U, 8 GB, Ubuntu 26.10"."""
+    def first(path, pattern="(.*)"):
+        try:
+            with open(path) as f:
+                g = re.search(pattern, f.read())
+                return g[1].strip() if g else ""
+        except OSError:
+            return ""
+    dmi = "/sys/class/dmi/id/"
+    maker = first(dmi + "sys_vendor").split(" ")[0].rstrip(",").capitalize().replace("Hp", "HP")
+    # Lenovo has the name people know under "version"; "product name" is a number such as 81AX.
+    model = first(dmi + ("product_version" if maker == "Lenovo" else "product_name"))
+    if not model or re.search(r"(?i)to be filled|default string|system product|not specified|virtual|bochs|none", model + maker):
+        model = ""
+    elif maker and not model.upper().startswith(maker.upper()):
+        model = maker + " " + model
+    cpu = first("/proc/cpuinfo", r"model name\s*: (.*)")
+    g = re.search(r"\b(i\d-\w+|N\d{2,3}|Ryzen \d(?: PRO)? \w+|Ultra \d \w+)", cpu)
+    cpu = g[1] if g else re.sub(r"\((R|TM)\)|CPU|Processor|@.*", "", cpu)
+    kb = int(first("/proc/meminfo", r"MemTotal:\s*(\d+)") or 0)
+    gb = next((n for n in (2, 4, 8, 12, 16, 24, 32, 48, 64, 128) if kb / 1048576 <= n), 0)
+    system = re.sub(r" LTS.*", "", first("/etc/os-release", r'PRETTY_NAME="?([^"\n]*)'))
+    return ", ".join(" ".join(x.split()) for x in (model, cpu, "%d GB" % gb if gb else "", system) if x)
+
+
 class Monitor:
     def __init__(self, conf, file, work, lnb):
         self.conf, self.work = conf, work
@@ -695,6 +737,7 @@ class Monitor:
         self.viewers = 0
         self.last_viewer = 0.0
         self.state_msg = json.dumps({"stations": []})
+        self.pc = this_pc()
         self.last_spec = self.shown_at = 0.0
         self.known = []
         self.reported = time.time() - 30
@@ -905,6 +948,13 @@ class Monitor:
                 r.tune(waiting.pop(0))
                 room -= 1
 
+    def equipment(self):
+        """What it is received with, for the bottom of the page."""
+        c = self.conf
+        if c["equipment"] is not None:
+            return str(c["equipment"])
+        return " · ".join(x for x in (str(c["antenna"]), self.cap.sdr, self.pc) if x)
+
     def _publish_state(self, now):
         shown = [s for s in (r.state(now) for r in self.rx) if s]
         full = all(r.track for r in self.rx)
@@ -916,7 +966,7 @@ class Monitor:
             {"mhz": round(t.mhz, 3), "sr": finder.rate_order(t.width)[0]} for t in self.tracks
             if t.id not in busy and (t.width >= 80 or t.level > 5) and now - t.first >= 2 and now - t.last < 4 and t.tries < 4]
         self.state_msg = json.dumps({
-            "stations": shown, "waiting": marks, "tuning": tuning, "viewers": self.viewers, "problem": self.cap.problem,
+            "equipment": self.equipment(), "stations": shown, "waiting": marks, "tuning": tuning, "viewers": self.viewers, "problem": self.cap.problem,
             "eco": self.viewers > self.conf["eco_above_viewers"], "receivers": len(self.rx)})
 
     def stop(self):

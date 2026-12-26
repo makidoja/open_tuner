@@ -58,7 +58,7 @@ pages per address, from how many viewers everyone gets ECO. With nobody watching
 
 ## Not yet
 
-- AV1 stations: the station is listed, without its picture.
+
 - H.266 needs an ffmpeg with a VVC decoder (7.1 or later).
 
 ## Testing without the SDR
