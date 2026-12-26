@@ -11,7 +11,7 @@ KIT="$WORK/datv-ot-web-monitor"
 mkdir -p "$KIT/web" "$OUT"
 gcc -O3 -march=x86-64-v3 -ffast-math -pthread -static -o "$KIT/split" "$HERE/split.c" -lfftw3f -lm
 sh "$HERE/../sdr/s2rx/build.sh" "$WORK/s2rx" -static
-cp "$WORK/s2rx/s2rx" "$HERE/../sdr/soapy_rx.py" "$HERE/monitor.py" "$HERE/finder.py" "$HERE/calibrate.py" "$HERE/gain.py" "$HERE/tsinfo.py" "$HERE/playfile.py" \
+cp "$WORK/s2rx/s2rx" "$HERE/../sdr/soapy_rx.py" "$HERE/monitor.py" "$HERE/finder.py" "$HERE/calibrate.py" "$HERE/gain.py" "$HERE/bump.py" "$HERE/tsinfo.py" "$HERE/playfile.py" \
    "$HERE/README.md" "$HERE/setup.sh" "$HERE/datv-ot-web.service" "$HERE/../LICENSE" "$KIT/"
 cp -r "$WORK/s2rx/onair-licence" "$KIT/"
 cp "$HERE"/web/* "$KIT/web/"
