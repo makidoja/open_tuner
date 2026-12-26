@@ -171,6 +171,9 @@ namespace opentuner
             autoScanTimer = new Timer { Interval = 1000 };
             autoScanTimer.Tick += delegate { AutoScanTick(); };
             Shown += delegate { autoScanTimer.Start(); AutoScanTick(); };
+            guideTimer = new Timer { Interval = 500 };
+            guideTimer.Tick += delegate { UpdateGuides(); };
+            Shown += delegate { guideTimer.Start(); };
             channelScanTimer = new Timer { Interval = 250 };
             channelScanTimer.Tick += delegate { ChannelScanTick(); };
             channelScanner.TuneRequested += (rx, ch) => ScanTuneTo(rx, ch);
@@ -1618,6 +1621,137 @@ namespace opentuner
             box.Invalidate(true);
         }
 
+        // ---- Programme guide (EIT): a scrolling line under the picture and TXT in the header
+        private Timer guideTimer;
+        private readonly GuideTicker[] guideTickers = new GuideTicker[MaxRx];
+        private readonly Label[] txtBadges = new Label[MaxRx];
+        private readonly string[] guideShown = new string[MaxRx];
+
+        /// <summary>The station's programme guide, if it sends one (EIT now: title and text).</summary>
+        private static string GuideLine(int rx)
+        {
+            var psi = TsErrorMonitor.Psi;
+            if (psi == null || rx >= psi.Length || psi[rx] == null) return "";
+            var p = psi[rx];
+            if (!p.Now.Known || (DateTime.UtcNow - p.EitSeenUtc).TotalSeconds > 30) return "";
+            string t = p.Now.Title;
+            if (p.Now.Text.Length > 0 && p.Now.Text != p.Now.Title) t += "   —   " + p.Now.Text;
+            if (p.Next.Known) t += "   ·   Next: " + p.Next.Title;
+            return t.Replace("\r", " ").Replace("\n", " ");
+        }
+
+        private void UpdateGuides()
+        {
+            if (IsDisposed || Disposing) return;
+            for (int rx = 0; rx < MaxRx; rx++)
+            {
+                Panel host = videoHosts[rx];
+                if (host == null || host.IsDisposed) continue;
+                string line = backend.BackendSourceInitialised && rx < visibleTuners ? GuideLine(rx) : "";
+                bool on = line.Length > 0;
+
+                if (on && guideTickers[rx] == null)
+                {
+                    guideTickers[rx] = new GuideTicker { Dock = DockStyle.Bottom, Height = 22, Visible = false };
+                    host.Controls.Add(guideTickers[rx]);
+                }
+                var ticker = guideTickers[rx];
+                if (ticker != null)
+                {
+                    if (ticker.Parent != host) host.Controls.Add(ticker);
+                    if (on && guideShown[rx] != line) { ticker.Line = line; guideShown[rx] = line; }
+                    if (ticker.Visible != on)
+                    {
+                        ticker.Visible = on;
+                        Serilog.Log.Information("RX {Rx}: programme guide {State}{Line}", (char)('A' + rx), on ? "shown: " : "gone", on ? line : "");
+                        if (!on) guideShown[rx] = null;
+                    }
+                    if (on) ticker.SendToBack();   // docked first: the picture fills what is left
+                }
+
+                // TXT after the callsign in the header (as other receivers show it).
+                Label service = serviceLabels[rx];
+                if (service == null || service.Parent == null) continue;
+                if (on && txtBadges[rx] == null)
+                {
+                    txtBadges[rx] = new Label
+                    {
+                        Text = "TXT", AutoSize = false, Size = new Size(34, 18), TextAlign = ContentAlignment.MiddleCenter,
+                        BackColor = Color.FromArgb(200, 150, 20), ForeColor = Color.Black, Font = new Font("Segoe UI Semibold", 7.5f)
+                    };
+                    streamTips.SetToolTip(txtBadges[rx], "This station sends a programme guide (EIT): it scrolls under the picture and is in the PIDs tab");
+                }
+                var badge = txtBadges[rx];
+                if (badge == null) continue;
+                if (badge.Parent != service.Parent) service.Parent.Controls.Add(badge);
+                if (on)
+                {
+                    int textW = TextRenderer.MeasureText(service.Text ?? "", service.Font).Width;
+                    int x = service.Left + Math.Min(service.Width, textW) + 6;
+                    badge.Location = new Point(x, service.Top + Math.Max(0, (service.Height - badge.Height) / 2));
+                    badge.BringToFront();
+                }
+                badge.Visible = on && service.Visible;
+            }
+        }
+
+        /// <summary>A line of text scrolling right to left (still when it fits), on a dark bar.</summary>
+        private sealed class GuideTicker : Control
+        {
+            private string line = "";
+            private float offset;
+            private int textWidth;
+            private readonly Timer tick = new Timer { Interval = 30 };
+
+            public GuideTicker()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+                BackColor = Color.FromArgb(28, 22, 6);
+                ForeColor = Color.FromArgb(255, 200, 40);
+                Font = new Font("Segoe UI Semibold", 10f);
+                tick.Tick += delegate
+                {
+                    if (!Visible || textWidth <= Width - 12) return;
+                    offset -= 1.5f;
+                    if (offset < -(textWidth + 80)) offset = Width;
+                    Invalidate();
+                };
+                tick.Start();
+            }
+
+            public string Line
+            {
+                get { return line; }
+                set
+                {
+                    line = value ?? "";
+                    textWidth = TextRenderer.MeasureText(line, Font).Width;
+                    offset = textWidth <= Width - 12 ? 6 : Width;
+                    Invalidate();
+                }
+            }
+
+            protected override void OnResize(EventArgs e)
+            {
+                base.OnResize(e);
+                if (textWidth <= Width - 12) offset = 6;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(BackColor);
+                using (var top = new Pen(Color.FromArgb(90, 70, 20))) e.Graphics.DrawLine(top, 0, 0, Width, 0);
+                float x = textWidth <= Width - 12 ? 6 : offset;
+                TextRenderer.DrawText(e.Graphics, line, Font, new Point((int)x, (Height - Font.Height) / 2), ForeColor, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) { tick.Stop(); tick.Dispose(); }
+                base.Dispose(disposing);
+            }
+        }
+
         // ---- Channel scan (a list of channels per receiver: Rob's terrestrial scan)
         private Timer channelScanTimer;
         private readonly opentuner.Utilities.ChannelScanner channelScanner = new opentuner.Utilities.ChannelScanner(MaxRx);
@@ -2449,6 +2583,7 @@ namespace opentuner
             if (uiTimer != null) uiTimer.Stop();
             if (autoScanTimer != null) { autoScanTimer.Stop(); autoScanTimer.Dispose(); }
             if (channelScanTimer != null) { channelScanTimer.Stop(); channelScanTimer.Dispose(); }
+            if (guideTimer != null) { guideTimer.Stop(); guideTimer.Dispose(); }
             try { batcSpectrum?.Close(); } catch { }
             System.Threading.Interlocked.Increment(ref picoProbeGeneration);
             backend.BackendSourceData -= BackendSourceData;
