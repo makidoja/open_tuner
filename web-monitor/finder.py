@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-RATES = [2000, 1500, 1000, 500, 333, 250, 125, 66, 33]     # kS
+RATES = [2000, 1500, 1000, 500, 333, 250, 125, 66, 35, 33, 25]     # kS
 BEACON_MHZ, BEACON_KS = 10491.5, 1500
 LIVE_LO, LIVE_HI = 10492.45, 10499.60                      # the band without the beacon, MHz
 OPEN_DB = 2.5                                              # this far over the noise is a station
@@ -92,8 +92,8 @@ def find_stations(p, f0_mhz, bin_khz, lo_mhz, hi_mhz):
         width = (j - i + 1) * bin_khz
         centre = f0_mhz + (i + j) / 2.0 * bin_khz / 1000
         level = float(np.median(s[i:j + 1]))
-        # A bare carrier is about 25 kHz wide here; and what is this narrow must also be clear of the noise.
-        narrow = width < 80 and (width < 27 or level < 1.6)
+        # A bare carrier is under 20 kHz wide here, 25 kS a little over; and what is this narrow must also be clear of the noise.
+        narrow = width < 80 and (width < 21 or level < 1.6)
         if not narrow and width >= (60 if depth else 18) and lo_mhz <= centre <= hi_mhz and station_shape(s, i, j, bin_khz):
             out.append((centre, width, 10 * math.log10(level + 1e-9)))
         skirt = int(0.2 * width / bin_khz) + 2             # its roll-off belongs to it

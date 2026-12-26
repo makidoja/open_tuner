@@ -382,6 +382,7 @@ class Receiver:
         self.mer = collections.deque(maxlen=5)
         self.modcod = self.mod = ""
         self.margin = None
+        self.sr_seen = self.sr
         self.right = self.wrong = False                    # its carrier: where the station is, or a neighbour's
         self.info = TsInfo()
         self.t0, self.last_ts = time.time(), 0.0
@@ -458,6 +459,10 @@ class Receiver:
                 self.mer.append(mer)
                 # The decoder's own carrier reading: closer than the spectrum can tell.
                 self.mhz = self.mon.mhz_at(self.offset + cfo)
+                try:
+                    self.sr_seen = int(round(float(g[9]) / 1000))
+                except ValueError:
+                    pass
                 if std != 1 and 1 <= mc <= 28:
                     self.modcod = MODCODS[mc]
                     self.margin = mer - IDEAL[mc]        # as DATV-OT shows it for a PicoTuner
@@ -475,6 +480,7 @@ class Receiver:
         if self.right and self.last_ts and not self.had_picture and self.info.known():
             self.had_picture = True
             t.tries, t.sr = 0, self.sr
+            self.mon.remember(self.mhz, self.sr)
             log("%s: %s on %.3f MHz, %d kS %s, %s" % (self.name, self.info.service or "station", self.mhz, self.sr,
                                                      self.modcod, self.info.video or "no picture"))
         if self.info.service.upper().startswith("A71A"):   # the beacon, never shown
@@ -483,7 +489,7 @@ class Receiver:
         off_air = now - t.last > 10 and (ts_age is None or ts_age > 10)
         if off_air:
             return self.release("off air")
-        if ts_age is None and now - self.t0 > self.LOCK_S and now - t.last < 2:
+        if ts_age is None and now - self.t0 > (self.LOCK_S if self.sr > 66 else 2 * self.LOCK_S) and now - t.last < 2:
             if self.rate_i + 1 < len(self.rates):
                 self._halt()
                 self.rate_i += 1
@@ -536,7 +542,7 @@ class Receiver:
             note = "No picture in this transmission"
         mer = sum(self.mer) / len(self.mer) if self.mer else None
         return {"rx": self.n, "call": self.info.service, "provider": self.info.provider, "mhz": round(self.mhz, 3),
-                "sr": self.sr, "modcod": self.modcod, "mer": None if mer is None else round(mer, 1),
+                "sr": self.sr_seen, "modcod": self.modcod, "mer": None if mer is None else round(mer, 1),
                 "margin": None if self.margin is None else round(self.margin, 1), "video": self.info.video,
                 "audio": self.info.audio, "fading": now - self.last_ts > 2,
                 "live": v.sid if ready else None, "note": note}
@@ -576,6 +582,7 @@ class Monitor:
         self.last_viewer = 0.0
         self.state_msg = json.dumps({"stations": []})
         self.last_spec = self.shown_at = 0.0
+        self.known = []
         self.reported = time.time() - 30
         threading.Thread(target=self._guard, args=(self._spectrum_loop,), daemon=True).start()
         threading.Thread(target=self._guard, args=(self._control_loop,), daemon=True).start()
@@ -735,6 +742,18 @@ class Monitor:
         log("Band: %s; LNB %+.0f kHz%s%s" % (", ".join(seen) or "empty", self.lnb_khz,
                                             "" if self.beacon_ok else " (beacon not found)", level))
 
+    def remember(self, mhz, sr):
+        """The symbol rate that worked on a frequency, for half an hour: a station that goes off and
+        comes back is then received at once."""
+        now = time.time()
+        self.known = [k for k in self.known if abs(k[0] - mhz) > 0.015 and now - k[2] < 1800] + [(mhz, sr, now)]
+
+    def _recall(self, t):
+        for mhz, sr, when in self.known:
+            if abs(mhz - t.mhz) < 0.015 and time.time() - when < 1800 and 0.6 < t.width / sr < 1.6:
+                return sr
+        return None
+
     def _assign(self, now):
         # This PC falling behind spoils every station at once: take nothing new until it recovers, and
         # if that is not enough, give up on one that is only searching.
@@ -746,10 +765,15 @@ class Monitor:
                 t.retry_at = now + 30
                 lost[-1].release("this PC is falling behind")
             return
-        waiting = [t for t in self.tracks if t.rx is None and now - t.first >= (3 if t.width >= 80 else 20)
+        for t in self.tracks:
+            if t.rx is None and t.sr is None and t.tries == 0:
+                t.sr = self._recall(t)
+        # A weak and very narrow one may be interference: it has to stay a while first.
+        wait = lambda t: 2 if t.sr else 3 if t.width >= 80 else 4 if t.level > 5 else 15
+        waiting = [t for t in self.tracks if t.rx is None and now - t.first >= wait(t)
                    and now >= t.retry_at and now - t.last < 2]
         # Known ones first, very narrow ones last, otherwise first come, first served; nobody is bumped.
-        waiting.sort(key=lambda t: (t.sr is None, t.width < 80, t.tries, t.first))
+        waiting.sort(key=lambda t: (t.sr is None, t.width < 80 and t.level < 5, t.tries, t.first))
         # Only so many may search at once, or a small PC falls behind and nothing locks.
         room = self.searchers - sum(r.searching() for r in self.rx)
         for r in self.rx:
