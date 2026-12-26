@@ -6,7 +6,7 @@ that are on the air, gives each a receiver by itself (up to 8), and shows the li
 every station's picture in a web browser. Nobody can tune anything from the page: the web server
 only ever answers GET requests for the page, the spectrum and the video.
 
-  soapy_rx.py -> ddc -> s2rx (one per station) -> ffmpeg -> HLS video -> browsers
+  soapy_rx.py -> split -> s2rx (one per station) -> ffmpeg -> HLS video -> browsers
 
 Settings: ~/.config/datv-ot-web/settings.json (written with the defaults on the first run).
 
@@ -78,7 +78,7 @@ def log(msg):
 
 
 def tool(name):
-    """ddc, s2rx and soapy_rx.py: beside this program (the kit), or in ../sdr (the source tree)."""
+    """split, s2rx and soapy_rx.py: beside this program (the kit), or in ../sdr (the source tree)."""
     for d in (HERE, os.path.join(HERE, "..", "sdr"), os.environ.get("DATV_OT_KIT", HERE)):
         p = os.path.join(d, name)
         if os.path.isfile(p):
@@ -133,7 +133,9 @@ class Capture:
             os.mkfifo(self.fifo % n)
         self.lock = threading.RLock()
         self.channels = {}                # n -> (offset Hz, symbol rate kS)
-        self.src = self.ddc = None
+        self.src = self.splitter = None
+        self.lost_at = 0.0                # when the SDR last had to throw samples away
+        self.lost_since = 0.0
         self.placed_khz = lnb_khz         # the LNB error the capture was centred with
         self.problem = ""
         self.closing = False
@@ -154,21 +156,34 @@ class Capture:
                     src += ["--if-gr", str(self.conf["if_gr"])]
                 if self.conf["device"]:
                     src += ["-d", str(self.conf["device"])]
-            self.src = subprocess.Popen(src, stdout=subprocess.PIPE)
-            self.ddc = subprocess.Popen([tool("ddc"), "-f", str(self.FS), "-c", self.cfg, "-o", self.fifo,
-                                         "-s", self.spec, "-i", "s16"] + (["-q", self.shape] if self.shape else []), stdin=self.src.stdout)
+            self.src = subprocess.Popen(src, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            threading.Thread(target=self._messages, args=(self.src.stderr,), daemon=True).start()
+            self.splitter = subprocess.Popen([tool("split"), "-f", str(self.FS), "-c", self.cfg, "-o", self.fifo,
+                                              "-s", self.spec] + (["-q", self.shape] if self.shape else []), stdin=self.src.stdout)
             self.src.stdout.close()
 
     def stop(self):
         with self.lock:
             end(self.src, 8)              # politely: the SDRplay service dislikes a killed client
-            end(self.ddc)
+            end(self.splitter)
+
+    def _messages(self, pipe):
+        """The SDR program's messages go to the log; "blocks dropped" means this PC cannot keep up."""
+        for line in iter(pipe.readline, b""):
+            line = line.decode("utf-8", "replace").rstrip()
+            if "blocks dropped" in line:
+                now = time.time()
+                if now - self.lost_at > 12:
+                    self.lost_since = now
+                self.lost_at = now
+                line = "This PC is falling behind: " + line.split(":", 1)[-1].split("(")[0].strip()
+            log(line)
 
     def _keep_going(self):
         while True:
             time.sleep(3)
             with self.lock:
-                stopped = self.src.poll() is not None or self.ddc.poll() is not None
+                stopped = self.src.poll() is not None or self.splitter.poll() is not None
                 if stopped and not self.closing:
                     self.problem = "SDR not connected"
                     log("The SDR stopped: starting it again")
@@ -182,7 +197,8 @@ class Capture:
             self.start()
 
     def decimation(self, sr):
-        return max(1, int(self.FS // max(2.0e6, 1.35 * 1.35 * sr * 1000.0)))
+        need = max(2.0e6, 1.35 * 1.35 * sr * 1000.0)
+        return max(d for d in (1, 2, 4) if self.FS / d >= need)
 
     def set(self, n, offset_hz, sr):
         with self.lock:
@@ -279,7 +295,7 @@ class Video:
                 "-var_stream_map", "v:0,a:0,name:hd v:1,a:1,name:eco" if audio else "v:0,name:hd v:1,name:eco",
                 os.path.join(self.dir, "%v.m3u8")])
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                                  preexec_fn=lambda: os.nice(3))
+                                  preexec_fn=lambda: os.nice(12))
         self.q = queue.Queue(400)
         self.started = time.time()
         threading.Thread(target=self._pump, daemon=True).start()
@@ -350,7 +366,9 @@ class Receiver:
     def tune(self, track):
         self.track = track
         track.rx = self
-        self.rates = finder.rate_order(track.width)[:3]
+        order = finder.rate_order(track.width)
+        self.rates = [track.sr] if track.sr else order[:2] if track.width < 80 else order[:3]
+        self.no_audio = False
         self.rate_i = 0
         self.had_picture = False
         self._begin()
@@ -379,7 +397,7 @@ class Receiver:
         cap.set(self.n, self.offset, self.sr)
         self.p = subprocess.Popen([tool("s2rx"), "-f", "%.0f" % fs, "--sr", str(self.sr * 1000)], stdin=fd,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
-                                  preexec_fn=lambda: os.nice(1))
+                                  preexec_fn=lambda: os.nice(6))
         os.close(fd)
         threading.Thread(target=self._read_ts, args=(self.p,), daemon=True).start()
         threading.Thread(target=self._read_status, args=(self.p,), daemon=True).start()
@@ -446,15 +464,15 @@ class Receiver:
 
     # called once a second by the monitor
     def searching(self):
-        """Tuned and nothing decoded yet: the time a receiver needs most of a processor core."""
-        return self.track is not None and not self.last_ts
+        """Tuned and nothing coming out: the time a receiver needs most of the processor."""
+        return self.track is not None and time.time() - self.last_ts > 3
 
     def tick(self, now, viewers):
         t = self.track
         ts_age = now - self.last_ts if self.last_ts else None
         if self.right and self.last_ts and not self.had_picture and self.info.known():
             self.had_picture = True
-            t.tries = 0
+            t.tries, t.sr = 0, self.sr
             log("%s: %s on %.3f MHz, %d kS %s, %s" % (self.name, self.info.service or "station", self.mhz, self.sr,
                                                      self.modcod, self.info.video or "no picture"))
         if self.info.service.upper().startswith("A71A"):   # the beacon, never shown
@@ -471,11 +489,12 @@ class Receiver:
             t.tries += 1
             t.retry_at = now + min(600, 60 * 2 ** (t.tries - 1))
             return self.release("nothing decodes there, trying again in %d s" % (t.retry_at - now))
-        if ts_age is not None and ts_age > 6 and now - t.last < 2:   # still on the air: it changed mode, or a deep fade
-            self._halt()
-            self.rates = [self.sr] + [r for r in finder.rate_order(t.width) if r != self.sr][:2]
-            self.rate_i = 0
-            return self._begin()
+        if ts_age is not None and ts_age > 12 and now - t.last < 2:
+            # Still on the air: it changed mode, or a long fade the receiver did not get over. It goes
+            # back in the queue, so that after a fade on all of them only a few search at a time.
+            t.sr = None if t.sr != self.sr or now - self.t0 < 40 else t.sr
+            t.retry_at = now + 1
+            return self.release("lost it")
 
         # The LNB drifts over the day: move the channel before the station leaves its filter.
         off = self.mon.offset_hz(t.mhz)
@@ -486,6 +505,8 @@ class Receiver:
         # Video only while somebody watches; and again if ffmpeg gave up (the picture changed).
         v = self.video
         want = viewers and self.had_picture and self.info.video and self.info.video not in self.mon.enc.no_decoder
+        if v and v.ended() and now - v.started < 12 and self.info.audio:
+            self.no_audio = True                           # announced, but there is none: do without
         if v and (not want or v.ended() or v.label != self.info.layout()
                   or (now - v.started > 25 and not v.ready())):
             if want:
@@ -493,7 +514,7 @@ class Receiver:
             self._stop_video()
             v = None
         if want and not v and ts_age is not None and ts_age < 2:
-            v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio), self.info.layout())
+            v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio) and not self.no_audio, self.info.layout())
             with self.lock:
                 self.video = v
 
@@ -633,7 +654,7 @@ class Monitor:
             return
         self.beacon_ok = True
         e = sorted(self.beacon)[2]
-        if abs(e) < 6 or abs(self.lnb_khz + e) > MAX_LNB_KHZ:
+        if abs(e) < 12 or abs(self.lnb_khz + e) > MAX_LNB_KHZ:
             return
         self.lnb_khz += e
         for t in self.tracks:
@@ -706,9 +727,20 @@ class Monitor:
                                             "" if self.beacon_ok else " (beacon not found)", level))
 
     def _assign(self, now):
-        waiting = [t for t in self.tracks if t.rx is None and now - t.first >= 3 and now >= t.retry_at
-                   and now - t.last < 2]
-        waiting.sort(key=lambda t: (t.tries, t.first))     # first come, first served; nobody is bumped
+        # This PC falling behind spoils every station at once: take nothing new until it recovers, and
+        # if that is not enough, give up on one that is only searching.
+        behind = now - self.cap.lost_at < 6
+        if behind and any(r.track and not r.searching() for r in self.rx):
+            lost = [r for r in self.rx if r.searching()]
+            if lost and now - self.cap.lost_since > 4:
+                t = lost[-1].track
+                t.retry_at = now + 30
+                lost[-1].release("this PC is falling behind")
+            return
+        waiting = [t for t in self.tracks if t.rx is None and now - t.first >= (3 if t.width >= 80 else 20)
+                   and now >= t.retry_at and now - t.last < 2]
+        # Known ones first, very narrow ones last, otherwise first come, first served; nobody is bumped.
+        waiting.sort(key=lambda t: (t.sr is None, t.width < 80, t.tries, t.first))
         # Only so many may search at once, or a small PC falls behind and nothing locks.
         room = self.searchers - sum(r.searching() for r in self.rx)
         for r in self.rx:

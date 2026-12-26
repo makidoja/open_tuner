@@ -4,9 +4,7 @@
  *   rtl_sdr -s 2400000 ... - | ddc -f 2400000 -c channels.txt -o /tmp/vwh/rx%d.iq [-i u8|s16]
  *
  * channels.txt (re-read whenever it changes), one line per active channel:
- *   <n 0..3> <offset Hz from capture centre> <decimation> <passband edge Hz> [<transition Hz>]
- * (the transition: how soon after the edge the filter shuts, when neighbours must stay out; without
- * it the filter only keeps out what would fold into the channel, which is less work)
+ *   <n 0..3> <offset Hz from capture centre> <decimation> <passband edge Hz>
  * A channel not listed is off.
  *
  * Each channel: mix by -offset, windowed-sinc low-pass, decimate, write complex float32 to the
@@ -31,26 +29,19 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef NCH                          /* the web monitor builds with -DNCH=8 */
 #define NCH 4
-#endif
 #define BLOCK 16384
 #define MAXTAPS 1024
 
 typedef struct {
     int on, decim, ntaps, fd, phase;
-    double offset, cutoff, sharp;   /* sharp: transition asked for, 0 = as wide as possible */
+    double offset, cutoff;
     double ph, w;                 /* oscillator for mixing: phase, and step per input sample */
     float taps[MAXTAPS];
     /* Mixed input, real and imaginary parts apart so the filter runs on vector instructions. */
     float hr[MAXTAPS + BLOCK], hi[MAXTAPS + BLOCK];
     int nhist;
     float complex out[BLOCK];
-    /* Second filter, only when a sharp one is asked for: after the decimation, where the same
-       sharpness takes a fraction of the work. */
-    int ntaps2, nhist2;
-    float taps2[MAXTAPS], taps2i[MAXTAPS];      /* the imaginary part only when correcting a passband */
-    float hr2[MAXTAPS + BLOCK], hi2[MAXTAPS + BLOCK];
     /* Own buffer in front of the pipe: leandvb stops reading while its LDPC helper works
        through a batch, longer than a pipe (1 MB = 0.1 s at 1.2 MS/s) can hold. */
     char *ring;
@@ -73,88 +64,6 @@ static double fs;
 static const char *outfmt;
 static int blocking;                /* -b: wait for slow readers (tests with files) */
 
-static int lowpass(float *taps, double rate, double edge, double trans)
-{
-    /* Blackman-windowed sinc: flat to edge, shut at edge + trans. */
-    int n = (int)(5.5 * rate / trans) | 1;
-    if (n > MAXTAPS - 1) n = (MAXTAPS - 1) | 1;
-    double fc = (edge + trans / 2) / rate, sum = 0;
-    for (int i = 0; i < n; i++) {
-        double m = i - (n - 1) / 2.0;
-        double s = m == 0 ? 2 * fc : sin(2 * M_PI * fc * m) / (M_PI * m);
-        double w = 0.42 - 0.5 * cos(2 * M_PI * i / (n - 1)) + 0.08 * cos(4 * M_PI * i / (n - 1));
-        taps[i] = (float)(s * w);
-        sum += s * w;
-    }
-    for (int i = 0; i < n; i++) taps[i] /= (float)sum;
-    return n;
-}
-
-/* The SDR's own passband (-q file: dB values evenly spaced from -fs/2 to +fs/2), if measured. A steep
-   slope across a station costs MER, and at 9 dB or so the receiver does not lock at all. */
-#define MAXSHAPE 4096
-static float shape[MAXSHAPE];
-static int nshape;
-
-static void read_shape(const char *path)
-{
-    FILE *f = fopen(path, "r");
-    if (!f) return;
-    while (nshape < MAXSHAPE && fscanf(f, "%f", &shape[nshape]) == 1) nshape++;
-    fclose(f);
-    if (nshape < 16) nshape = 0;
-    if (nshape) fprintf(stderr, "ddc: correcting the SDR's passband (%d points)\n", nshape);
-}
-
-static double shape_at(double hz)
-{
-    double x = (hz / fs + 0.5) * nshape - 0.5;
-    if (x < 0) x = 0;
-    if (x > nshape - 1) x = nshape - 1;
-    int i = (int)x;
-    if (i > nshape - 2) i = nshape - 2;
-    return shape[i] + (x - i) * (shape[i + 1] - shape[i]);
-}
-
-/* The second filter with the opposite slope built in: designed in frequency, windowed. */
-static void design_equal(channel *c)
-{
-    enum { M = 1024 };
-    double fo = fs / c->decim, edge = c->cutoff, trans = c->sharp > 0 ? c->sharp : fo * 0.15;
-    if (edge + trans > fo / 2) trans = fo / 2 - edge;
-    if (trans < 10e3) trans = 10e3;
-    int n = (int)(5.5 * fo / trans) | 1;
-    if (n < 63) n = 63;
-    if (n > 255) n = 255;
-    static __thread double h[M];
-    double mid = shape_at(c->offset);
-    for (int k = 0; k < M; k++) {
-        double f = (k - M / 2) * fo / M, a = fabs(f), g = a <= edge ? 1 : a >= edge + trans ? 0 : 0.5 + 0.5 * cos(M_PI * (a - edge) / trans);
-        double db = mid - shape_at(c->offset + f);
-        if (db > 15) db = 15;
-        if (db < -15) db = -15;
-        h[k] = g * pow(10, db / 20);
-    }
-    for (int i = 0; i < n; i++) {
-        double m = i - (n - 1) / 2.0, re = 0, im = 0;
-        for (int k = 0; k < M; k++) {
-            double p = 2 * M_PI * (k - M / 2) * m / M;
-            re += h[k] * cos(p);
-            im += h[k] * sin(p);
-        }
-        double w = 0.42 - 0.5 * cos(2 * M_PI * i / (n - 1)) + 0.08 * cos(4 * M_PI * i / (n - 1));
-        /* mix_filter() walks forward in time over the taps: a complex filter goes in reversed. */
-        c->taps2[n - 1 - i] = (float)(re / M * w);
-        c->taps2i[n - 1 - i] = (float)(im / M * w);
-    }
-    if (c->nhist2 != n - 1) {
-        memset(c->hr2, 0, sizeof c->hr2);
-        memset(c->hi2, 0, sizeof c->hi2);
-    }
-    c->ntaps2 = n;
-    c->nhist2 = n - 1;
-}
-
 static void design(channel *c)
 {
     /* Blackman-windowed sinc. c->cutoff is the passband edge: the signal must pass flat up to it.
@@ -165,11 +74,6 @@ static void design(channel *c)
     double trans = (fo - 2 * edge) * 0.9;
     if (trans < fo * 0.15) trans = fo * 0.15;
     if (trans < 10e3) trans = 10e3;
-    c->ntaps2 = c->sharp > 0 && c->sharp < trans ? lowpass(c->taps2, fo, edge, c->sharp) : 0;
-    c->nhist2 = c->ntaps2 ? c->ntaps2 - 1 : 0;
-    memset(c->hr2, 0, sizeof c->hr2);
-    memset(c->hi2, 0, sizeof c->hi2);
-    if (nshape) design_equal(c);
     int n = (int)(5.5 * fs / trans) | 1;
     if (n > MAXTAPS - 1) n = (MAXTAPS - 1) | 1;
     if (c->decim == 1 && edge >= fs * 0.4) n = 1;
@@ -207,16 +111,15 @@ static void read_config(const char *path)
     char line[256];
     while (fgets(line, sizeof line, f)) {
         int n, decim;
-        double off, cut, sharp = 0;
-        if (sscanf(line, "%d %lf %d %lf %lf", &n, &off, &decim, &cut, &sharp) < 4) continue;
+        double off, cut;
+        if (sscanf(line, "%d %lf %d %lf", &n, &off, &decim, &cut) != 4) continue;
         if (n < 0 || n >= NCH || decim < 1) continue;
         channel *c = &ch[n];
         seen[n] = 1;
-        if (c->on && c->decim == decim && c->cutoff == cut && c->sharp == sharp) {
+        if (c->on && c->decim == decim && c->cutoff == cut) {
             if (c->offset != off) {              /* retune: keep the filter, move the oscillator */
                 c->offset = off;
                 c->w = -2 * M_PI * off / fs;
-                if (nshape) design_equal(c);
                 ring_reset(c);                   /* samples of the old station: not wanted */
             }
             continue;
@@ -226,9 +129,8 @@ static void read_config(const char *path)
         c->offset = off;
         c->decim = decim;
         c->cutoff = cut;
-        c->sharp = sharp;
         design(c);
-        fprintf(stderr, "ddc: channel %d offset %+.0f Hz, /%d, cutoff %.0f Hz, %d+%d taps\n", n, off, decim, cut, c->ntaps, c->ntaps2);
+        fprintf(stderr, "ddc: channel %d offset %+.0f Hz, /%d, cutoff %.0f Hz, %d taps\n", n, off, decim, cut, c->ntaps);
     }
     fclose(f);
     for (int n = 0; n < NCH; n++)
@@ -287,37 +189,10 @@ FAST static int mix_filter(channel *c, const float *inr, const float *ini, int c
     return nout;
 }
 
-/* The second filter, over c->out in place: the same number of samples out as in. */
-FAST static void sharpen(channel *c, int count)
-{
-    int n = c->ntaps2, h = c->nhist2;
-    float *xr = c->hr2, *xi = c->hi2;
-    const float *t = c->taps2, *o = (const float *)c->out;
-    for (int i = 0; i < count; i++) { xr[h + i] = o[2 * i]; xi[h + i] = o[2 * i + 1]; }
-    const float *u = c->taps2i;
-    if (nshape) for (int i = 0; i < count; i++) {
-        const float *pr = xr + i, *pi = xi + i;
-        float a = 0, b = 0, d = 0, e = 0;
-#pragma omp simd reduction(+:a,b,d,e)
-        for (int k = 0; k < n; k++) { a += pr[k] * t[k]; b += pi[k] * u[k]; d += pi[k] * t[k]; e += pr[k] * u[k]; }
-        c->out[i] = (a - b) + I * (d + e);
-    }
-    else for (int i = 0; i < count; i++) {
-        const float *pr = xr + i, *pi = xi + i;
-        float ar = 0, ai = 0;
-#pragma omp simd reduction(+:ar,ai)
-        for (int k = 0; k < n; k++) { ar += pr[k] * t[k]; ai += pi[k] * t[k]; }
-        c->out[i] = ar + I * ai;
-    }
-    memmove(xr, xr + count, sizeof(float) * h);
-    memmove(xi, xi + count, sizeof(float) * h);
-}
-
 static void process(channel *c, const float *inr, const float *ini, int count)
 {
     int nout = mix_filter(c, inr, ini, count);
     if (nout == 0) return;
-    if (c->ntaps2) sharpen(c, nout);
     if (c->fd < 0) {
         char path[512];
         snprintf(path, sizeof path, outfmt, (int)(c - ch));
@@ -506,10 +381,9 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-c") && i + 1 < argc) cfg = argv[++i];
         else if (!strcmp(argv[i], "-o") && i + 1 < argc) outfmt = argv[++i];
         else if (!strcmp(argv[i], "-i") && i + 1 < argc) fmt = argv[++i];
-        else if (!strcmp(argv[i], "-q") && i + 1 < argc) read_shape(argv[++i]);
         else if (!strcmp(argv[i], "-b")) blocking = 1;
         else if (!strcmp(argv[i], "-s") && i + 1 < argc) specpath = argv[++i];
-        else { fprintf(stderr, "usage: ddc -f HZ -c channels.txt -o /path/rx%%d.iq [-i u8|s16] [-s spectrum.bin] [-q passband.txt]\n"); return 1; }
+        else { fprintf(stderr, "usage: ddc -f HZ -c channels.txt -o /path/rx%%d.iq [-i u8|s16] [-s spectrum.bin]\n"); return 1; }
     }
     if (specpath) spec_init();
     struct timespec lastspec = {0}, lastclip = {0};

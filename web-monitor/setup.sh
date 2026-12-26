@@ -93,7 +93,7 @@ P
 
 install_all() {
     processor
-    [ -x "$HERE/s2rx" ] && [ -x "$HERE/ddc" ] || die "run this from the unpacked kit (s2rx and ddc are not here)."
+    [ -x "$HERE/s2rx" ] && [ -x "$HERE/split" ] || die "run this from the unpacked kit (s2rx and split are not here)."
     command -v apt-get >/dev/null || die "this script is for Ubuntu, Mint and Debian (apt)."
     echo "Packages:"
     local pk="ffmpeg python3-numpy python3-soapysdr soapysdr-tools libsoapysdr-dev build-essential cmake git openssh-server"

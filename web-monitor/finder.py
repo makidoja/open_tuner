@@ -92,7 +92,9 @@ def find_stations(p, f0_mhz, bin_khz, lo_mhz, hi_mhz):
         width = (j - i + 1) * bin_khz
         centre = f0_mhz + (i + j) / 2.0 * bin_khz / 1000
         level = float(np.median(s[i:j + 1]))
-        if width >= (60 if depth else 18) and lo_mhz <= centre <= hi_mhz and station_shape(s, i, j, bin_khz):
+        # A bare carrier is about 25 kHz wide here; and what is this narrow must also be clear of the noise.
+        narrow = width < 80 and (width < 27 or level < 1.6)
+        if not narrow and width >= (60 if depth else 18) and lo_mhz <= centre <= hi_mhz and station_shape(s, i, j, bin_khz):
             out.append((centre, width, 10 * math.log10(level + 1e-9)))
         skirt = int(0.2 * width / bin_khz) + 2             # its roll-off belongs to it
         carve(a, i - skirt, depth + 1)
@@ -146,6 +148,7 @@ class Track:
         self.first = self.last = now
         self.tries = 0
         self.retry_at = 0.0
+        self.sr = None                                     # the symbol rate that decoded, once known
         self.rx = None
 
     def update(self, f, w, level, now):
