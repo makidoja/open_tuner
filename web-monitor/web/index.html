@@ -167,9 +167,10 @@ function draw(){
   const half=k=>Math.max(5,(X(lo+k.sr*1.3/1000)-X(lo))/2);     // the station with its roll-off
   for(const k of marks){const x=X(k.m),r=half(k);g.fillStyle=k.c;g.globalAlpha=.15;g.fillRect(x-r,0,2*r,base);g.globalAlpha=.9;g.fillRect(x-r,0,2*r,2);g.globalAlpha=1}
   const head=small?34:36;
-  if(shown){const n=shown.length;let top=0;for(const v of shown)if(v>top)top=v;
+  if(shown){const n=shown.length;let top=0;                             // scaled to what is at least 100 kHz wide: not to a stray carrier
+    for(let i=0;i+6<n;i++){let m=255;for(let j=0;j<7;j++)if(shown[i+j]<m)m=shown[i+j];if(m>top)top=m}
     full+=.1*(Math.max(6,top/8.5-5+.4)-full);                   // the strongest station nearly fills the plot
-    const Y=v=>base-3-Math.max(0,v/8.5-5-.45)/full*(base-head-5);
+    const Y=v=>base-3-Math.min(1.12,Math.max(0,v/8.5-5-.45)/full)*(base-head-5);
     const path=()=>{g.beginPath();g.moveTo(0,Y(shown[0]));for(let i=1;i<n-1;i++){const x=i/(n-1)*w,x1=(i+1)/(n-1)*w;g.quadraticCurveTo(x,Y(shown[i]),(x+x1)/2,(Y(shown[i])+Y(shown[i+1]))/2)}g.lineTo(w,Y(shown[n-1]))};
     path();g.lineTo(w,base);g.lineTo(0,base);g.closePath();const gr=g.createLinearGradient(0,head,0,base);gr.addColorStop(0,'rgba(60,140,230,.5)');gr.addColorStop(1,'rgba(20,60,140,.12)');g.fillStyle=gr;g.fill();
     path();g.strokeStyle='#6db8ff';g.lineWidth=1.8;g.lineJoin='round';g.stroke();g.lineWidth=1}
