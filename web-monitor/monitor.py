@@ -552,6 +552,7 @@ class Monitor:
         self.last_viewer = 0.0
         self.state_msg = json.dumps({"stations": []})
         self.last_spec = 0.0
+        self.reported = time.time() - 30
         threading.Thread(target=self._guard, args=(self._spectrum_loop,), daemon=True).start()
         threading.Thread(target=self._guard, args=(self._control_loop,), daemon=True).start()
 
@@ -680,6 +681,29 @@ class Monitor:
             if self.beacon_ok or now - self.started > 10:
                 self._assign(now)
             self._publish_state(now)
+            self._report(now)
+
+    def _report(self, now):
+        """One line a minute for the log: what is on the band, and how the SDR's level is."""
+        if now - self.reported < 60:
+            return
+        self.reported = now
+        seen = []
+        for t in sorted(self.tracks, key=lambda t: t.mhz):
+            r = t.rx
+            how = ("%s MER %.1f" % (r.info.service or "decoding", sum(r.mer) / len(r.mer)) if r and r.last_ts and r.mer
+                   else "trying %d kS" % r.sr if r else "failed %d times" % t.tries if t.tries else "new")
+            seen.append("%.2f (%d kS, %.0f dB): %s" % (t.mhz, finder.rate_order(t.width)[0], t.level, how))
+        level = ""
+        try:
+            with open(self.cap.spec + ".clip") as f:
+                total, at_max, top = (int(v) for v in f.read().split())
+            level = "; SDR peak %.0f dBFS%s" % (20 * np.log10(max(1, top) / 32768),
+                                                ", OVERLOADED: raise lna_state" if at_max > total / 5000 else "")
+        except (OSError, ValueError):
+            pass
+        log("Band: %s; LNB %+.0f kHz%s%s" % (", ".join(seen) or "empty", self.lnb_khz,
+                                            "" if self.beacon_ok else " (beacon not found)", level))
 
     def _assign(self, now):
         waiting = [t for t in self.tracks if t.rx is None and now - t.first >= 3 and now >= t.retry_at
