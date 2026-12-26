@@ -2,7 +2,7 @@
 
 A watch-only web page for the QO-100 wideband transponder. One SDRplay RSP receives the whole band;
 every station that comes on the air gets a receiver by itself (up to 8) and appears on the page with
-live video. Visitors can watch, listen and choose HD or ECO. Nothing on the page can tune.
+live video. Visitors can watch, listen and choose HD or ECO. Nothing on the page can tune. The layout can be automatic, 4 across by 2 down (all eight on one screen) or 2 across by 4 down; `?layout=4x2` in the address opens it that way.
 
 ## What it needs
 

@@ -18,10 +18,10 @@ header,footer,.spec,.tile,.empty{background:var(--surface);border-radius:4px}
 header{display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap}
 header img{width:30px;height:30px}
 h1{font-size:18px;font-weight:600}header .sub{color:var(--muted);margin-right:auto}
-.seg{display:flex}.seg button:first-child{border-radius:3px 0 0 3px}.seg button:last-child{border-radius:0 3px 3px 0;border-left:0}
+.seg{display:flex}.seg button:first-child{border-radius:3px 0 0 3px}.seg button:last-child{border-radius:0 3px 3px 0}.seg button+button{border-left:0}.seg button:not(:first-child):not(:last-child){border-radius:0}
 .spec{padding:8px 10px 6px}.spec canvas{display:block;width:100%;height:190px}
 main{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));flex:1;align-content:start}
-.tile{overflow:hidden;display:flex;flex-direction:column;border:1px solid transparent}
+.tile{container-type:inline-size;overflow:hidden;display:flex;flex-direction:column;border:1px solid transparent}
 .head{display:flex;align-items:center;gap:8px;padding:7px 10px;min-width:0}
 .head .rx{font-size:16px;font-weight:600;color:var(--c);white-space:nowrap}
 .head .call{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
@@ -43,14 +43,22 @@ main{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,1),minmax(0,1f
 footer{display:flex;gap:6px 18px;flex-wrap:wrap;padding:8px 14px;color:var(--muted);font-size:12px}footer a{color:var(--muted)}footer #link{color:var(--green)}footer #link.bad{color:var(--amber)}
 #pause{position:fixed;inset:0;background:rgba(7,17,29,.88);display:grid;place-items:center;z-index:9;text-align:center}#pause[hidden]{display:none}
 #pause div{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:28px 36px;max-width:420px}#pause p{margin:0 0 18px;font-size:15px}
+/* 4 across and 2 down: sized so that all eight fit on the screen. 2 across and 4 down: as wide as the window. */
+body.l4x2 .spec canvas{height:120px}
+body.l4x2 main{--cols:4;width:100%;margin:0 auto;max-width:max(900px,calc(((100vh - 256px)/2 - 104px)*64/9 + 24px))}
+body.l2x4 main{--cols:2}
+@container (max-width:400px){.badge{padding:4px 7px;font-size:11px}.head{gap:5px;padding:5px 8px}.head .rx,.head .call{font-size:14px}.icon{width:26px;height:26px}.icon svg{width:16px;height:16px}
+.info{gap:1px 10px;padding:6px 8px}.freq{font-size:15px}.freq small{display:none}.meter b{font-size:11px}.bar{height:6px}.line{font-size:11px}}
+@container (max-width:300px){.badge,.icon.pop{display:none}.head .rx{font-size:13px}.info{grid-template-columns:1fr 1fr}.freq{grid-row:auto;grid-column:1/3}.line{grid-column:1/3}}
 body.only header,body.only .spec,body.only footer{display:none}
-@media(max-width:760px){main{--cols:1!important}.spec canvas{height:150px}.info{gap:2px 12px}header .sub{flex-basis:100%;order:9}h1{margin-right:auto}}
+@media(max-width:760px){body:not(.l2x4) main{--cols:1!important;max-width:none}#l4x2{display:none}body.l4x2 #auto{background:var(--accent);border-color:var(--accent)}body.l4x2 .spec canvas{height:150px}.spec canvas{height:150px}.info{gap:2px 12px}header .sub{flex-basis:100%;order:9}h1{margin-right:auto}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
 <body>
 <header>
   <img src="icon.svg" alt=""><h1>DATV-OT</h1><span class="sub" id="title">QO-100 Wideband Monitor</span>
+  <span class="seg" role="group" aria-label="Layout"><button id="auto" title="As large as the number of stations allows">AUTO</button><button id="l4x2" title="4 across, 2 down: all eight on one screen">4 × 2</button><button id="l2x4" title="2 across, 4 down: larger pictures">2 × 4</button></span>
   <span class="seg" role="group" aria-label="Picture quality"><button id="hd" class="on" aria-pressed="true">HD</button><button id="eco" aria-pressed="false">ECO</button></span>
 </header>
 <section class="spec"><canvas id="sp" role="img" aria-label="Live spectrum of the QO-100 wideband transponder"></canvas></section>
@@ -65,8 +73,10 @@ const COL=['#28de7e','#f0c828','#5abeff','#f078c8','#ff8e48','#c280ff','#40d6e6'
 const $=id=>document.getElementById(id), rxName=n=>'RX '+'ABCDEFGH'[n];
 const only=new URLSearchParams(location.search).get('rx');
 if(only!==null)document.body.classList.add('only');
-let quality='hd',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,soundOn=null;
-try{if(localStorage.quality==='eco')quality='eco'}catch(e){}
+let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,soundOn=null;
+try{if(localStorage.quality==='eco')quality='eco';layout=localStorage.layout||'auto'}catch(e){}
+layout=new URLSearchParams(location.search).get('layout')||layout;   // ?layout=4x2 for a screen on the wall
+if(!['4x2','2x4'].includes(layout)||only!==null)layout='auto';
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function icon(paths,title){const b=el('button','icon');b.title=title;b.setAttribute('aria-label',title);
@@ -78,7 +88,7 @@ class Tile{
     const r=this.root=el('article','tile');r.style.setProperty('--c',COL[rx]);
     const h=el('div','head');this.badge=el('span','badge','LOCKED');this.call=el('span','call');
     this.snd=icon('<path d="M2 8h4l5-4v14l-5-4H2z"/><path class="wave" d="M14 7.5a5 5 0 0 1 0 7M16.5 5a8.5 8.5 0 0 1 0 12"/><path class="off" d="M14 8l5 6M19 8l-5 6"/>','Sound on or off');
-    this.pop=icon('<path d="M12 3h7v7M19 3l-9 9M16 13v6H3V6h6"/>','Open in its own window');
+    this.pop=icon('<path d="M12 3h7v7M19 3l-9 9M16 13v6H3V6h6"/>','Open in its own window');this.pop.classList.add('pop');
     this.fs=icon('<path d="M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5"/>','Full screen');
     h.append(el('span','rx',rxName(rx)),this.badge,this.call,this.snd);if(only===null)h.append(this.pop);h.append(this.fs);
     this.view=el('div','view');this.v=el('video');this.v.muted=true;this.v.autoplay=true;this.v.playsInline=true;
@@ -129,8 +139,7 @@ function render(){
     if(!t){t=new Tile(s.rx);tiles.set(s.rx,t);const after=[...tiles.keys()].filter(k=>k>s.rx).sort((a,b)=>a-b)[0];
       box.insertBefore(t.root,after===undefined?null:tiles.get(after).root)}
     t.update(s)}
-  const n=list.length;box.style.setProperty('--cols',n<=1?1:n<=4?2:n<=6?3:4);
-  box.style.maxWidth=n===1&&only===null?'1000px':'';box.style.width='100%';box.style.margin=n===1?'0 auto':'';
+  const n=list.length,auto=layout==='auto';box.style.cssText=!auto?'':'width:100%;--cols:'+(n<=1?1:n<=4?2:n<=6?3:4)+(n===1&&only===null?';max-width:1000px;margin:0 auto':'');
   let e=box.querySelector('.empty');
   if(!n){if(!e){e=el('div','empty');e.append(el('strong'),el('span'));box.append(e)}
     const[a,b]=state.problem?['The receiver is off line',state.problem+'. It comes back by itself.']:
@@ -147,6 +156,9 @@ function showQuality(){const eco=forceEco||quality==='eco';$('eco').classList.to
   $('eco').setAttribute('aria-pressed',eco);$('hd').setAttribute('aria-pressed',!eco);
   $('hd').disabled=forceEco;$('hd').title=forceEco?'Many viewers now: everyone gets the ECO picture':'720 lines';$('eco').title='360 lines, about a quarter of the data'}
 function setQuality(q){quality=q;try{localStorage.quality=q}catch(e){}for(const t of tiles.values())t.setLevel();showQuality()}
+function setLayout(l){layout=l;for(const k of['4x2','2x4'])document.body.classList.toggle('l'+k,l===k);
+  for(const[id,k]of[['auto','auto'],['l4x2','4x2'],['l2x4','2x4']]){$(id).classList.toggle('on',l===k);$(id).setAttribute('aria-pressed',l===k)}render();draw()}
+for(const[id,k]of[['auto','auto'],['l4x2','4x2'],['l2x4','2x4']])$(id).onclick=()=>{try{localStorage.layout=k}catch(e){}setLayout(k)};
 $('hd').onclick=()=>setQuality('hd');$('eco').onclick=()=>setQuality('eco');
 
 /* spectrum: a calm line, with a block in its receiver's colour behind each station */
@@ -198,7 +210,7 @@ $('resume').onclick=()=>{$('pause').hidden=true;lastTouch=Date.now();connect()};
 for(const e of['pointermove','pointerdown','keydown','scroll','touchstart'])addEventListener(e,()=>lastTouch=Date.now(),{passive:true});
 setInterval(()=>{if($('pause').hidden&&idleMs>0&&Date.now()-lastTouch>idleMs)pause('Still watching? The video stopped to save bandwidth.')},5000);
 fetch('about').then(r=>r.json()).then(a=>{$('title').textContent=[a.title,a.station].filter(Boolean).join('  ·  ');document.title=a.title;idleMs=a.idle*60e3}).catch(()=>{});
-showQuality();draw();render();connect();
+setLayout(layout);connect();
 </script>
 </body>
 </html>
