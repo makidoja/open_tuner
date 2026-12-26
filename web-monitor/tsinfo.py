@@ -51,10 +51,22 @@ class TsInfo:
         self.have_sdt = False
         self.packets = 0
         self.part = {}                    # pid -> section bytes so far
+        self.video_pid = None
+        self.pts = []                     # the first frames' times, to tell the frame rate
 
     def known(self):
         """Enough to show the station (the name can take a second longer than the picture)."""
         return self.have_pmt and (self.have_sdt or self.packets > 600)
+
+    def fps(self):
+        """Frames a second, from the frames' own times: the commonest step, as a usual rate."""
+        t = sorted(set(self.pts))
+        steps = sorted(b - a for a, b in zip(t, t[1:]) if 1400 < b - a < 20000)
+        if len(steps) < 8:
+            return 25
+        rate = 90000 / steps[len(steps) // 2]
+        rate = min((5, 6, 7.5, 8, 10, 12, 12.5, 15, 20, 24, 25, 30, 50, 60), key=lambda r: abs(r / rate - 1))
+        return rate / 2 if rate > 30 else rate
 
     def layout(self):
         return self.video + "/" + self.audio
@@ -65,9 +77,17 @@ class TsInfo:
                 continue
             self.packets += 1
             pid = (data[i + 1] & 0x1F) << 8 | data[i + 2]
+            if pid == self.video_pid and data[i + 1] & 0x40 and len(self.pts) < 80:
+                self._time(data[i:i + 188])
             if pid in (0, 0x11) or pid == self.pmt_pid:
                 if not data[i + 1] & 0x80 and data[i + 3] & 0x10:
                     self._packet(pid, data[i:i + 188])
+
+    def _time(self, p):
+        q = 4 + (1 + p[4] if p[3] & 0x20 else 0)
+        if q + 14 <= 188 and p[q:q + 3] == b"\0\0\1" and p[q + 7] & 0x80:
+            b = p[q + 9:q + 14]
+            self.pts.append((b[0] >> 1 & 7) << 30 | b[1] << 22 | b[2] >> 1 << 15 | b[3] << 7 | b[4] >> 1)
 
     def _packet(self, pid, p):
         q = 4
@@ -112,7 +132,9 @@ class TsInfo:
             kind = s[i]
             n = (s[i + 3] & 0x0F) << 8 | s[i + 4]
             desc = s[i + 5:i + 5 + n]
+            pid = (s[i + 1] & 0x1F) << 8 | s[i + 2]
             if kind in VIDEO:
+                self.video_pid = self.video_pid if video else pid
                 video = video or VIDEO[kind]
             elif kind in AUDIO:
                 audio = audio or AUDIO[kind]

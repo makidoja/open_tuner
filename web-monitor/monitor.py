@@ -271,7 +271,7 @@ class Video:
     if ffmpeg falls behind, packets are dropped here."""
     serial = int(time.time())
 
-    def __init__(self, work, enc, conf, audio, label):
+    def __init__(self, work, enc, conf, audio, label, fps):
         Video.serial += 1
         self.sid = "%d" % Video.serial                     # new for every start: never an old cached file
         self.dir = os.path.join(work, "live", self.sid)
@@ -279,16 +279,18 @@ class Video:
         self.label = label
         size = "scale=w='trunc(oh*dar/2)*2':h='trunc(min(%d,ih)/2)*2',setsar=1" + enc.upload(enc.name)
         cmd = (["ffmpeg", "-hide_banner", "-loglevel", "fatal", "-nostats"] + enc.device(enc.name) +
-               ["-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err", "-analyzeduration", "3000000",
+               # A glitch in the signal makes its clock leap: anything over a second is taken out again, and
+               # the frames are laid out evenly, or the browser skips and stalls after every glitch.
+               ["-dts_delta_threshold", "1", "-fflags", "+genpts+discardcorrupt", "-err_detect", "ignore_err", "-analyzeduration", "3000000",
                 "-probesize", "1500000", "-f", "mpegts", "-i", "pipe:0", "-filter_complex",
-                "[0:v:0]yadif=deint=interlaced,split=2[a][b];[a]" + size % 720 + "[hd];[b]" + size % 360 + "[eco]",
+                "[0:v:0]yadif=deint=interlaced,fps=%g,split=2" % fps + "[a][b];[a]" + size % 720 + "[hd];[b]" + size % 360 + "[eco]",
                 "-map", "[hd]"] + (["-map", "0:a:0"] if audio else []) +
                ["-map", "[eco]"] + (["-map", "0:a:0"] if audio else []) +
                enc.codec(enc.name, 0, conf["hd_kbps"]) + enc.codec(enc.name, 1, conf["eco_kbps"]) +
                ["-force_key_frames", "expr:gte(t,n_forced*1)", "-g", "250"] +
                (["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a:0", "96k", "-b:a:1", "64k",
                  "-af", "aresample=async=1000"] if audio else []) +
-               ["-max_muxing_queue_size", "1024", "-f", "hls", "-hls_time", "1", "-hls_list_size", "8",
+               ["-max_muxing_queue_size", "1024", "-f", "hls", "-hls_time", "1", "-hls_list_size", "14",
                 "-hls_delete_threshold", "8",
                 "-hls_flags", "delete_segments+independent_segments+omit_endlist+temp_file",
                 "-hls_segment_filename", os.path.join(self.dir, "%v_%d.ts"), "-master_pl_name", "master.m3u8",
@@ -321,10 +323,10 @@ class Video:
             pass
 
     def ready(self):
-        """Two segments of the slower picture are there: a player can start."""
+        """Four segments of the slower picture are there: a player can start."""
         try:
             with open(os.path.join(self.dir, "eco.m3u8")) as f:
-                return f.read().count("#EXTINF") >= 2 and os.path.exists(os.path.join(self.dir, "master.m3u8"))
+                return f.read().count("#EXTINF") >= 4 and os.path.exists(os.path.join(self.dir, "master.m3u8"))
         except OSError:
             return False
 
@@ -514,7 +516,8 @@ class Receiver:
             self._stop_video()
             v = None
         if want and not v and ts_age is not None and ts_age < 2:
-            v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio) and not self.no_audio, self.info.layout())
+            v = Video(self.mon.work, self.mon.enc, self.mon.conf, bool(self.info.audio) and not self.no_audio, self.info.layout(),
+                      self.info.fps())
             with self.lock:
                 self.video = v
 
@@ -572,7 +575,7 @@ class Monitor:
         self.viewers = 0
         self.last_viewer = 0.0
         self.state_msg = json.dumps({"stations": []})
-        self.last_spec = 0.0
+        self.last_spec = self.shown_at = 0.0
         self.reported = time.time() - 30
         threading.Thread(target=self._guard, args=(self._spectrum_loop,), daemon=True).start()
         threading.Thread(target=self._guard, args=(self._control_loop,), daemon=True).start()
@@ -623,17 +626,23 @@ class Monitor:
                 db = db - np.interp((np.arange(n) + 0.5) / n, (np.arange(m) + 0.5) / m, self.shape)
             p = 10 ** (db / 10)
             self.avg = p if self.avg is None or len(self.avg) != len(p) else self.avg + 0.18 * (p - self.avg)
-            self._publish_spectrum(p)
+            self._publish_spectrum()
 
-    def _publish_spectrum(self, p):
-        """The band beside the beacon, as bytes: 0 = 5 dB under the noise, 255 = 25 dB over it."""
+    def _publish_spectrum(self):
+        """The band beside the beacon for the page, twice a second: averaged, a point every 15 kHz, as
+        bytes: 0 = 5 dB under the noise, 255 = 25 dB over it. Little to send, and a calm line."""
+        if time.time() - self.shown_at < 0.48:
+            return
+        self.shown_at = time.time()
+        p = self.avg
         n = len(p)
         bin_khz = self.cap.FS / n / 1000
         f0 = self.f0(n)
         floor = finder.noise_floor(self.avg, bin_khz)
         a = int((finder.LIVE_LO - f0) * 1000 / bin_khz)
         b = min(n - 1, int((finder.LIVE_HI - f0) * 1000 / bin_khz))
-        lev = 10 * np.log10(p[a:b] + 1e-12) - floor[a:b]
+        lev = finder.smooth(10 * np.log10(p + 1e-12) - floor, 5)[a:b]
+        lev = lev[: len(lev) // 3 * 3].reshape(-1, 3).mean(1)
         out = np.clip((lev + 5) * 8.5, 0, 255).astype(np.uint8)
         msg = json.dumps({"lo": round(f0 + a * bin_khz / 1000, 4), "hi": round(f0 + b * bin_khz / 1000, 4),
                           "d": base64.b64encode(out.tobytes()).decode()})

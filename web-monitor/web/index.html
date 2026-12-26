@@ -109,7 +109,7 @@ class Tile{
   play(sid){
     this.sid=sid;this.say('Starting the picture…');const url='live/'+sid+'/master.m3u8';
     if(window.Hls&&Hls.isSupported()){
-      const h=this.h=new Hls({liveSyncDurationCount:3,liveMaxLatencyDurationCount:8,maxBufferLength:10,backBufferLength:10,enableWorker:true});
+      const h=this.h=new Hls({liveSyncDurationCount:6,liveMaxLatencyDurationCount:13,maxBufferLength:20,backBufferLength:10,maxLiveSyncPlaybackRate:1,enableWorker:true});
       h.on(Hls.Events.MANIFEST_PARSED,()=>{this.setLevel();this.v.play().catch(()=>{})});
       h.on(Hls.Events.ERROR,(e,d)=>{if(!d.fatal||this.h!==h)return;
         if(d.type===Hls.ErrorTypes.MEDIA_ERROR)h.recoverMediaError();else setTimeout(()=>{if(this.h===h){this.stop();this.play(sid)}},2000)});
@@ -149,33 +149,37 @@ function showQuality(){const eco=forceEco||quality==='eco';$('eco').classList.to
 function setQuality(q){quality=q;try{localStorage.quality=q}catch(e){}for(const t of tiles.values())t.setLevel();showQuality()}
 $('hd').onclick=()=>setQuality('hd');$('eco').onclick=()=>setQuality('eco');
 
-/* spectrum, drawn as DATV-OT draws it */
+/* spectrum: a calm line, with a block in its receiver's colour behind each station */
 const BANDS=[[10492.5,10497,'WIDE & NARROW DATV','WIDE & NARROW','28,139,253'],[10497,10499.5,'NARROW DATV  (333 kS and below)','NARROW','40,222,126']];
-const cv=$('sp'),g=cv.getContext('2d');
+const cv=$('sp'),g=cv.getContext('2d');let full=9;              // dB over the noise at the top of the plot
 function draw(){
   const w=cv.clientWidth,h=cv.clientHeight,d=devicePixelRatio||1;if(!w)return;
   if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
   g.setTransform(d,0,0,d,0,0);g.fillStyle='#0d1c2d';g.fillRect(0,0,w,h);
-  const top=0,bot=h-18,band=16,base=bot-band;g.fillStyle='#040a12';g.fillRect(0,top,w,bot-top);
-  const lo=spec?spec.lo:10492.45,hi=spec?spec.hi:10499.6,X=m=>(m-lo)/(hi-lo)*w,F='"Segoe UI","Noto Sans",Ubuntu,system-ui,sans-serif';
+  const bot=h-18,band=14,base=bot-band,small=w<760,F='"Segoe UI","Noto Sans",Ubuntu,system-ui,sans-serif';
+  g.fillStyle='#040a12';g.fillRect(0,0,w,bot);
+  const lo=spec?spec.lo:10492.45,hi=spec?spec.hi:10499.6,X=m=>(m-lo)/(hi-lo)*w;
   g.textBaseline='top';g.lineWidth=1;
-  for(let m=Math.ceil(lo);m<=hi;m++){const x=Math.round(X(m))+.5;g.strokeStyle='rgba(142,165,190,.22)';g.setLineDash([2,3]);g.beginPath();g.moveTo(x,top);g.lineTo(x,base);g.stroke();
+  for(let m=Math.ceil(lo);m<=hi;m++){const x=Math.round(X(m))+.5;g.strokeStyle='rgba(142,165,190,.16)';g.beginPath();g.moveTo(x,0);g.lineTo(x,base);g.stroke();
     g.fillStyle='#8ea5be';g.font='11px '+F;g.textAlign='center';g.fillText(m,Math.max(18,Math.min(w-18,x)),bot+4)}
-  g.setLineDash([]);
-  const Y=v=>base-v/255*(base-top-6);
-  if(shown){const n=shown.length,gr=g.createLinearGradient(0,top,0,base);gr.addColorStop(0,'rgba(60,140,230,.86)');gr.addColorStop(1,'rgba(20,60,140,.78)');
-    g.beginPath();g.moveTo(0,base);for(let i=0;i<n;i++)g.lineTo(i/(n-1)*w,Y(shown[i]));g.lineTo(w,base);g.closePath();g.fillStyle=gr;g.fill()}
+  const marks=[...state.stations.map(s=>({m:s.mhz,sr:s.sr,t:s.call||'RX '+'ABCDEFGH'[s.rx],c:COL[s.rx]})),
+    ...(state.waiting||[]).map(s=>({m:s.mhz,sr:s.sr,t:'waiting',c:'#8ea5be'}))].sort((a,b)=>a.m-b.m);
+  const half=k=>Math.max(5,(X(lo+k.sr*1.3/1000)-X(lo))/2);     // the station with its roll-off
+  for(const k of marks){const x=X(k.m),r=half(k);g.fillStyle=k.c;g.globalAlpha=.15;g.fillRect(x-r,0,2*r,base);g.globalAlpha=.9;g.fillRect(x-r,0,2*r,2);g.globalAlpha=1}
+  const head=small?34:36;
+  if(shown){const n=shown.length;let top=0;for(const v of shown)if(v>top)top=v;
+    full+=.1*(Math.max(6,top/8.5-5+.4)-full);                   // the strongest station nearly fills the plot
+    const Y=v=>base-3-Math.max(0,v/8.5-5-.45)/full*(base-head-5);
+    const path=()=>{g.beginPath();g.moveTo(0,Y(shown[0]));for(let i=1;i<n-1;i++){const x=i/(n-1)*w,x1=(i+1)/(n-1)*w;g.quadraticCurveTo(x,Y(shown[i]),(x+x1)/2,(Y(shown[i])+Y(shown[i+1]))/2)}g.lineTo(w,Y(shown[n-1]))};
+    path();g.lineTo(w,base);g.lineTo(0,base);g.closePath();const gr=g.createLinearGradient(0,head,0,base);gr.addColorStop(0,'rgba(60,140,230,.5)');gr.addColorStop(1,'rgba(20,60,140,.12)');g.fillStyle=gr;g.fill();
+    path();g.strokeStyle='#6db8ff';g.lineWidth=1.8;g.lineJoin='round';g.stroke();g.lineWidth=1}
   else{g.fillStyle='#8ea5be';g.font='600 12px '+F;g.textAlign='left';g.fillText('Waiting for the spectrum…',14,12)}
   for(const[a,b,name,short,c]of BANDS){const x0=X(a),x1=X(b);g.fillStyle='rgba('+c+',.22)';g.fillRect(x0+1,base,x1-x0-2,band);g.fillStyle='rgba('+c+',.8)';g.fillRect(x0+1,base,x1-x0-2,2);
-    g.font='600 10px '+F;g.textAlign='center';g.fillStyle='rgba(242,247,252,.92)';const t=g.measureText(name).width<x1-x0-6?name:short;g.fillText(t,(x0+x1)/2,base+4)}
-  const tag=(m,sr,text,c,row)=>{const x=X(m),y=top+4+row*17,half=(X(lo+sr/1000)-X(lo))/2;
-    g.fillStyle=c;g.globalAlpha=.9;g.fillRect(x-half,base-2,half*2,2);g.globalAlpha=.55;g.fillRect(x-.75,y+13,1.5,Math.max(0,base-y-15));g.globalAlpha=1;
-    g.font='600 12px '+F;const tw=g.measureText(text).width;let tx=Math.max(3,Math.min(w-tw-3,x-tw/2));
-    g.fillStyle='rgba(4,10,18,.78)';g.fillRect(tx-4,y-2,tw+8,16);g.fillStyle=c;g.textAlign='left';g.fillText(text,tx,y)};
-  const marks=[...state.stations.map(s=>({m:s.mhz,sr:s.sr,t:(s.rx==null?'':'ABCDEFGH'[s.rx]+'  ')+(s.call||s.mhz.toFixed(3)),c:COL[s.rx]})),
-    ...(state.waiting||[]).map(s=>({m:s.mhz,sr:s.sr,t:'waiting',c:'#8ea5be'}))].sort((a,b)=>a.m-b.m);
-  const ends=[];g.font='600 12px '+F;
-  for(const k of marks){const half=g.measureText(k.t).width/2+6;let row=0;while(ends[row]>X(k.m)-half)row++;ends[row]=X(k.m)+half;tag(k.m,k.sr,k.t,k.c,Math.min(row,4))}
+    g.font='600 10px '+F;g.textAlign='center';g.fillStyle='rgba(242,247,252,.92)';g.fillText(g.measureText(name).width<x1-x0-6?name:short,(x0+x1)/2,base+3)}
+  const ends=[];g.textAlign='center';
+  for(const k of marks){g.font='600 12px '+F;const tw=g.measureText(k.t).width/2+4,x=Math.max(tw,Math.min(w-tw,X(k.m)));
+    let row=0;while(ends[row]>x-tw)row++;ends[row]=x+tw;g.fillStyle=k.c;g.fillText(k.t,x,5+Math.min(row,2)*14);
+    if(!small&&!row&&half(k)>30){g.font='11px '+F;g.fillStyle='#8ea5be';g.fillText(k.m.toFixed(3),x,20)}}
 }
 addEventListener('resize',draw);
 
@@ -184,7 +188,7 @@ function connect(){
   es=new EventSource('events');
   es.addEventListener('state',e=>{lastData=Date.now();state=JSON.parse(e.data);render();const l=$('link');l.textContent=state.problem?'● '+state.problem:'● Live';l.classList.toggle('bad',!!state.problem)});
   es.addEventListener('spec',e=>{const s=JSON.parse(e.data),b=atob(s.d),n=b.length;if(!shown||shown.length!==n)shown=Float32Array.from({length:n},(_,i)=>b.charCodeAt(i));
-    else for(let i=0;i<n;i++)shown[i]+=.45*(b.charCodeAt(i)-shown[i]);spec=s;draw()});
+    else for(let i=0;i<n;i++)shown[i]+=.6*(b.charCodeAt(i)-shown[i]);spec=s;draw()});
   es.addEventListener('full',()=>pause('The monitor has as many viewers as it can serve. Please try again in a few minutes.'));
   es.onerror=()=>{const l=$('link');l.textContent='● Reconnecting…';l.classList.add('bad');if(es&&es.readyState===2){es=null;setTimeout(()=>{if($('pause').hidden)connect()},3000)}};
 }
