@@ -37,9 +37,12 @@ encoder() {
         note "you are not in the 'render' group yet (setup adds you; it counts after a restart)"
     fi
     if ffmpeg -v error -vaapi_device /dev/dri/renderD128 -f lavfi -i testsrc=s=1280x720:d=1 \
-         -vf format=nv12,hwupload -c:v h264_vaapi -f null - >/dev/null 2>&1; then ok "graphics chip (vaapi)"
+         -vf format=nv12,hwupload -c:v h264_vaapi -b:v 1500k -maxrate 1900k -bufsize 3000k -f null - >/dev/null 2>&1; then ok "graphics chip (vaapi)"
     elif ffmpeg -v error -f lavfi -i testsrc=s=1280x720:d=1 -vf format=yuv420p -c:v h264_nvenc -f null - >/dev/null 2>&1; then ok "NVIDIA (nvenc)"
-    else note "processor only (x264): fine for a few stations, heavy for eight"; fi
+    else
+        note "processor only (x264): fine for a few stations, heavy for eight"
+        grep -q GenuineIntel /proc/cpuinfo && note "Intel graphics: try  sudo apt install intel-media-va-driver-non-free  (it needs Ubuntu's 'multiverse')"
+    fi
 }
 
 radio() {
@@ -99,7 +102,11 @@ install_all() {
     command -v apt-get >/dev/null || die "this script is for Ubuntu, Mint and Debian (apt)."
     echo "Packages:"
     local pk="ffmpeg python3-numpy python3-soapysdr soapysdr-tools libsoapysdr-dev build-essential cmake git openssh-server"
-    grep -q GenuineIntel /proc/cpuinfo && pk="$pk intel-media-va-driver"
+    # Intel: the free build of the driver cannot keep to a bit rate, so it is of no use here.
+    if grep -q GenuineIntel /proc/cpuinfo; then
+        if [ -n "$(apt-cache madison intel-media-va-driver-non-free 2>/dev/null)" ]; then pk="$pk intel-media-va-driver-non-free"
+        else pk="$pk intel-media-va-driver"; fi
+    fi
     grep -q AuthenticAMD /proc/cpuinfo && pk="$pk mesa-va-drivers"
     sudo apt-get update -qq || die "apt could not update the package lists (see above)."
     # shellcheck disable=SC2086
