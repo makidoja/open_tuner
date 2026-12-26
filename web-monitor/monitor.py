@@ -555,7 +555,7 @@ class Receiver:
 class BandNoise:
     """The shape of the empty band, learned slowly, so that the page can draw it as a flat line. The
     transponder's own noise is what the dish hears between the stations, and it is not level: it rises
-    a few dB just inside the transponder's upper edge. For the page only: stations are found without it."""
+    a few dB just inside the transponder's upper edge, enough to be taken for a station."""
     GRID = np.arange(finder.LIVE_LO, finder.LIVE_HI, 0.015)
     STEP, SETTLED, SAVE_S = 0.5, 1200, 600                 # s between frames; frames in the average; s between saves
 
@@ -595,7 +595,7 @@ class Monitor:
         self.lnb_khz = lnb if lnb is not None else float(load_json(self.saved, {}).get("lnb_error_khz", 0.0))
         if abs(self.lnb_khz) > MAX_LNB_KHZ:
             self.lnb_khz = 0.0
-        self.band = BandNoise(None if file else os.path.join(CONF_DIR, "band.json"))
+        self.band = BandNoise(None if file else os.path.join(CONF_DIR, "bandnoise.json"))
         self.shape = None                                  # the SDR's own passband, dB (setup.sh calibrate)
         if not file:
             r = load_json(os.path.join(CONF_DIR, "passband.json"), None)
@@ -684,13 +684,13 @@ class Monitor:
         n = len(p)
         bin_khz = self.cap.FS / n / 1000
         f0 = self.f0(n)
-        floor = finder.noise_floor(self.avg, bin_khz)
+        floor = finder.noise_floor(self.avg, bin_khz, int((finder.LIVE_HI - 0.1 - f0) * 1000 / bin_khz))
         a = int((finder.LIVE_LO - f0) * 1000 / bin_khz)
         b = min(n - 1, int((finder.LIVE_HI - f0) * 1000 / bin_khz))
         lev = finder.smooth(10 * np.log10(p + 1e-12) - floor, 5)[a:b]
         mhz = f0 + np.arange(a, b) * bin_khz / 1000
         if self.beacon_ok or time.time() - self.started > 30:
-            self.band.learn(mhz, lev, [(t.mhz, t.width) for t in list(self.tracks)])
+            self.band.learn(mhz, lev, [(t.mhz, t.width) for t in list(self.tracks) if not t.doubtful()])
         lev = lev - self.band.at(mhz)
         lev = lev[: len(lev) // 3 * 3].reshape(-1, 3).mean(1)
         out = np.clip((lev + 5) * 8.5, 0, 255).astype(np.uint8)
@@ -749,7 +749,9 @@ class Monitor:
                 continue
             n = len(self.avg)
             bin_khz = self.cap.FS / n / 1000
-            found = [s for s in finder.find_stations(self.avg, self.f0(n), bin_khz, finder.LIVE_LO, finder.LIVE_HI)
+            # Over the band's own noise, so that its hump is no station, and one on the hump is measured rightly.
+            flat = self.avg / 10 ** (np.maximum(0, self.band.at(self.f0(n) + np.arange(n) * bin_khz / 1000)) / 10)
+            found = [s for s in finder.find_stations(flat, self.f0(n), bin_khz, finder.LIVE_LO, finder.LIVE_HI)
                      if not any(abs(s[0] - m) < 0.02 for m in self.conf["ignore_mhz"])]
             self.tracks = finder.follow(self.tracks, found, now)
             if self.viewers:

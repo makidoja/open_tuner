@@ -17,15 +17,18 @@ def smooth(v, n):
     return np.convolve(pad, np.ones(n) / n, mode="valid")
 
 
-def noise_floor(p, bin_khz):
+def noise_floor(p, bin_khz, top=None):
     """The noise under each bin (dB): a low percentile of the spectrum around it, kept near the whole
     band's so a wide station is not noise. Only where the SDR hears properly: beyond its filter the
-    level drops away, and counting that as noise would draw a hump of 10 dB just inside the edge."""
+    level drops away, and counting that as noise would draw a hump of 10 dB just inside the edge. The
+    same goes for what lies above bin `top`: past the transponder's end the noise is 3 dB lower."""
     db = 10 * np.log10(p + 1e-12)
     n = len(db)
     glob = np.percentile(db[n // 5:n - n // 5], 15)
     good = np.nonzero(smooth(db, 9) > glob - 3)[0]
     lo, hi = (int(good[0]), int(good[-1]) + 1) if len(good) > n // 2 else (0, n)
+    if top is not None and top > lo + n // 3:
+        hi = min(hi, top)
     step = max(1, int(50 / bin_khz))
     half = int(1250 / bin_khz)
     at = np.arange(lo, hi, step)
@@ -62,7 +65,8 @@ def station_shape(s, i, j, bin_khz):
 def find_stations(p, f0_mhz, bin_khz, lo_mhz, hi_mhz):
     """p: power per bin (linear, averaged about 1.5 s), bin 0 at f0_mhz. Returns [(centre MHz, width kHz,
     level dB)], width at half power (= symbol rate), for stations centred inside lo..hi."""
-    s = np.clip(smooth(p, 3) / 10 ** (noise_floor(p, bin_khz) / 10) - 1, 0, None)
+    top = int((hi_mhz - 0.1 - f0_mhz) * 1000 / bin_khz)      # the transponder ends at 10499.5
+    s = np.clip(smooth(p, 3) / 10 ** (noise_floor(p, bin_khz, top) / 10) - 1, 0, None)
     up = s > 10 ** (OPEN_DB / 10) - 1
     out = []
 
@@ -150,6 +154,10 @@ class Track:
         self.retry_at = 0.0
         self.sr = None                                     # the symbol rate that decoded, once known
         self.rx = None
+
+    def doubtful(self):
+        """Weak, and nothing in it decodes: more likely a hump of the band's noise than a station."""
+        return self.tries > 0 and self.sr is None and self.level < 4.0
 
     def update(self, f, w, level, now):
         self.mhz += 0.3 * (f - self.mhz)
