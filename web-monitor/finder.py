@@ -18,17 +18,21 @@ def smooth(v, n):
 
 
 def noise_floor(p, bin_khz):
-    """The noise under each bin (dB): a low percentile of the spectrum around it, so the SDR filter's
-    slope at the band edges is followed, kept near the whole band's so a wide station is not noise."""
+    """The noise under each bin (dB): a low percentile of the spectrum around it, kept near the whole
+    band's so a wide station is not noise. Only where the SDR hears properly: beyond its filter the
+    level drops away, and counting that as noise would draw a hump of 10 dB just inside the edge."""
     db = 10 * np.log10(p + 1e-12)
+    n = len(db)
+    glob = np.percentile(db[n // 5:n - n // 5], 15)
+    good = np.nonzero(smooth(db, 9) > glob - 3)[0]
+    lo, hi = (int(good[0]), int(good[-1]) + 1) if len(good) > n // 2 else (0, n)
     step = max(1, int(50 / bin_khz))
     half = int(1250 / bin_khz)
-    at = np.arange(0, len(db), step)
-    loc = np.array([np.percentile(db[max(0, i - half):i + half + 1], 15) for i in at])
-    glob = np.median(loc)
-    loc = np.clip(loc, glob - 12, glob + 2)
+    at = np.arange(lo, hi, step)
+    loc = np.array([np.percentile(db[max(lo, i - half):min(hi, i + half + 1)], 15) for i in at])
+    loc = np.clip(loc, glob - 3, glob + 2)
     # The 15th percentile of the noise reads a little low: bring it to the noise's middle.
-    return smooth(np.interp(np.arange(len(db)), at, loc), 4 * step) + 0.25
+    return smooth(np.interp(np.arange(n), at, loc), 4 * step) + 0.25
 
 
 def station_shape(s, i, j, bin_khz):
