@@ -42,19 +42,24 @@ def station_shape(s, i, j, bin_khz):
     """Does the block in bins i..j look like a DATV signal: a flat top with steep sides? A hump of
     interference, or a slice of its slope, does not (and each one would keep a receiver busy)."""
     n = j - i + 1
-    if n < 8:
-        return True                                        # too narrow to tell
+    if n < 12:
+        # Too narrow to tell: the roll-off of a 35 kS station takes up most of its 7 or 8 bins, and reads
+        # as an uneven top (it was missed every other time, by where it fell on the bins).
+        return True
+    top = float(np.median(s[i:j + 1]))
     db = 10 * np.log10(smooth(s, max(3, n // 12))[i:j + 1] + 1e-3)
     core = db[n // 6:n - n // 6]
     x = np.linspace(-0.5, 0.5, len(core))
     tilt = abs(np.polyfit(x, core, 1)[0])
-    if tilt > 3.0 or np.percentile(core, 95) - np.percentile(core, 5) > 4.0:
+    if n < 18:
+        pass                                               # 66 kS: likewise, only its steep sides tell
+    elif tilt > 3.0 or np.percentile(core, 95) - np.percentile(core, 5) > 4.0:
         return False
     # DATV rolls off within 0.35 of its width at most; a rounded hump, and a slice of its slope, do
     # not: they are still well up a quarter of their width beyond the half power points.
-    top = 10 ** (np.median(core) / 10)
+    top = 10 ** (np.median(core) / 10) if n >= 18 else top
     block = smooth(s, 5)
-    if np.count_nonzero(block[i:j + 1] > 0.7 * top) < 0.8 * n:
+    if n >= 18 and np.count_nonzero(block[i:j + 1] > 0.7 * top) < 0.8 * n:
         return False
     reach = max(10, int(0.3 * n))
     left, right = block[max(0, i - reach):i], block[j + 1:j + 1 + reach]
