@@ -699,7 +699,7 @@ class Receiver:
                 "sr": self.sr_seen, "modcod": self.modcod, "mer": None if mer is None else round(mer, 1),
                 "margin": None if self.margin is None else round(self.margin, 1), "video": self.info.video,
                 "audio": self.info.audio, "fading": now - self.last_ts > 2,
-                "live": v.sid if ready else None, "note": note}
+                "live": v.sid if ready else None, "note": note, "text": self.info.text()}
 
 
 # -------------------------------------------------------------------- the monitor

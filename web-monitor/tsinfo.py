@@ -1,5 +1,8 @@
 """What is inside a transport stream: service name, provider, video and audio type (PAT, PMT, SDT).
 GPL v3, M0CKE (DATV-OT)."""
+import re
+import time
+
 import av1ts
 
 VIDEO = {0x01: "MPEG-1", 0x02: "MPEG-2", 0x10: "MPEG-4", 0x1B: "H.264", 0x24: "H.265", 0x33: "H.266"}
@@ -12,6 +15,24 @@ def clean(raw):
         raw = raw[3:] if raw[0] == 0x10 else raw[1:]
     text = raw.decode("utf-8", "replace") if _utf8(raw) else raw.decode("latin-1")
     return "".join(c for c in text if c.isprintable()).strip()[:32]
+
+
+def words(raw, most):
+    """A longer DVB text on one line: what a station writes in its programme guide (EN 300 468, annex A)."""
+    code, raw = (raw[0], raw[1:]) if raw[:1] and raw[0] < 0x20 and raw[0] not in (10, 13) else (0, raw)
+    if code == 0x10:
+        code, raw = (raw[1] if len(raw) > 1 else 0) - 4, raw[2:]
+    if code == 0x11:
+        text = raw.decode("utf-16-be", "replace")
+    elif code == 0x15 or _utf8(raw):
+        text = raw.decode("utf-8", "replace")
+    else:
+        try:
+            text = raw.decode("iso8859-%d" % (code + 4) if 1 <= code <= 11 else "latin-1", "replace")
+        except LookupError:
+            text = raw.decode("latin-1")
+    text = re.sub(r"[\s\x8a\ue08a]+", " ", text)
+    return "".join(c for c in text if c.isprintable()).strip()[:most]
 
 
 def _utf8(raw):
@@ -54,6 +75,8 @@ class TsInfo:
         self.part = {}                    # pid -> section bytes so far
         self.video_pid = self.audio_pid = None
         self.maybe = {}                   # private data nobody named: pid -> None, or True if AV1 was found in it
+        self.guide, self.guide_at = "", 0.0   # the programme guide's text (EIT), and when it last came
+        self.eit = b""
         self.streams = ""                 # what the PMT lists, for the log
         self.pts = []                     # the first frames' times, to tell the frame rate
 
@@ -87,6 +110,8 @@ class TsInfo:
                 self._time(data[i:i + 188])
             if self.maybe and data[i + 1] & 0xC0 == 0x40 and self.maybe.get(pid, 0) is None:
                 self._is_av1(pid, data[i:i + 188])
+            if pid == 0x12 and not data[i + 1] & 0x80 and data[i + 3] & 0x10:
+                self._guide_packet(data[i:i + 188])
             if pid in (0, 0x11) or pid == self.pmt_pid:
                 if not data[i + 1] & 0x80 and data[i + 3] & 0x10:
                     self._packet(pid, data[i:i + 188])
@@ -134,6 +159,58 @@ class TsInfo:
                 self._pmt(sec[:need - 4])
         except IndexError:
             pass                          # a damaged table: the next one is along in a moment
+
+    def text(self):
+        """What the station writes about its transmission, or "". The narrowest send it every 10 s, if there is room."""
+        return self.guide if time.time() - self.guide_at < 90 else ""
+
+    def _guide_packet(self, p):
+        """Sections of any length, one after another, also when one ends and the next begins in the same packet."""
+        q = 5 + p[4] if p[3] & 0x20 else 4
+        if q >= 188:
+            return
+        if p[1] & 0x40:
+            start = q + 1 + p[q]
+            if self.eit:
+                self._guide_sections(self.eit + p[q + 1:start])
+            self.eit = p[start:]
+        elif self.eit:
+            self.eit += p[q:]
+        self.eit = self._guide_sections(self.eit)
+
+    def _guide_sections(self, d):
+        while len(d) >= 3 and d[0] != 0xFF:
+            need = 3 + ((d[1] & 0x0F) << 8 | d[2])
+            if len(d) < need:
+                return d
+            # present/following of this station, section 0: what is on now
+            if d[0] == 0x4E and need > 17 and d[6] == 0 and d[5] & 1 and crc_good(d[:need]):
+                try:
+                    self._event(d[14:need - 4])
+                except IndexError:
+                    pass
+            d = d[need:]
+        return b""
+
+    def _event(self, s):
+        title, short, more = "", "", b""
+        if len(s) >= 12:
+            i, end = 12, 12 + ((s[10] & 0x0F) << 8 | s[11])
+            while i + 2 <= min(end, len(s)):
+                kind, d = s[i], s[i + 2:i + 2 + s[i + 1]]
+                if kind == 0x4D and not title and not short:
+                    n = d[3]
+                    title, short = words(d[4:4 + n], 80), words(d[5 + n:5 + n + d[4 + n]], 250)
+                elif kind == 0x4E:                         # the long text, in up to 16 pieces
+                    n = 5 + d[4]
+                    piece = d[n + 1:n + 1 + d[n]]
+                    more += piece[1:] if more and piece[:1] == more[:1] and piece[:1] < b" " else piece
+                i += 2 + s[i + 1]
+        text = words(more, 1500) if more else short
+        # A title that is only the callsign says nothing new.
+        if title.upper() == self.service.upper():
+            title = ""
+        self.guide, self.guide_at = " \u2014 ".join(x for x in (title, text) if x), time.time()
 
     def _pat(self, s):
         for i in range(8, len(s) - 3, 4):
