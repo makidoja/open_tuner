@@ -67,6 +67,14 @@ def station_shape(s, i, j, bin_khz):
     return any(len(side) < 4 or side.min() < 0.33 * top for side in (left, right))
 
 
+def narrow_width(s, i, j, bin_khz):
+    """The symbol rate of a very narrow station, from its power: all of it over the power density of its flat
+    top. Counting bins is too coarse to tell 25 kS from 33, and the wrong rate never locks."""
+    a, b = max(0, i - 4), min(len(s), j + 5)
+    top = float(np.sort(s[i:j + 1])[-3:].mean())
+    return float(s[a:b].sum()) * bin_khz / top
+
+
 def find_stations(p, f0_mhz, bin_khz, lo_mhz, hi_mhz):
     """p: power per bin (linear, averaged about 1.5 s), bin 0 at f0_mhz. Returns [(centre MHz, width kHz,
     level dB)], width at half power (= symbol rate), for stations centred inside lo..hi."""
@@ -104,6 +112,8 @@ def find_stations(p, f0_mhz, bin_khz, lo_mhz, hi_mhz):
         # A bare carrier is under 20 kHz wide here, 25 kS a little over; and what is this narrow must also be clear of the noise.
         narrow = width < 80 and (width < 21 or level < 1.6)
         if not narrow and width >= (60 if depth else 18) and lo_mhz <= centre <= hi_mhz and station_shape(s, i, j, bin_khz):
+            if width < 60:
+                width = narrow_width(s, i, j, bin_khz)
             out.append((centre, width, 10 * math.log10(level + 1e-9)))
         skirt = int(0.2 * width / bin_khz) + 2             # its roll-off belongs to it
         carve(a, i - skirt, depth + 1)

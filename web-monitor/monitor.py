@@ -450,7 +450,8 @@ class Receiver:
         if track.sr:                                       # known from before: first, but it may have changed since
             order = [track.sr] + [r for r in order if r != track.sr]
         # The likeliest rate gets a second go: a station just coming up may miss the first.
-        self.rates = order[:2] if track.width < 80 else [order[0], order[1], order[0], order[2]]
+        # 25, 33 and 35 kS are close together: all three.
+        self.rates = order[:3] if track.width < 45 else order[:2] if track.width < 80 else [order[0], order[1], order[0], order[2]]
         self.no_audio = self.no_gpu = False
         self.sample = None                                 # its stream is being recorded, for finding out what is wrong
         self.sampled = False
@@ -469,6 +470,7 @@ class Receiver:
         self.margin = None
         self.sr_seen = self.sr
         self.picture_at = 0
+        self.past, self.past_at = bytearray(), collections.deque()
         self.right = self.wrong = False                    # its carrier: where the station is, or a neighbour's
         self.info = TsInfo()
         self.t0, self.last_ts = time.time(), 0.0
@@ -547,6 +549,12 @@ class Receiver:
                 continue
             self.last_ts = time.time()
             self.info.feed(d)
+            if self.sr <= 66:                              # its next whole picture may be 10 s away: keep the last one
+                self.past += d
+                now = time.time()
+                self.past_at.append((now, len(d)))
+                while self.past_at and now - self.past_at[0][0] > 22:
+                    del self.past[:self.past_at.popleft()[1]]
             with self.lock:
                 if self.video:
                     self.video.feed(d)
@@ -579,6 +587,10 @@ class Receiver:
                     self.margin = mer - IDEAL[mc]        # as DATV-OT shows it for a PicoTuner
                 else:
                     self.modcod = ("DVB-S " if std == 1 else "") + (g[5] + b" " + g[6]).decode("ascii", "replace")
+
+    def patience(self):
+        """Seconds to wait for a picture. The narrowest stations send a whole one every 10 s only, bit by bit."""
+        return 25 if self.sr > 66 else 60
 
     # called once a second by the monitor
     def searching(self):
@@ -628,13 +640,13 @@ class Receiver:
         # Video only while somebody watches; and again if ffmpeg gave up (the picture changed).
         v = self.video
         want = viewers and self.had_picture and self.info.video and self.info.video not in self.mon.enc.no_decoder
-        if v and v.gpu and ((v.ended() and now - v.started < 12) or (now - v.started > 25 and not v.ready())):
+        if v and v.gpu and ((v.ended() and now - v.started < 12) or (now - v.started > self.patience() and not v.ready())):
             self.no_gpu = True                             # this station's stream is not for the chip: as before then
             log("%s: the graphics chip does not take this picture; the processor decodes it" % self.name)
         elif v and v.ended() and now - v.started < 12 and self.info.audio:
             self.no_audio = True                           # announced, but there is none: do without
         if v and (not want or v.ended() or v.label != self.info.layout()
-                  or (now - v.started > 25 and not v.ready())):
+                  or (now - v.started > self.patience() and not v.ready())):
             if want:
                 if not v.ready():
                     self.failed, self.failed_at = self.failed + 1, now
@@ -661,6 +673,9 @@ class Receiver:
                       self.info.fps(), self.info.video, self.mon.enc.gpu and not self.no_gpu,
                       (self.info.video_pid, self.info.audio_pid, "" if self.no_audio else self.info.audio))
             with self.lock:
+                past = bytes(self.past)
+                for i in range(0, len(past), 188 * 100):
+                    v.feed(past[i:i + 188 * 100])
                 self.video = v
             log("%s: %s picture at %g frames/s" % (self.name, self.info.video, self.info.fps()))
 
