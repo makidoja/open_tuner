@@ -48,10 +48,12 @@ It is made for your own network: do not open port 8080 on the router. Visitors g
 public server, which takes one copy of the spectrum and video from home and shares it out. The PC at home
 makes the connection (an SSH tunnel, so CGNAT does not matter) with a key that can do nothing else:
 
-    ./setup.sh tunnel USER@SERVER [SSH-PORT]
+    ./setup.sh key                         # on the PC with the receiver: prints its key
+    ./install.sh qo100.example.org 'KEY'   # on the server, as root, in the unpacked datv-ot-relay kit (needs Caddy)
+    ./setup.sh tunnel SERVER [SSH-PORT]    # on the PC with the receiver
 
-The relay listens on the server itself only (port 18090); the web server there (nginx, Caddy) gives it
-HTTPS and must pass the visitor's address as `X-Real-IP`. Its settings are in `relay.json`: most viewers,
+The relay listens on the server itself only (port 18090); Caddy there gives it HTTPS and passes the visitor's
+address as `X-Real-IP`. Its settings are in `/etc/datv-ot-relay/relay.json`: most viewers,
 pages per address, from how many viewers everyone gets ECO. With nobody watching, nothing leaves home.
 
 ## Not yet

@@ -6,7 +6,8 @@
 #   ./setup.sh gain        find the SDRplay gain that receives best, LNB connected (two minutes)
 #   ./setup.sh headless    from the next restart: no desktop, never sleeps, lid can be shut
 #   ./setup.sh desktop     undo headless
-#   ./setup.sh tunnel USER@SERVER [SSH-PORT]    link this PC to the relay on your VPS (vps/)
+#   ./setup.sh key         this PC's key, for the relay's install.sh on your public server
+#   ./setup.sh tunnel SERVER [SSH-PORT]    link this PC to that server
 # Run it as your own user, not with sudo: it asks for your password when it needs it.
 # GPL v3, M0CKE (DATV-OT).
 set -u
@@ -170,29 +171,37 @@ desktop() {
     ok "the desktop is back from the next restart (sudo reboot)"
 }
 
-tunnel() {
-    local to="${1:-}" port="${2:-22}" key="$HOME/.ssh/datv-ot-relay" line
-    [[ "$to" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.:-]+$ && "$port" =~ ^[0-9]+$ ]] || die "use: ./setup.sh tunnel USER@SERVER [SSH-PORT]"
+key_file="$HOME/.ssh/datv-ot-relay"
+make_key() {
     mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
-    [ -f "$key" ] || ssh-keygen -q -t ed25519 -N '' -C datv-ot-relay -f "$key" || die "could not make a key."
-    # What this key may do on the VPS: carry the monitor's port, and nothing else. No login, no commands.
-    line="restrict,port-forwarding,permitlisten=\"127.0.0.1:18080\",permitopen=\"127.0.0.1:1\",command=\"/bin/false\" $(cat "$key.pub")"
-    local fwd=(-N -i "$key" -p "$port" -o IdentitiesOnly=yes -o BatchMode=yes -o ExitOnForwardFailure=yes
+    [ -f "$key_file" ] || ssh-keygen -q -t ed25519 -N '' -C datv-ot-relay -f "$key_file" || die "could not make a key."
+}
+
+show_key() {
+    make_key
+    echo "This PC's key, for ./install.sh on the server (it can do nothing there but hold the link):"
+    echo
+    cat "$key_file.pub"
+}
+
+tunnel() {
+    local to="${1:-}" port="${2:-22}"
+    [[ "$to" =~ ^[A-Za-z0-9.:-]+$ ]] && to="datv-relay@$to"
+    [[ "$to" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.:-]+$ && "$port" =~ ^[0-9]+$ ]] || die "use: ./setup.sh tunnel SERVER [SSH-PORT]"
+    make_key
+    local fwd=(-N -T -i "$key_file" -p "$port" -o IdentitiesOnly=yes -o BatchMode=yes -o ExitOnForwardFailure=yes
+               -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15
                -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -R 127.0.0.1:18080:127.0.0.1:8080)
     systemctl --user stop datv-ot-tunnel 2>/dev/null
-    echo "Adding this PC's key on the VPS (it asks for your VPS password):"
-    printf '%s\n' "$line" | ssh -p "$port" "$to" \
-        'umask 077; mkdir -p ~/.ssh; read -r l; k=${l##*ssh-ed25519 }; grep -qF "$k" ~/.ssh/authorized_keys 2>/dev/null || printf "%s\n" "$l" >> ~/.ssh/authorized_keys' ||
-        die "could not log in to $to."
-    timeout 6 ssh "${fwd[@]}" "$to"
-    [ $? = 124 ] || die "the tunnel did not stay up (see above). Is 'AllowTcpForwarding' off on the VPS?"
-    ok "the tunnel works"
+    timeout 8 ssh "${fwd[@]}" "$to"
+    [ $? = 124 ] || die "the link did not stay up (see above). Has ./install.sh been run on the server with this PC's key (./setup.sh key)?"
+    ok "the link to $to works"
     mkdir -p "$HOME/.config/systemd/user"
-    printf '%s\n' "[Unit]" "Description=DATV-OT web monitor: link to the VPS" "" "[Service]" \
+    printf '%s\n' "[Unit]" "Description=DATV-OT web monitor: link to the public server" "" "[Service]" \
         "ExecStart=/usr/bin/ssh ${fwd[*]} $to" "Restart=always" "RestartSec=10" "" "[Install]" "WantedBy=default.target" \
         > "$HOME/.config/systemd/user/datv-ot-tunnel.service"
     systemctl --user daemon-reload && systemctl --user enable -q datv-ot-tunnel && systemctl --user restart datv-ot-tunnel ||
-        die "the tunnel service could not be started."
+        die "the link's service could not be started."
     ok "it starts at every boot, and reconnects by itself"
 }
 
@@ -215,10 +224,11 @@ best_gain() {
 case "${1:-}" in
     calibrate) calibrate ;;
     gain) best_gain ;;
+    key) show_key ;;
     tunnel) shift; tunnel "$@" ;;
     "") install_all ;;
     check) processor; encoder; radio; echo; [ $FAILED = 0 ] && echo "All good." || echo "Some checks failed (above)."; exit $FAILED ;;
     headless) headless ;;
     desktop) desktop ;;
-    *) sed -n '2,11p' "$0"; exit 2 ;;
+    *) sed -n '2,12p' "$0"; exit 2 ;;
 esac
