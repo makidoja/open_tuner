@@ -8,6 +8,9 @@ Description=DATV-OT web monitor
 ExecStart=%h/datv-ot-web-monitor/monitor.py
 Restart=always
 RestartSec=5
+# The monitor stops its helpers itself, in the right order; anything left after that is not waited for long.
+KillMode=mixed
+TimeoutStopSec=25
 
 [Install]
 WantedBy=default.target

@@ -145,6 +145,8 @@ class Capture:
     def start(self):
         with self.lock:
             self.stop()
+            if self.closing:
+                return
             self._write()
             if self.file:
                 src = [sys.executable, os.path.join(HERE, "playfile.py"), self.file, str(self.FS)]
@@ -591,6 +593,7 @@ class BandNoise:
 class Monitor:
     def __init__(self, conf, file, work, lnb):
         self.conf, self.work = conf, work
+        self.closing = False
         self.saved = os.path.join(CONF_DIR, "lnb.json")
         self.lnb_khz = lnb if lnb is not None else float(load_json(self.saved, {}).get("lnb_error_khz", 0.0))
         if abs(self.lnb_khz) > MAX_LNB_KHZ:
@@ -624,16 +627,18 @@ class Monitor:
         self.known = []
         self.reported = time.time() - 30
         threading.Thread(target=self._guard, args=(self._spectrum_loop,), daemon=True).start()
-        threading.Thread(target=self._guard, args=(self._control_loop,), daemon=True).start()
+        self.control = threading.Thread(target=self._guard, args=(self._control_loop,), daemon=True)
+        self.control.start()
 
-    @staticmethod
-    def _guard(loop):
+    def _guard(self, loop):
         """An unexpected error is logged and the loop goes on: this runs for months unattended."""
         import traceback
-        while True:
+        while not self.closing:
             try:
                 loop()
             except Exception:
+                if self.closing:
+                    return
                 traceback.print_exc()
                 time.sleep(1)
 
@@ -732,6 +737,8 @@ class Monitor:
     def _control_loop(self):
         while True:
             time.sleep(1.0)
+            if self.closing:
+                return
             now = time.time()
             if now - self.last_spec > 5:
                 self.cap.problem = self.cap.problem or "No signal from the SDR"
@@ -841,13 +848,18 @@ class Monitor:
             "eco": self.viewers > self.conf["eco_above_viewers"], "receivers": len(self.rx)})
 
     def stop(self):
+        # First of all, nothing may be started again: the SDR and the videos are seen to stop too, and
+        # what is started now would be left running (systemd then waits 90 s for it).
+        self.closing = self.cap.closing = True
+        with self.cap.lock:                                # wait for a start that is under way
+            pass
+        self.cap.stop()
+        self.control.join(5)
         for r in self.rx:
             if r.p:
                 r.p.kill()
             if r.video:
                 r.video.stop()
-        self.cap.closing = True
-        self.cap.stop()
 
 
 # -------------------------------------------------------------------- the web server
@@ -970,6 +982,8 @@ def main():
     work = tempfile.mkdtemp(prefix="datv-ot-web-", dir=shm)
 
     def leave(*_):
+        if MON:                                            # before anything else is seen to stop
+            MON.closing = MON.cap.closing = True
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, leave)
     try:
