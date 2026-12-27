@@ -87,7 +87,15 @@ const only=new URLSearchParams(location.search).get('rx');
 if(only!==null)document.body.classList.add('only');
 let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,soundOn=null,volume=.8,ticker=true;
 try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';ticker=localStorage.ticker!=='off';layout=localStorage.layout||'auto'}catch(e){}
-layout=new URLSearchParams(location.search).get('layout')||layout;   // ?layout=4x2 for a screen on the wall
+// From the address, for a shortcut or a screen on the wall: ?layout=4x2&quality=hd&text=off&sound=a&volume=50
+// They go before what this browser remembers, and are not remembered themselves.
+let wantSound=null;
+{const q=new Map([...new URLSearchParams(location.search)].map(([k,v])=>[k.toLowerCase(),v.toLowerCase().trim()]));
+  if(q.has('layout'))layout=q.get('layout').replace(/[^0-9a-z]+/g,'x');
+  if(['hd','eco'].includes(q.get('quality')))quality=q.get('quality');
+  if(['on','off'].includes(q.get('text')))ticker=q.get('text')==='on';
+  const n=parseFloat(q.get('volume'));if(n>0&&n<=100)volume=n/100;
+  const a=(q.get('sound')||'').replace(/^rx/,'');if(/^[a-h]$/.test(a))wantSound=a.charCodeAt(0)-97}
 if(!['1x6','2x4','3x3','4x2'].includes(layout)||only!==null)layout='auto';
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -177,7 +185,10 @@ function render(){
   for(const s of list){let t=tiles.get(s.rx);
     if(!t){t=new Tile(s.rx);tiles.set(s.rx,t);const after=[...tiles.keys()].filter(k=>k>s.rx).sort((a,b)=>a-b)[0];
       box.insertBefore(t.root,after===undefined?null:tiles.get(after).root)}
-    t.update(s)}
+    t.update(s);
+    if(s.rx===wantSound&&s.audio&&s.live){wantSound=null;setSound(s.rx);
+      // Browsers allow sound without a click only where they are set to: the picture goes on without it.
+      const p=t.v.play();if(p)p.catch(e=>{if(e.name==='NotAllowedError'){setSound(null);t.v.play().catch(()=>{})}})}}
   const n=list.length,auto=layout==='auto';box.style.cssText=!auto?'':'width:100%;--cols:'+(n<=1?1:n<=4?2:n<=6?3:4)+(n===1&&only===null?';max-width:1000px;margin:0 auto':'');
   let e=box.querySelector('.empty');
   if(!n){if(!e){e=el('div','empty');e.append(el('strong'),el('span'));box.append(e)}

@@ -61,6 +61,19 @@ pages per address, from how many viewers everyone gets ECO. With nobody watching
 It names the SDR and this PC by itself. In `settings.json`, `"antenna": "1.2 m dish"` adds to it, and
 `"equipment": "..."` replaces it with your own words (`""` for nothing).
 
+## Starting it as you like it
+
+Add these to the address, in any mix: `?layout=4x2&quality=hd`
+
+| | |
+|---|---|
+| `layout=` | `auto`, `1x6`, `2x4`, `3x3`, `4x2` |
+| `quality=` | `hd`, `eco` |
+| `text=` | `on`, `off`: the stations' texts |
+| `sound=` | `a` to `h`: that receiver's sound. The browser must allow sound without a click |
+| `volume=` | 1 to 100 |
+| `rx=` | 0 to 7: only that receiver, without the rest of the page |
+
 ## A station's text
 
 A station that sends a programme guide (EIT, present event; DATV-TX's EIT tab makes one) gets a TXT mark, and its title
