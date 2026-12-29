@@ -135,11 +135,11 @@ const only=new URLSearchParams(location.search).get('rx');
 const slug=c=>c.toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32);
 const who=only===null?slug(new URLSearchParams(location.search).get('call')||''):'';   // ?call=M0CKE: that station's signal report
 if(only!==null)document.body.classList.add('only');if(who)document.body.classList.add('rep');
-let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,resting=false,soundOn=null,volume=.8,ticker=true,specOn=true;
+let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,resting=false,soundOn=new Set(),volume=.8,ticker=true,specOn=true;
 try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';ticker=localStorage.ticker!=='off';specOn=localStorage.spectrum!=='off';layout=localStorage.layout||'auto'}catch(e){}
 // From the address, for a shortcut or a screen on the wall: ?layout=4x2&quality=hd&text=off&sound=a&volume=50
 // They go before what this browser remembers, and are not remembered themselves.
-let wantSound=null;
+let wantSound=new Set();
 {const q=new Map([...new URLSearchParams(location.search)].map(([k,v])=>[k.toLowerCase(),v.toLowerCase().trim()]));
   if(q.has('layout'))layout=q.get('layout').replace(/[^0-9a-z]+/g,'x');
   if(['hd','eco'].includes(q.get('quality')))quality=q.get('quality');
@@ -147,7 +147,7 @@ let wantSound=null;
   if(['on','off'].includes(q.get('spectrum')))specOn=q.get('spectrum')==='on';
   if(q.get('panels')==='off')document.body.classList.add('bare');
   const n=parseFloat(q.get('volume'));if(n>0&&n<=100)volume=n/100;
-  const a=(q.get('sound')||'').replace(/^rx/,'');if(/^[a-h]$/.test(a))wantSound=a.charCodeAt(0)-97}
+  const a=(q.get('sound')||'').toLowerCase().replace(/rx|[^a-h]/g,'');for(const c of a)wantSound.add(c.charCodeAt(0)-97)}
 if(!['1x6','2x4','3x3','4x2'].includes(layout)||only!==null||who)layout='auto';
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -175,7 +175,7 @@ class Tile{
     const meter=(c)=>{const d=el('div','meter'),b=el('b'),w=el('div','bar'+c),f=el('i');w.append(f);d.append(b,w);i.append(d);return{b,f}};
     i.append(this.freq);this.mer=meter('');this.mar=meter(' m');this.line=el('div','line');i.append(this.line);
     r.append(h,this.view,this.tick,i);this.infoBox=i;
-    this.snd.onclick=()=>setSound(soundOn===rx?null:rx);
+    this.snd.onclick=()=>setSound(rx,!soundOn.has(rx));
     this.vol.oninput=()=>this.setVolume(this.vol.value/100);
     // In full screen, where the slider is not seen: the mouse wheel and the up and down arrows; M is mute.
     this.view.addEventListener('wheel',e=>{if(document.fullscreenElement===this.view){e.preventDefault();this.nudge(e.deltaY<0?.05:-.05)}},{passive:false});
@@ -194,13 +194,13 @@ class Tile{
   }
   setVolume(x){                                          // moving it turns this window's sound on, all the way down turns it off
     x=Math.round(Math.max(0,Math.min(1,x))*100)/100;
-    if(x>0){volume=x;try{localStorage.volume=x}catch(e){}this.v.volume=x;if(soundOn!==this.rx)setSound(this.rx)}else if(soundOn===this.rx)setSound(null);
+    if(x>0){volume=x;try{localStorage.volume=x}catch(e){}this.v.volume=x;if(!soundOn.has(this.rx))setSound(this.rx,true)}else if(soundOn.has(this.rx))setSound(this.rx,false);
     this.vol.value=Math.round(x*100)}
-  nudge(d){if(this.snd.style.visibility==='hidden')return;this.setVolume((soundOn===this.rx?this.v.volume:0)+d);this.tell()}
-  tell(){this.osd.textContent=soundOn===this.rx?'Volume '+Math.round(this.v.volume*100)+'%':'Sound off';this.osd.classList.add('show');clearTimeout(this.osdT);this.osdT=setTimeout(()=>this.osd.classList.remove('show'),1200)}
+  nudge(d){if(this.snd.style.visibility==='hidden')return;this.setVolume((soundOn.has(this.rx)?this.v.volume:0)+d);this.tell()}
+  tell(){this.osd.textContent=soundOn.has(this.rx)?'Volume '+Math.round(this.v.volume*100)+'%':'Sound off';this.osd.classList.add('show');clearTimeout(this.osdT);this.osdT=setTimeout(()=>this.osd.classList.remove('show'),1200)}
   say(t){this.msg.textContent=t;this.msg.style.display=''}
   update(s){
-    const name=s.call||'Unknown station',key=slug(s.call||'');
+    const name=s.call||'Unknown station',key=slug(s.call||'');if(key)this.key=key;
     if(this.shownName!==name){this.shownName=name;if(key&&!who&&only===null){const a=el('a','',name);a.href='?call='+key;this.call.replaceChildren(a)}else this.call.textContent=name}
     this.call.title=(key&&!who?'Signal report of '+name:'')+(s.provider?(key&&!who?' · ':'')+s.provider:'');
     this.badge.textContent=s.fading?'FADING':'LOCKED';this.badge.classList.toggle('fade',s.fading);
@@ -230,7 +230,20 @@ class Tile{
     const n=(forceEco||quality==='eco'||this.low)?0:this.h.levels.length-1;if(this.h.nextLevel!==n)this.h.nextLevel=n}
   stop(){this.sid=null;if(this.h){const h=this.h;this.h=null;h.destroy()}this.v.removeAttribute('src');this.v.load()}
 }
-function setSound(rx){soundOn=rx;for(const t of tiles.values()){const on=t.rx===rx;t.v.muted=!on;if(on){t.v.volume=volume;t.vol.value=Math.round(volume*100)}t.vol.classList.toggle('on',on);t.snd.classList.toggle('sound',on);t.snd.setAttribute('aria-pressed',on)}}
+// Any number of stations at once, each as loud as it was set: to follow a contact. iPhones and iPads play one at a time.
+function setSound(rx,on){
+  if(on&&document.body.classList.contains('novol'))soundOn.clear();
+  if(on)soundOn.add(rx);else soundOn.delete(rx);
+  for(const t of tiles.values()){const on=soundOn.has(t.rx);t.v.muted=!on;if(on)t.vol.value=Math.round(t.v.volume*100);
+    t.vol.classList.toggle('on',on);t.snd.classList.toggle('sound',on);t.snd.setAttribute('aria-pressed',on)}}
+// Those in a contact take turns: one that was heard is heard again when it is back within ten minutes.
+const comingBack=new Map();
+function soundBack(s){
+  const key=slug(s.call||''),h=comingBack.get(key),t=tiles.get(s.rx),asked=wantSound.has(s.rx);if(!asked&&!h||!s.audio||!s.live)return;
+  comingBack.delete(key);wantSound.delete(s.rx);if(!asked&&Date.now()-h.at>6e5)return;
+  if(h)t.v.volume=h.vol;setSound(s.rx,true);
+  // Browsers allow sound without a click only where they are set to: the picture goes on without it.
+  const p=t.v.play();if(p)p.catch(e=>{if(e.name==='NotAllowedError'){setSound(s.rx,false);t.v.play().catch(()=>{})}})}
 
 function setTicker(on){ticker=on;try{localStorage.ticker=on?'on':'off'}catch(e){}for(const t of tiles.values())t.text(t.words.textContent)}
 // In full screen only the picture is seen: the text goes with it.
@@ -239,14 +252,12 @@ document.addEventListener('fullscreenchange',()=>{for(const t of tiles.values())
 function render(){
   if(resting)return;
   const list=state.stations.filter(s=>who?slug(s.call||'')===who:only===null||s.rx===+only),ids=new Set(list.map(s=>s.rx)),box=$('tiles');
-  for(const[rx,t]of tiles)if(!ids.has(rx)){t.stop();t.root.remove();tiles.delete(rx);if(soundOn===rx)soundOn=null}
+  for(const[rx,t]of tiles)if(!ids.has(rx)){if(soundOn.delete(rx)&&t.key)comingBack.set(t.key,{at:Date.now(),vol:t.v.volume});t.stop();t.root.remove();tiles.delete(rx)}
   for(const s of list){let t=tiles.get(s.rx);
     if(!t){t=new Tile(s.rx);tiles.set(s.rx,t);const after=[...tiles.keys()].filter(k=>k>s.rx).sort((a,b)=>a-b)[0];
       box.insertBefore(t.root,after===undefined?null:tiles.get(after).root)}
     t.update(s);
-    if(s.rx===wantSound&&s.audio&&s.live){wantSound=null;setSound(s.rx);
-      // Browsers allow sound without a click only where they are set to: the picture goes on without it.
-      const p=t.v.play();if(p)p.catch(e=>{if(e.name==='NotAllowedError'){setSound(null);t.v.play().catch(()=>{})}})}}
+    soundBack(s)}
   const n=list.length,auto=layout==='auto';box.style.cssText=!auto?'':'width:100%;--cols:'+(n<=1?1:n<=4?2:n<=6?3:4)+(n===1&&only===null&&!who?';max-width:1000px;margin:0 auto':'');
   let e=box.querySelector('.empty');
   if(!n){if(!e){e=el('div','empty');e.append(el('strong'),el('span'));box.append(e)}

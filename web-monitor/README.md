@@ -72,7 +72,7 @@ Add these to the address, in any mix: `?layout=4x2&quality=hd`
 | `text=` | `on`, `off`: the stations' texts |
 | `spectrum=` | `on`, `off` |
 | `panels=` | `off`: without the lists under the pictures |
-| `sound=` | `a` to `h`: that receiver's sound. The browser must allow sound without a click |
+| `sound=` | `a` to `h`: that receiver's sound, or several (`ac`). The browser must allow sound without a click |
 | `volume=` | 1 to 100 |
 | `rx=` | 0 to 7: only that receiver, without the rest of the page |
 | `call=` | a callsign: its signal report |
