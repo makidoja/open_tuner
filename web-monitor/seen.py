@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Who was on the air, and how well they were received: for the page's "recently seen" and signal reports.
 
-One entry for each time a station comes on, its MER and margin every 5 s (kept for a day), and one small
-still of its picture. Kept in ~/.config/datv-ot-web/seen for "seen_days" days. GPL v3, M0CKE (DATV-OT).
+One entry for each time a station comes on, its MER and margin every 5 s (kept for a day), and a still
+of its picture, small and large. Kept in ~/.config/datv-ot-web/seen for "seen_days" days. GPL v3, M0CKE (DATV-OT).
 """
 import os
 import re
@@ -23,22 +23,26 @@ def slug(call):
     return re.sub(r"[^A-Z0-9]+", "-", call.upper()).strip("-")[:32]
 
 
-def make_still(ts, codec, pids, sound, path):
-    """The last whole picture in a piece of transport stream, 384 wide."""
+def make_still(ts, codec, pids, sound, path, large):
+    """The last whole picture in a piece of transport stream: 384 wide, and as it is but no wider than 960."""
     fmt = "mpegts"
     if codec == "AV1":
         ts, fmt = av1ts.Av1ToMkv(pids[0], pids[1], sound).feed(ts), "matroska"
-    new = path + ".new.jpg"
+    new, big = path + ".new.jpg", large + ".new.jpg"
+    jpg = ["-map", "0:v:0", "-an", "-update", "1"]
     for skip in (["-skip_frame", "nokey"], []):            # whole pictures only: quick. Some never send one.
         try:
-            subprocess.run(["ffmpeg", "-v", "fatal", "-y", "-threads", "2"] + skip + ["-f", fmt, "-i", "pipe:0", "-map", "0:v:0", "-an",
-                            "-vf", "scale=w=384:h='trunc(ow/dar/2)*2',setsar=1", "-q:v", "5", "-update", "1", new],
+            subprocess.run(["ffmpeg", "-v", "fatal", "-y", "-threads", "2"] + skip + ["-f", fmt, "-i", "pipe:0"]
+                           + jpg + ["-q:v", "4", "-vf", "scale=w='min(960,trunc(iw*sar/2)*2)':h='trunc(ow/dar/2)*2',setsar=1", big]
+                           + jpg + ["-q:v", "5", "-vf", "scale=w=384:h='trunc(ow/dar/2)*2',setsar=1", new],
                            input=ts, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=40,
                            preexec_fn=lambda: os.nice(15))
         except (OSError, subprocess.TimeoutExpired):
             pass
         if os.path.exists(new) and os.path.getsize(new) > 500:
             os.replace(new, path)
+            if os.path.exists(big):
+                os.replace(big, large)
             return True
     return False
 
@@ -88,7 +92,7 @@ class Seen:
                 self._save(now)
             self.db.commit()                               # at once: nothing else could use the file meanwhile
         age = now - v["start"]
-        return bool(s["video"]) and age > 15 and now - v["asked"] > (600 if v["still"] else 90)
+        return bool(s["video"]) and age > 15 and now - v["asked"] > (300 if v["still"] else 90)
 
     def count(self, n, now):
         """How many stations are on, once a second while the receiver works: for the usual activity."""
@@ -163,10 +167,11 @@ class Seen:
         for i in ids:
             self.db.execute("DELETE FROM visits WHERE id=?", (i,))
             self.db.execute("DELETE FROM levels WHERE visit=?", (i,))
-            try:
-                os.unlink(self.still_path(i))
-            except OSError:
-                pass
+            for large in (False, True):
+                try:
+                    os.unlink(self.still_path(i, large))
+                except OSError:
+                    pass
 
     def close(self):
         with self.lock:
@@ -177,8 +182,8 @@ class Seen:
 
     # -------------------------------------------------- stills
 
-    def still_path(self, i):
-        return os.path.join(self.folder, "%d.jpg" % int(i))
+    def still_path(self, i, large=False):
+        return os.path.join(self.folder, "%d%s.jpg" % (int(i), "-l" if large else ""))
 
     def asked(self, rx, now):
         v = self.now.get(rx)
@@ -190,7 +195,7 @@ class Seen:
         """In its own thread: the stream it comes from is a few seconds long, the picture small."""
         def work():
             with self.making:
-                ok = make_still(ts, codec, pids, sound, self.still_path(v["id"]))
+                ok = make_still(ts, codec, pids, sound, self.still_path(v["id"]), self.still_path(v["id"], True))
             if ok:
                 with self.lock:
                     v["still"] = time.time()

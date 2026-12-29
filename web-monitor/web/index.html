@@ -47,7 +47,8 @@ main{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,1),minmax(0,1f
 .meter b{font-weight:600;font-size:12.5px;white-space:nowrap}.bar{height:8px;background:var(--surface2);border-radius:2px;overflow:hidden;margin-top:3px}
 .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .5s}.bar.m i{background:var(--green)}
 .line{grid-column:2/4;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.empty{grid-column:1/-1;text-align:center;padding:56px 16px;color:var(--muted)}.empty strong{display:block;color:var(--text);font-size:18px;font-weight:600;margin-bottom:6px}
+.empty{grid-column:1/-1;text-align:center;padding:56px 16px;color:var(--muted)}.none{color:var(--muted);font-weight:400;opacity:.5}.empty.last{padding:0 0 18px;position:relative;overflow:hidden}.empty .still{display:block;width:100%;background:#000;margin-bottom:16px}.empty .still[hidden]{display:none}.empty .still img{display:block;width:100%;max-width:100%;margin:0 auto}.empty .still b{position:absolute;left:10px;top:10px;padding:3px 9px;border-radius:3px;background:rgba(8,16,26,.85);color:var(--text);font-size:12px;font-weight:600}
+.empty strong{display:block;color:var(--text);font-size:18px;font-weight:600;margin-bottom:6px}
 footer{display:flex;gap:6px 18px;flex-wrap:wrap;padding:8px 14px;color:var(--muted);font-size:12px}footer a{color:var(--muted)}footer #link{color:var(--green)}footer #link.bad{color:var(--amber)}
 #pause{position:fixed;inset:0;background:rgba(7,17,29,.88);display:grid;place-items:center;z-index:9;text-align:center}#pause[hidden]{display:none}
 #pause div{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:28px 36px;max-width:420px}#pause p{margin:0 0 18px;font-size:15px}
@@ -253,7 +254,7 @@ function render(){
       who&&!es?['Not connected','']:who?[who+' is not on the air','This page shows it as soon as it comes on.'+(rep&&rep.visits.length?' It was last here '+ago(rep.now-rep.visits[0].end)+'.':'')]:
       only!==null?['This station has gone','Close this window, or leave it open for the next one on this receiver.']:
       ['No stations on the air','Each one appears here by itself when it starts transmitting.'];
-    e.firstChild.textContent=a;e.lastChild.textContent=b}
+    e.querySelector('strong').textContent=a;e.lastChild.textContent=b;lastPicture(e,who&&es&&!state.problem)}
   else if(e)e.remove();
   if(who)showReport();
   if(state.eco!==forceEco){forceEco=!!state.eco;for(const t of tiles.values())t.setLevel()}
@@ -297,6 +298,15 @@ const lasted=t=>t<60?Math.round(t)+' s':t<5400?Math.round(t/60)+' min':Math.floo
 const db=x=>x==null?'—':x.toFixed(1);
 const when=t=>new Date(t*1000).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 let rep=null,seenT=0;
+// Where the live picture would be: the last one of the station, marked as such.
+function lastPicture(e,show){const v=show&&rep&&rep.visits.find(v=>v.still);let p=e.querySelector('.still');
+  if(!v){if(p)p.remove();e.classList.remove('last');return}
+  const id=v.id+'?'+v.still;
+  if(!p||p.dataset.id!==id){if(p)p.remove();p=el('div','still');p.dataset.id=id;const i=el('img');i.alt='The last picture of '+who;
+    i.onload=()=>{i.style.width=i.naturalWidth<500?'min(100%,640px)':'';e.classList.add('last');p.hidden=false};
+    i.onerror=()=>{if(i.src.includes('-l.jpg'))i.src='seen/'+v.id+'.jpg?'+v.still};      // one from before there were large ones
+    p.hidden=true;p.append(i,el('b'));e.prepend(p);i.src='seen/'+v.id+'-l.jpg?'+v.still}
+  p.querySelector('b').textContent='LAST PICTURE · '+ago(rep.now-v.still)}
 async function loadSeen(){
   if(only!==null||document.hidden||!es)return;
   let d;try{const a=await fetch('seen.json');if(!a.ok)throw 0;d=await a.json()}catch(e){return}
@@ -320,8 +330,8 @@ async function loadReport(){
 }
 function showReport(){
   const s=state.stations.find(s=>slug(s.call||'')===who);
-  const put=(id,x)=>{$(id).replaceChildren(document.createTextNode(s?db(x):'—'));if(s&&x!=null)$(id).append(el('i','','dB'))};put('rmer',s&&s.mer);put('rmar',s&&s.margin);
-  const bc=s?s.beacon:null;$('rbea').replaceChildren(document.createTextNode(bc==null?'—':(bc>0?'+':bc<0?'\u2212':'')+Math.abs(bc).toFixed(1)));if(bc!=null)$('rbea').append(el('i','','dB'));
+  const put=(id,x)=>{$(id).replaceChildren(s&&x!=null?document.createTextNode(db(x)):el('span','none','–'));if(s&&x!=null)$(id).append(el('i','','dB'))};put('rmer',s&&s.mer);put('rmar',s&&s.margin);
+  const bc=s?s.beacon:null;$('rbea').replaceChildren(bc==null?el('span','none','–'):document.createTextNode((bc>0?'+':bc<0?'\u2212':'')+Math.abs(bc).toFixed(1)));if(bc!=null)$('rbea').append(el('i','','dB'));
   $('rover').hidden=!(bc>=OVER);$('rover').textContent='This signal stands higher than the beacon. Please turn the power down: no station should be stronger than the beacon.';
   const m=s?s.margin:null;
   $('rsay').textContent=!s?'':s.fading?'The signal is fading: nothing is decoding at the moment.':m==null?'':m<1?'On the edge: the picture breaks up at the least dip.':m<2.5?'Thin: it plays, but a passing dip can break it up.':
@@ -368,7 +378,7 @@ $('save').onclick=async()=>{
   T(new Date(live||!v?Date.now():v.end*1000).toISOString().slice(0,16).replace('T',' ')+' UTC',1236,63,19,'#8ea5be');x.textAlign='left';
   let pic=null;const t=[...tiles.values()].find(t=>t.v.readyState>=2&&t.v.videoWidth);
   if(t)pic=[t.v,t.v.videoWidth,t.v.videoHeight];
-  else if(v&&v.still)pic=await new Promise(ok=>{const i=new Image();i.onload=()=>ok([i,i.width,i.height]);i.onerror=()=>ok(null);i.src='seen/'+v.id+'.jpg?'+v.still});
+  else if(v&&v.still)pic=await new Promise(ok=>{const i=new Image();i.onload=()=>ok([i,i.width,i.height]);i.onerror=()=>{if(i.src.includes('-l.jpg'))i.src='seen/'+v.id+'.jpg?'+v.still;else ok(null)};i.src='seen/'+v.id+'-l.jpg?'+v.still});
   if(pic){const k=Math.min(704/pic[1],396/pic[2]),w=pic[1]*k,h=pic[2]*k;x.fillStyle='#000';x.fillRect(24,96,704,396);x.drawImage(pic[0],24+(704-w)/2,96+(396-h)/2,w,h)}else{T('No picture',330,300,20,'#8ea5be')}
   const mer=live?live.mer:v.best,mar=live?live.margin:v.margin,bc=live?live.beacon:null;
   T(live?'MER':'Best MER',764,134,18,'#8ea5be');T(db(mer)+' dB',764,196,58,0,600);T(live?'Margin':'Best margin',1010,134,18,'#8ea5be');T(db(mar)+' dB',1010,196,58,0,600);

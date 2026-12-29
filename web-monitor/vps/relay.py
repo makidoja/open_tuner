@@ -38,7 +38,7 @@ DEFAULTS = {
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/hls.js": ("hls.light.min.js", "text/javascript"),
          "/icon.svg": ("icon.svg", "image/svg+xml"), "/sw.js": ("sw.js", "text/javascript")}
 MEDIA = re.compile(r"^/live/\d+/(master\.m3u8|(?:hd|eco)\.m3u8|(?:hd|eco)_\d+\.ts)$")
-SEEN = re.compile(r"^/(?:fall|busy)\.json$|^/seen(?:\.json|/[A-Z0-9-]{1,32}\.json|/\d{1,9}\.jpg)$")
+SEEN = re.compile(r"^/(?:fall|busy)\.json$|^/seen(?:\.json|/[A-Z0-9-]{1,32}\.json|/\d{1,9}(?:-l)?\.jpg)$")
 OFFLINE = {"stations": [], "waiting": [], "problem": "No connection to the receiver"}
 
 

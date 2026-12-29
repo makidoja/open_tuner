@@ -1145,7 +1145,7 @@ MON = None
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/hls.js": ("hls.light.min.js", "text/javascript"),
          "/icon.svg": ("icon.svg", "image/svg+xml"), "/sw.js": ("sw.js", "text/javascript")}
 MEDIA = re.compile(r"^/live/(\d+)/(master\.m3u8|(?:hd|eco)\.m3u8|(?:hd|eco)_\d+\.ts)$")
-SEEN = re.compile(r"^/seen(?:\.json|/([A-Z0-9-]{1,32})\.json|/(\d{1,9})\.jpg)$")
+SEEN = re.compile(r"^/seen(?:\.json|/([A-Z0-9-]{1,32})\.json|/(\d{1,9})(-l)?\.jpg)$")
 
 
 class Web(BaseHTTPRequestHandler):
@@ -1206,13 +1206,13 @@ class Web(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def _seen(self, path):
-        """Who was on: /seen.json, /seen/CALL.json, /seen/number.jpg."""
+        """Who was on: /seen.json, /seen/CALL.json, /seen/number.jpg, and number-l.jpg for the large one."""
         m, book = SEEN.match(path), MON.seen
         if not m or not book:
             return self.send_error(404)
         try:
             if m[2]:
-                with open(book.still_path(m[2]), "rb") as f:
+                with open(book.still_path(m[2], bool(m[3])), "rb") as f:
                     return self._send(f.read(), "image/jpeg", "public, max-age=300")
             data = book.report(m[1]) if m[1] else book.recent()
         except (OSError, sqlite3.Error):
