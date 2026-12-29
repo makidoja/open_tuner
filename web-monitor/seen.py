@@ -221,6 +221,23 @@ class Seen:
                                    "WHERE end-start>=?) WHERE k=1 ORDER BY end DESC LIMIT ?", (SHORT_S, most)).fetchall()
         return {"now": int(now), "days": self.days, "seen": [self._out(r, now) for r in rows]}
 
+    def activity(self, days=7):
+        """The last days: each station with its best, and every time on the air as [station, start, seconds, kS]."""
+        now = time.time()
+        with self.lock:
+            rows = self.db.execute("SELECT slug,call,start,end,sr,best FROM visits WHERE end>? AND end-start>=? ORDER BY end DESC LIMIT 5000",
+                                   (now - days * 86400, SHORT_S)).fetchall()
+        at, who, times = {}, [], []
+        for r in rows:
+            if r["slug"] not in at:
+                at[r["slug"]] = len(who)
+                who.append({"slug": r["slug"], "call": r["call"], "end": int(r["end"]), "best": None})
+            w = who[at[r["slug"]]]
+            if r["best"] is not None:
+                w["best"] = round(r["best"] if w["best"] is None else max(w["best"], r["best"]), 1)
+            times.append([at[r["slug"]], int(r["start"]), int(r["end"] - r["start"]), r["sr"]])
+        return {"now": int(now), "days": days, "stations": who, "times": times}
+
     def report(self, key, window=1800):
         now = time.time()
         with self.lock:

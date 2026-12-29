@@ -373,7 +373,7 @@ class Video:
                (["-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a:0", "96k", "-b:a:1", "64k",
                  "-af", "aresample=async=1000"] if audio else []) +
                ["-max_muxing_queue_size", "1024", "-f", "hls", "-hls_time", "1", "-hls_list_size", "14",
-                "-hls_delete_threshold", "8",
+                "-hls_delete_threshold", "24",                       # kept a while longer: for the clips
                 "-hls_flags", "delete_segments+independent_segments+omit_endlist+temp_file",
                 "-hls_segment_filename", os.path.join(self.dir, "%v_%d.ts"), "-master_pl_name", "master.m3u8",
                 "-var_stream_map", "v:0,a:0,name:hd v:1,a:1,name:eco" if audio else "v:0,name:hd v:1,name:eco",
@@ -713,7 +713,9 @@ class Receiver:
         elif self.failed >= 2 and not ready:
             note = "The picture does not decode"
         mer = sum(self.mer) / len(self.mer) if self.mer else None
-        return {"rx": self.n, "call": self.info.service, "provider": self.info.provider, "mhz": round(self.mhz, 3),
+        # The last second, for those who turn a dish by it: the usual reading is steadier, and later.
+        quick = list(self.mer)[-2:]
+        return {"rx": self.n, "quick": round(sum(quick) / len(quick), 1) if quick else None, "call": self.info.service, "provider": self.info.provider, "mhz": round(self.mhz, 3),
                 "sr": self.sr_seen, "modcod": self.modcod, "mer": None if mer is None else round(mer, 1),
                 "margin": None if self.margin is None else round(self.margin, 1), "video": self.info.video,
                 "audio": self.info.audio, "fading": now - self.last_ts > 2,
@@ -1139,6 +1141,40 @@ class Monitor:
                 pass
 
 
+CLIP_S = 30
+CLIP = threading.Lock()                                    # one at a time
+
+
+def clip(folder):
+    """The last half minute of a station's HD picture as an MP4, or None. Nothing is encoded again."""
+    if not CLIP.acquire(timeout=6):
+        return None
+    out = os.path.join(folder, "clip.mp4")
+    try:
+        n = sorted(int(f[3:-3]) for f in os.listdir(folder) if re.match(r"hd_\d+\.ts$", f))[-CLIP_S:]
+        parts = []
+        for i in n:
+            try:
+                with open(os.path.join(folder, "hd_%d.ts" % i), "rb") as f:
+                    parts.append(f.read())
+            except OSError:
+                parts = []                                 # gone meanwhile: start after it
+        if not parts:
+            return None
+        subprocess.run(["ffmpeg", "-v", "fatal", "-y", "-f", "mpegts", "-i", "pipe:0", "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy",
+                        "-movflags", "+faststart", out], input=b"".join(parts), stdout=subprocess.DEVNULL, timeout=8)
+        with open(out, "rb") as f:
+            return f.read() or None
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    finally:
+        try:
+            os.unlink(out)
+        except OSError:
+            pass
+        CLIP.release()
+
+
 # -------------------------------------------------------------------- the web server
 
 MON = None
@@ -1191,6 +1227,12 @@ class Web(BaseHTTPRequestHandler):
             return self._send(json.dumps({"problem": MON.health()}).encode(), "application/json", "no-cache")
         if path == "/busy.json" and MON.seen:
             return self._send(json.dumps(MON.seen.busy()).encode(), "application/json", "no-cache")
+        if path == "/activity.json" and MON.seen:
+            return self._send(json.dumps(MON.seen.activity()).encode(), "application/json", "no-cache")
+        m = re.match(r"^/clip/(\d{1,20})\.mp4$", path)
+        if m:
+            body = clip(os.path.join(MON.work, "live", m[1]))
+            return self._send(body, "video/mp4", "no-store") if body else self.send_error(404)
         if path.startswith("/seen"):
             return self._seen(path)
         m = MEDIA.match(path)

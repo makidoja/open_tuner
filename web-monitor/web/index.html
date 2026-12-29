@@ -72,6 +72,14 @@ h2{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px}
 .ask label{display:flex;gap:8px;align-items:center;cursor:pointer}.ask input[type=text]{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:6px 8px;text-transform:uppercase}.ask p{color:var(--muted);font-size:12px}.ask input{accent-color:var(--accent)}
 .spec #fall{height:100px;margin-top:4px}.nofall .spec #fall,body.l4x2 .spec #fall,body.l1x6 .spec #fall,body.l4x2 #fallb,body.l1x6 #fallb{display:none}
 .over{color:var(--amber)}.now button{margin-left:auto;align-self:center}
+.free{color:var(--green)!important}.rates{display:flex;flex-wrap:wrap;gap:4px}.rates button{padding:6px 8px}.gaps{display:grid;gap:3px;max-height:250px;overflow:auto}.gaps button{display:flex;justify-content:space-between;gap:10px;font-weight:400;text-align:left}.gaps b{font-weight:600}.gaps span{color:var(--muted)}
+#tune{position:fixed;inset:0;z-index:8;background:var(--bg);display:grid;grid-template-rows:auto 1fr auto;padding:14px 20px;gap:10px}#tune[hidden]{display:none}#tune .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#tune .top strong{font-size:min(6vw,22px);margin-right:auto}
+#tune .big{display:grid;place-content:center;justify-items:center;text-align:center}#tmer{font-size:min(34vw,46vh);line-height:.95;font-weight:600;font-variant-numeric:tabular-nums}#tmer .none{font-size:.4em}#tmer i{font-style:normal;font-size:.25em;color:var(--muted);margin-left:.1em}#tsub{display:flex;gap:6px 36px;flex-wrap:wrap;justify-content:center;font-size:min(5vw,30px);color:var(--muted)}#tsub b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+#tune canvas{display:block;width:100%;height:16vh}#tsay{min-height:1.5em;font-size:16px;text-align:center;color:var(--muted)}#tsay.over{color:var(--amber);font-weight:600}
+.week{display:none}body.act .week{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}body.act .spec,body.act #split,body.act #seen,body.act .seg,body.act .nospecb{display:none}
+.week .facts b{font-size:26px;line-height:1.2}.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;max-width:760px}.days>div{display:grid;grid-template-rows:20px 150px 20px;text-align:center;font-size:12px;color:var(--muted);padding:0 12%}.days .c{display:flex;align-items:flex-end;border-bottom:1px solid var(--border)}.days i{display:block;width:100%;max-width:56px;margin:0 auto;background:var(--accent);border-radius:4px 4px 0 0}.days>div:hover i{background:#6db8ff}.days>div>span:first-child{color:var(--text)}
+#atable a{color:#62b0ff;text-decoration:none}#atable a:hover{text-decoration:underline}
+.icon.star.on svg{fill:var(--amber);stroke:var(--amber)}
 /* one station's signal report */
 .report{display:none}body.rep .report{display:flex;flex-direction:column;gap:8px;min-width:0}body.rep .seg[aria-label=Layout]{display:none}
 body.rep #split{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}#split{display:contents}
@@ -90,9 +98,10 @@ body.l4x2 main{--cols:4;width:100%;margin:0 auto;max-width:max(900px,calc(((100v
 body.l4x2 .tick,body.l1x6 .tick{margin-top:-30px;background:rgba(28,20,5,.82)}body.l4x2 .view .tick,body.l1x6 .view .tick{margin-top:0}
 body.l3x3 main{--cols:3}body.l2x4 main{--cols:2}
 body.l1x6 main{--cols:1;width:100%;margin:0 auto;max-width:max(640px,calc((100vh - 130px)*16/9))}
-@container (max-width:400px){.vol{width:56px;margin-right:2px}.vol:not(.on){display:none}.badge{padding:4px 7px;font-size:11px}.head{gap:5px;padding:5px 8px}.txt{padding:4px 6px;font-size:11px}.head .rx,.head .call{font-size:14px}.icon{width:26px;height:26px}.icon svg{width:16px;height:16px}
+@container (max-width:560px){.head{gap:5px}.icon{width:27px}.vol{width:64px;margin-right:2px}.vol:not(.on){display:none}.badge{padding:4px 7px}}
+@container (max-width:400px){.icon.clip{display:none}.vol{width:56px;margin-right:2px}.vol:not(.on){display:none}.badge{padding:4px 7px;font-size:11px}.head{gap:5px;padding:5px 8px}.txt{padding:4px 6px;font-size:11px}.head .rx,.head .call{font-size:14px}.icon{width:26px;height:26px}.icon svg{width:16px;height:16px}
 .info{gap:1px 10px;padding:6px 8px}.freq{font-size:15px}.freq small{display:none}.meter b{font-size:11px}.bar{height:6px}.line{font-size:11px}}
-@container (max-width:300px){.badge,.icon.pop,.vol.on{display:none}.head .rx{font-size:13px}.info{grid-template-columns:1fr 1fr}.freq{grid-row:auto;grid-column:1/3}.line{grid-column:1/3}}
+@container (max-width:300px){.icon.star,.badge,.icon.pop,.vol.on{display:none}.head .rx{font-size:13px}.info{grid-template-columns:1fr 1fr}.freq{grid-row:auto;grid-column:1/3}.line{grid-column:1/3}}
 body.only header,body.only .spec,body.only footer,body.only .seen{display:none}
 @media(max-width:760px){body:not(.l2x4) main{--cols:1!important;max-width:none}#l4x2,#l3x3,#l1x6{display:none}body.l4x2 #auto,body.l3x3 #auto,body.l1x6 #auto{background:var(--accent);border-color:var(--accent)}body.l4x2 .spec canvas{height:150px}.spec canvas{height:150px}.info{gap:2px 12px}header .sub{flex-basis:100%;order:9}h1{margin-right:auto}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}.tick{overflow-x:auto}.tick span{animation:none;padding:0 10px}}
@@ -109,22 +118,29 @@ body.only header,body.only .spec,body.only footer,body.only .seen{display:none}
     <input type="text" id="alcalls" placeholder="M0CKE, G8KOE" aria-label="Callsigns, separated by commas" autocomplete="off" spellcheck="false">
     <label><input type="checkbox" id="alsound">With a sound</label>
     <p id="alnote"></p></div></span>
-  <button id="specb" title="Show or hide the spectrum, for more room for the pictures">SPECTRUM</button><button id="fallb" title="Show or hide the last ten minutes under the spectrum">WATERFALL</button><button id="chat" title="BATC's QO-100 wideband chat, in its own window">CHAT</button>
+  <span class="bell"><button id="freeb" aria-expanded="false" aria-controls="freebox" title="Which frequencies are free for the symbol rate you want to use">FREE</button><div class="ask" id="freebox" hidden>
+    <strong>Where is there room?</strong><div class="rates" id="rates" role="group" aria-label="Symbol rate in kS"></div><div class="gaps" id="gaps"></div><p id="gapnote"></p></div></span>
+  <button id="actb" title="Who was on in the last seven days, and when">ACTIVITY</button><button id="specb" title="Show or hide the spectrum, for more room for the pictures">SPECTRUM</button><button id="fallb" title="Show or hide the last ten minutes under the spectrum">WATERFALL</button><button id="chat" title="BATC's QO-100 wideband chat, in its own window">CHAT</button>
   <span class="seg" role="group" aria-label="Layout"><button id="auto" title="As large as the number of stations allows">AUTO</button><button id="l1x6" title="One below the other, each as large as fits the screen">1 × 6</button><button id="l2x4" title="2 across, 4 down">2 × 4</button><button id="l3x3" title="3 across, 3 down">3 × 3</button><button id="l4x2" title="4 across, 2 down: all eight on one screen">4 × 2</button></span>
-  <span class="seg" role="group" aria-label="Picture quality"><button id="hd" class="on" aria-pressed="true">HD</button><button id="eco" aria-pressed="false">ECO</button></span>
+  <span class="seg" role="group" aria-label="Picture quality"><button id="qauto" title="HD where a picture is shown large, ECO where it is small: the same to the eye, and much less to load">AUTO</button><button id="hd" aria-pressed="false">HD</button><button id="eco" aria-pressed="false">ECO</button></span>
 </header>
 <section class="spec"><canvas id="sp" role="img" aria-label="Live spectrum of the QO-100 wideband transponder"></canvas><canvas id="fall" role="img" aria-label="Waterfall: the last ten minutes, the newest at the top"></canvas></section>
 <div id="split"><main id="tiles"></main>
 <section class="report" aria-label="Signal report">
-  <div class="box"><div class="now"><div style="--k:#5aa9ff"><small>MER</small><b id="rmer">—</b></div><div style="--k:#28de7e"><small>Margin</small><b id="rmar">—</b></div><div style="--k:transparent"><small>Against the beacon</small><b id="rbea">—</b></div><button id="save" title="A picture with the still, the readings and the graph, to keep or to share">SAVE PICTURE</button></div><p class="say" id="rsay"></p><p class="say over" id="rover" hidden></p></div>
+  <div class="box"><div class="now"><div style="--k:#5aa9ff"><small>MER</small><b id="rmer">—</b></div><div style="--k:#28de7e"><small>Margin</small><b id="rmar">—</b></div><div style="--k:transparent"><small>Against the beacon</small><b id="rbea">—</b></div><button id="tuneb" title="Your MER as large as the screen, and as a tone: to turn a dish or set the power by">TUNE</button><button id="save" title="A picture with the still, the readings and the graph, to keep or to share">SAVE PICTURE</button></div><p class="say" id="rsay"></p><p class="say over" id="rover" hidden></p></div>
   <div class="box"><h2>The last 30 minutes, in dB</h2><div class="plot"><canvas id="rplot" role="img" aria-label="MER and margin over the last 30 minutes"></canvas><div class="tip" id="rtip" hidden></div></div></div>
   <div class="box"><h2 id="rwhen">This time</h2><div class="facts" id="rfacts"></div></div>
   <div class="box"><h2>Times on the air</h2><div class="scroll"><table id="rtable"></table></div></div>
 </section></div>
+<section class="week" aria-label="Activity of the last seven days"><div class="box"><h2>The last seven days</h2><div class="facts" id="afacts"></div></div>
+  <div class="box"><h2>Hours on the air each day, all stations together</h2><div class="days" id="adays"></div></div>
+  <div class="box"><h2>Stations</h2><div class="scroll"><table id="atable"></table></div></div></section>
 <section class="seen" id="seen" hidden><button class="fold" title="Show or hide">Recently seen, off the air now</button><div class="cards" id="cards"></div></section>
 <section class="seen" id="busy" hidden><button class="fold" id="busyt" title="Show or hide">Usual activity</button><div class="heat" id="heat"></div><div class="key"><span>0</span><i></i><span id="busymax"></span><span id="busysay"></span></div></section>
 <footer><span id="link" class="bad">● Connecting…</span><span id="count"></span><span id="watch"></span><span id="gear"></span>
 <span style="margin-left:auto">DATV-OT by M0CKE · receiver based on <a href="https://on-air.dev" rel="noopener">OnAir</a> by Kristijonas Adomaitis</span></footer>
+<div id="tune" hidden role="dialog" aria-label="Tuning"><div class="top"><strong id="tcall"></strong><button id="tsnd" aria-pressed="true">TONE</button><button id="treset">RESET</button><button id="tclose">CLOSE</button></div>
+<div class="big"><div id="tmer">–</div><div id="tsub"><span>best <b id="tbest">–</b></span><span>margin <b id="tmar">–</b></span><span>beacon <b id="tbea">–</b></span></div></div><div><canvas id="tplot" role="img" aria-label="MER over the last two minutes"></canvas><p id="tsay"></p></div></div>
 <div id="pause" hidden><div><p id="pausetext"></p><button id="resume" class="on">RESUME</button></div></div>
 <script src="hls.js"></script>
 <script>
@@ -134,18 +150,20 @@ const $=id=>document.getElementById(id), rxName=n=>'RX '+'ABCDEFGH'[n];
 const only=new URLSearchParams(location.search).get('rx');
 const slug=c=>c.toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32);
 const who=only===null?slug(new URLSearchParams(location.search).get('call')||''):'';   // ?call=M0CKE: that station's signal report
+const act=only===null&&!who&&new URLSearchParams(location.search).get('page')==='activity';if(act)document.body.classList.add('act');
 if(only!==null)document.body.classList.add('only');if(who)document.body.classList.add('rep');
-let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,resting=false,soundOn=new Set(),volume=.8,ticker=true,specOn=true;
-try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';ticker=localStorage.ticker!=='off';specOn=localStorage.spectrum!=='off';layout=localStorage.layout||'auto'}catch(e){}
+let favs=new Set(),quality='auto',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,resting=false,soundOn=new Set(),volume=.8,ticker=true,specOn=true;
+try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(['hd','eco'].includes(localStorage.picture||localStorage.quality)&&(localStorage.picture||localStorage.quality==='eco'))quality=localStorage.picture||'eco';for(const k of JSON.parse(localStorage.favs||'[]'))favs.add(k);ticker=localStorage.ticker!=='off';specOn=localStorage.spectrum!=='off';layout=localStorage.layout||'auto'}catch(e){}
 // From the address, for a shortcut or a screen on the wall: ?layout=4x2&quality=hd&text=off&sound=a&volume=50
 // They go before what this browser remembers, and are not remembered themselves.
 let wantSound=new Set(),behind=3,raised=0;           // how many seconds of picture are kept in hand
 {const q=new Map([...new URLSearchParams(location.search)].map(([k,v])=>[k.toLowerCase(),v.toLowerCase().trim()]));
   if(q.has('layout'))layout=q.get('layout').replace(/[^0-9a-z]+/g,'x');
-  if(['hd','eco'].includes(q.get('quality')))quality=q.get('quality');
+  if(['auto','hd','eco'].includes(q.get('quality')))quality=q.get('quality');
   if(['on','off'].includes(q.get('text')))ticker=q.get('text')==='on';
   if(['on','off'].includes(q.get('spectrum')))specOn=q.get('spectrum')==='on';
   if(q.get('panels')==='off')document.body.classList.add('bare');
+  if(q.has('fav'))favs=new Set(q.get('fav').split(/[\s,;]+/).map(slug).filter(Boolean));
   const n=parseFloat(q.get('volume'));if(n>0&&n<=100)volume=n/100;
   const a=(q.get('sound')||'').toLowerCase().replace(/rx|[^a-h]/g,'');for(const c of a)wantSound.add(c.charCodeAt(0)-97)}
 if(!['1x6','2x4','3x3','4x2'].includes(layout)||only!==null||who)layout='auto';
@@ -165,10 +183,12 @@ class Tile{
     this.txt=el('button','txt','TXT');this.txt.title='This station sends a text with its picture: show or hide it';this.txt.hidden=true;this.txt.onclick=()=>setTicker(!ticker);
     this.tick=el('div','tick');this.tick.hidden=true;this.words=el('span');this.tick.append(this.words);this.words.addEventListener('animationiteration',()=>this.pace());
     this.snd=icon('<path d="M2 8h4l5-4v14l-5-4H2z"/><path class="wave" d="M14 7.5a5 5 0 0 1 0 7M16.5 5a8.5 8.5 0 0 1 0 12"/><path class="off" d="M14 8l5 6M19 8l-5 6"/>','Sound on or off');
+    this.star=icon('<path d="M11 3l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>','A favourite: always first');this.star.classList.add('star');this.star.onclick=()=>setFav(this.key);
+    this.clip=icon('<path d="M11 3v11M6.5 10l4.5 4.5 4.5-4.5M4 18.5h14"/>','Save the last 30 seconds as a video');this.clip.classList.add('clip');this.clip.onclick=()=>saveClip(this);
     this.pop=icon('<path d="M12 3h7v7M19 3l-9 9M16 13v6H3V6h6"/>','Open in its own window');this.pop.classList.add('pop');
     this.fs=icon('<path d="M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5"/>','Full screen');
     this.vol=el('input','vol');Object.assign(this.vol,{type:'range',min:0,max:100,step:1,value:Math.round(volume*100),title:'Volume'});this.vol.setAttribute('aria-label','Volume');
-    h.append(el('span','rx',rxName(rx)),this.badge,this.txt,this.call,this.snd,this.vol);if(only===null)h.append(this.pop);h.append(this.fs);
+    h.append(el('span','rx',rxName(rx)),this.badge,this.txt,this.call,this.snd,this.vol);if(only===null&&!who)this.call.before(this.star);h.append(this.clip);if(only===null)h.append(this.pop);h.append(this.fs);
     this.view=el('div','view');this.v=el('video');this.v.muted=true;this.v.autoplay=true;this.v.playsInline=true;
     this.msg=el('div','msg','Starting the picture…');this.osd=el('div','osd');this.view.append(this.v,this.msg,this.osd);this.v.volume=volume;
     const i=el('div','info');this.freq=el('div','freq');
@@ -198,11 +218,13 @@ class Tile{
     if(x>0){volume=x;try{localStorage.volume=x}catch(e){}this.v.volume=x;if(!soundOn.has(this.rx))setSound(this.rx,true)}else if(soundOn.has(this.rx))setSound(this.rx,false);
     this.vol.value=Math.round(x*100)}
   nudge(d){if(this.snd.style.visibility==='hidden')return;this.setVolume((soundOn.has(this.rx)?this.v.volume:0)+d);this.tell()}
+  say2(t){this.osd.textContent=t;this.osd.classList.add('show');clearTimeout(this.osdT);this.osdT=setTimeout(()=>this.osd.classList.remove('show'),3000)}
   tell(){this.osd.textContent=soundOn.has(this.rx)?'Volume '+Math.round(this.v.volume*100)+'%':'Sound off';this.osd.classList.add('show');clearTimeout(this.osdT);this.osdT=setTimeout(()=>this.osd.classList.remove('show'),1200)}
   say(t){this.msg.textContent=t;this.msg.style.display=''}
   update(s){
     this.slow=s.sr<=125;                                 // the narrow ones come in lumps
-    const name=s.call||'Unknown station',key=slug(s.call||'');if(key)this.key=key;
+    const name=s.call||'Unknown station',key=slug(s.call||'');if(key)this.key=key;this.star.style.visibility=key?'':'hidden';{const f=favs.has(key);this.star.classList.toggle('on',f);this.star.setAttribute('aria-pressed',f);this.root.style.order=f?-1:0}
+    this.clip.style.visibility=s.live&&s.video?'':'hidden';
     if(this.shownName!==name){this.shownName=name;if(key&&!who&&only===null){const a=el('a','',name);a.href='?call='+key;this.call.replaceChildren(a)}else this.call.textContent=name}
     this.call.title=(key&&!who?'Signal report of '+name:'')+(s.provider?(key&&!who?' · ':'')+s.provider:'');
     this.badge.textContent=s.fading?'FADING':'LOCKED';this.badge.classList.toggle('fade',s.fading);
@@ -211,7 +233,7 @@ class Tile{
     this.mer.b.textContent='MER '+f(s.mer)+' dB';this.mer.f.style.width=Math.max(0,Math.min(100,(s.mer||0)*5))+'%';
     this.mar.b.textContent='Margin '+f(s.margin)+' dB';this.mar.f.style.width=Math.max(0,Math.min(100,(s.margin||0)/15*100))+'%';
     this.line.textContent=[s.sr+' kS',s.modcod,s.video,s.audio].filter(Boolean).join('  ·  ');
-    if(this.low&&quality==='hd'&&!forceEco)this.line.append(el('span','','  ·  shown in ECO'));
+    if(this.low&&!forceEco&&(quality==='hd'||quality==='auto'&&!small(this)))this.line.append(el('span','','  ·  shown in ECO'));
     if(s.beacon>=OVER)this.line.append(el('span','over','  ·  '+Math.round(s.beacon)+' dB over the beacon'));
     this.snd.style.visibility=this.vol.style.visibility=s.audio?'':'hidden';
     this.text(s.text||'');
@@ -222,11 +244,11 @@ class Tile{
     this.sid=sid;this.hold=0;this.began=0;this.say('Starting the picture…');const url='live/'+sid+'/master.m3u8';
     if(window.Hls&&Hls.isSupported()){
       const h=this.h=new Hls({liveSyncDurationCount:this.behind=Math.max(this.behind||0,this.slow?6:behind),liveMaxLatencyDurationCount:13,maxBufferLength:20,backBufferLength:10,maxLiveSyncPlaybackRate:1,enableWorker:true});
-      h.on(Hls.Events.MANIFEST_PARSED,()=>{this.setLevel();this.v.play().catch(()=>{})});
+      h.on(Hls.Events.MANIFEST_PARSED,()=>{fit();this.setLevel();this.v.play().catch(()=>{})});
       h.on(Hls.Events.ERROR,(e,d)=>{if(!d.fatal||this.h!==h)return;
         if(d.type===Hls.ErrorTypes.MEDIA_ERROR)h.recoverMediaError();else setTimeout(()=>{if(this.h===h){this.stop();this.play(sid)}},2000)});
       h.loadSource(url);h.attachMedia(this.v);
-    }else{this.v.src=url.replace('master',forceEco?'eco':quality);this.v.play().catch(()=>{})}
+    }else{this.v.src=url.replace('master',forceEco||quality==='eco'||quality==='auto'&&small(this)?'eco':'hd');this.v.play().catch(()=>{})}
   }
   // Pictures start close to live. Where they run dry, this one waits until it has some in hand again, and from then on
   // stays a little further behind. Several at once are the viewer's line: then the ones to come start further behind too.
@@ -243,6 +265,15 @@ class Tile{
   stop(){this.sid=null;if(this.h){const h=this.h;this.h=null;h.destroy()}this.v.removeAttribute('src');this.v.load()}
 }
 // Any number of stations at once, each as loud as it was set: to follow a contact. iPhones and iPads play one at a time.
+function setFav(k){if(!k)return;if(!favs.delete(k))favs.add(k);try{localStorage.favs=JSON.stringify([...favs].slice(0,200))}catch(e){}render();fit()}
+// Home puts the pieces of the last half minute together: nothing is recorded before somebody asks.
+async function saveClip(t){
+  if(t.saving||!t.sid)return;t.saving=true;t.say2('Saving the last 30 seconds…');
+  try{const a=await fetch('clip/'+t.sid+'.mp4');if(!a.ok)throw 0;const b=await a.blob(),name=(t.key||'QO-100')+'-'+new Date().toISOString().slice(0,19).replace(/[-:T]/g,'')+'.mp4',f=new File([b],name,{type:'video/mp4'});
+    if(!await share(f,(t.key||'A station')+' on QO-100'))download(b,name);t.say2('Saved')}catch(e){t.say2('That did not work: please try again')}
+  t.saving=false}
+async function share(f,title){if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title});return true}catch(e){if(e.name==='AbortError')return true}}return false}
+function download(b,name){const a=el('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
 function setSound(rx,on){
   if(on&&document.body.classList.contains('novol'))soundOn.clear();
   if(on)soundOn.add(rx);else soundOn.delete(rx);
@@ -262,6 +293,7 @@ function setTicker(on){ticker=on;try{localStorage.ticker=on?'on':'off'}catch(e){
 document.addEventListener('fullscreenchange',()=>{for(const t of tiles.values()){const f=document.fullscreenElement===t.view;if(f!==(t.tick.parentNode===t.view)){if(f)t.view.append(t.tick);else t.root.insertBefore(t.tick,t.infoBox);t.restart=true;t.text(t.words.textContent)}}});
 
 function render(){
+  if(act){footerText();return}
   if(resting)return;
   const list=state.stations.filter(s=>who?slug(s.call||'')===who:only===null||s.rx===+only),ids=new Set(list.map(s=>s.rx)),box=$('tiles');
   for(const[rx,t]of tiles)if(!ids.has(rx)){if(soundOn.delete(rx)&&t.key)comingBack.set(t.key,{at:Date.now(),vol:t.v.volume});t.stop();t.root.remove();tiles.delete(rx)}
@@ -283,16 +315,17 @@ function render(){
   if(who)showReport();
   if(state.eco!==forceEco){forceEco=!!state.eco;for(const t of tiles.values())t.setLevel()}
   showQuality();
+  footerText()}
+function footerText(){
   $('count').textContent=state.stations.length+(state.stations.length===1?' station':' stations')+' on the air'+((state.waiting||[]).length?', '+state.waiting.length+' waiting for a receiver':'');
   if(state.equipment!=null)$('gear').textContent=state.equipment;
   $('watch').textContent=state.viewers==null?'':state.viewers+(state.viewers===1?' viewer':' viewers');
 }
-function showQuality(){const eco=forceEco||quality==='eco';$('eco').classList.toggle('on',eco);$('hd').classList.toggle('on',!eco);
-  $('eco').setAttribute('aria-pressed',eco);$('hd').setAttribute('aria-pressed',!eco);
-  $('hd').disabled=forceEco;$('hd').title=forceEco?'Many viewers now: everyone gets the ECO picture':'720 lines';$('eco').title='360 lines, about a quarter of the data'}
-function setQuality(q){quality=q;room=8;fit();try{localStorage.quality=q}catch(e){}for(const t of tiles.values())t.setLevel();showQuality()}
+function showQuality(){const now=forceEco?'eco':quality;for(const[id,k]of[['qauto','auto'],['hd','hd'],['eco','eco']]){$(id).classList.toggle('on',now===k);$(id).setAttribute('aria-pressed',now===k)}
+  $('hd').disabled=$('qauto').disabled=forceEco;$('hd').title=forceEco?'Many viewers now: everyone gets the ECO picture':'720 lines, always';$('eco').title='360 lines, always: about a quarter of the data'}
+function setQuality(q){quality=q;room=8;fit();try{localStorage.picture=q}catch(e){}for(const t of tiles.values())t.setLevel();showQuality()}
 function setLayout(l){layout=l;for(const k of['1x6','2x4','3x3','4x2'])document.body.classList.toggle('l'+k,l===k);
-  for(const[id,k]of[['auto','auto'],['l1x6','1x6'],['l2x4','2x4'],['l3x3','3x3'],['l4x2','4x2']]){$(id).classList.toggle('on',l===k);$(id).setAttribute('aria-pressed',l===k)}render();draw()}
+  for(const[id,k]of[['auto','auto'],['l1x6','1x6'],['l2x4','2x4'],['l3x3','3x3'],['l4x2','4x2']]){$(id).classList.toggle('on',l===k);$(id).setAttribute('aria-pressed',l===k)}render();draw();fit()}
 for(const[id,k]of[['auto','auto'],['l1x6','1x6'],['l2x4','2x4'],['l3x3','3x3'],['l4x2','4x2']])$(id).onclick=()=>{try{localStorage.layout=k}catch(e){}setLayout(k)};
 // BATC's own chat page. It does not allow being shown inside other sites, so it gets a window beside this one.
 addEventListener('keydown',e=>{const t=[...tiles.values()].find(t=>document.fullscreenElement===t.view);if(!t)return;
@@ -302,7 +335,8 @@ $('chat').onclick=()=>{const w=440,h=Math.min(820,screen.availHeight-80),x=Math.
 // A computer can only show so many HD pictures at once. When it leaves frames out, the last pictures go to ECO, two at a
 // time, until it keeps up. The one in full screen stays HD. A press on HD tries all of them again.
 let room=8,late=0,counted=new Map(),settle=0;
-function fit(){let n=0;for(const[,t]of[...tiles].sort((a,b)=>a[0]-b[0])){const big=document.fullscreenElement===t.view,low=!big&&n>=room;if(!low)n++;if(t.low!==low){t.low=low;t.setLevel()}}return n}
+const small=t=>t.view.clientWidth*(devicePixelRatio||1)<=700;             // not much wider than the ECO picture is
+function fit(){let n=0;for(const[,t]of[...tiles].sort((a,b)=>favs.has(b[1].key)-favs.has(a[1].key)||a[0]-b[0])){const big=document.fullscreenElement===t.view,low=!big&&(n>=room||quality==='auto'&&small(t));if(!low)n++;if(t.low!==low){t.low=low;t.setLevel()}}return n}
 setInterval(()=>{
   const now=Date.now(),hd=fit();
   if(document.hidden||quality==='eco'||forceEco||resting){settle=now+8000;late=0}
@@ -314,7 +348,7 @@ setInterval(()=>{
   if(late>=2&&hd>0){room=Math.max(0,hd-2);late=0;settle=now+9000;fit()}
 },3000);
 document.addEventListener('fullscreenchange',()=>{settle=Date.now()+8000;fit()});
-$('hd').onclick=()=>setQuality('hd');$('eco').onclick=()=>setQuality('eco');
+$('qauto').onclick=()=>setQuality('auto');$('hd').onclick=()=>setQuality('hd');$('eco').onclick=()=>setQuality('eco');
 
 /* who was on, and one station's signal report */
 const ago=t=>t<90?'just now':t<5400?Math.round(t/60)+' min ago':t<129600?Math.round(t/3600)+' h ago':Math.round(t/86400)+' days ago';
@@ -424,8 +458,7 @@ $('save').onclick=async()=>{
   T('Received by '+(site||'DATV-OT')+'  ·  '+location.host,44,697,17,'#8ea5be');x.textAlign='right';T('DATV-OT QO-100 Wideband Monitor',1236,697,17,'#8ea5be');
   const blob=await new Promise(ok=>c.toBlob(ok,'image/png')),file=slug(name)+'-'+new Date().toISOString().slice(0,16).replace(/[-:T]/g,'')+'.png';
   const f=new File([blob],file,{type:'image/png'});
-  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name+' on QO-100'});return}catch(e){if(e.name==='AbortError')return}}
-  const a=el('a');a.href=URL.createObjectURL(blob);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+  if(!await share(f,name+' on QO-100'))download(blob,file)};
 
 /* when the band is usually busy, in the viewer's own time */
 async function loadBusy(){
@@ -542,17 +575,87 @@ function draw(){
   else{g.fillStyle='#8ea5be';g.font='600 12px '+F;g.textAlign='left';g.fillText('Waiting for the spectrum…',14,12)}
   for(const[a,b,name,short,c]of BANDS){const x0=X(a),x1=X(b);g.fillStyle='rgba('+c+',.22)';g.fillRect(x0+1,base,x1-x0-2,band);g.fillStyle='rgba('+c+',.8)';g.fillRect(x0+1,base,x1-x0-2,2);
     g.font='600 10px '+F;g.textAlign='center';g.fillStyle='rgba(242,247,252,.92)';g.fillText(g.measureText(name).width<x1-x0-6?name:short,(x0+x1)/2,base+3)}
+  if(!$('freebox').hidden)for(const f of gaps()){const x=X(f.m),a=Math.max(3,(X(lo+rate*1.2/1000)-X(lo))/2);g.strokeStyle='rgba(40,222,126,.9)';g.setLineDash([4,3]);g.strokeRect(x-a,head,2*a,base-head-1);g.setLineDash([]);g.fillStyle='rgba(40,222,126,.10)';g.fillRect(x-a,head,2*a,base-head-1)}
   const ends=[];g.textAlign='center';
   for(const k of marks){g.font='600 12px '+F;const tw=g.measureText(k.t).width/2+4,x=Math.max(tw,Math.min(w-tw,X(k.m)));
     let row=0;while(ends[row]>x-tw)row++;ends[row]=x+tw;g.fillStyle=k.c;g.fillText(k.t,x,5+Math.min(row,2)*14);
     if(!small&&!row&&half(k)>30){g.font='11px '+F;g.fillStyle='#8ea5be';g.fillText(k.m.toFixed(3),x,20)}}
 }
-addEventListener('resize',draw);
+addEventListener('resize',()=>{draw();fit()});
+
+/* where there is room: the usual frequencies for each rate, less those where something is heard */
+const UP=8089.5,RATES=[33,66,125,250,333,500,1000];let rate=333;try{const n=+localStorage.rate;if(RATES.includes(n))rate=n}catch(e){}
+function gaps(){
+  const w=rate*1.35/2000,near=[...state.stations,...(state.waiting||[]),...(state.tuning||[])].map(s=>({m:s.mhz,w:s.sr*1.35/2000})),out=[],spots=[];
+  if(!shown||!spec||state.problem)return out;
+  if(rate>=1000)spots.push(10493.25,10494.75,10496.25);
+  else{const step=rate<=125?.125:.25;for(let m=10492.5+step;m<10499.5;m+=step)if(m-rate/2000>=10492.5&&m+rate/2000<=(rate>333?10497:10499.5))spots.push(m)}
+  const n=shown.length,at=m=>Math.round((m-spec.lo)/(spec.hi-spec.lo)*(n-1));
+  for(const m of spots){
+    let space=Math.min(9,m-10492.3,10499.7-m);for(const k of near)space=Math.min(space,Math.abs(k.m-m)-k.w);
+    if(space<w+.015)continue;                                     // a little room between the two
+    let top=0;for(let i=Math.max(0,at(m-w));i<=Math.min(n-1,at(m+w));i++)top=Math.max(top,shown[i]/8.5-5);
+    if(top>2.5)continue;                                          // something is there that is no station yet: a carrier, or one coming on
+    out.push({m,space:space-w,narrow:m>10497})}
+  // Up to 333 kS the upper part is meant for them, so those come first; then the ones with the most room around them.
+  return out.sort((a,b)=>(rate<=333?b.narrow-a.narrow:0)||b.space-a.space||a.m-b.m)}
+let gapsWere='';
+function showGaps(){
+  if($('freebox').hidden)return;const G=gaps().slice(0,12),key=rate+G.map(x=>x.m).join();if(key===gapsWere)return;gapsWere=key;
+  for(const b of $('rates').children){const on=+b.textContent===rate;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}
+  $('gaps').replaceChildren(...G.map(x=>{const b=el('button'),up=(x.m-UP).toFixed(3);b.append(el('b','',x.m.toFixed(3)),el('span','','uplink '+up));b.title='Copy '+up;
+    b.onclick=()=>{const l=b.lastChild;Promise.resolve(navigator.clipboard&&navigator.clipboard.writeText(up)).then(()=>{l.textContent=navigator.clipboard?'uplink copied':'uplink '+up},()=>{});setTimeout(()=>l.textContent='uplink '+up,1500)};return b}));
+  $('gapnote').textContent=!shown||state.problem?'Waiting for the spectrum…':G.length?'As received here just now, in MHz. Click one to copy its uplink frequency. Please listen before you transmit.':'No room for '+rate+' kS at the moment. Try a lower rate.'}
+for(const k of RATES){const b=el('button','',k);b.onclick=()=>{rate=k;try{localStorage.rate=k}catch(e){}showGaps();draw()};$('rates').append(b)}
+function openFree(on){$('freebox').hidden=!on;$('freeb').setAttribute('aria-expanded',on);$('freeb').classList.toggle('on',on);gapsWere='';showGaps();draw()}
+$('freeb').onclick=()=>openFree($('freebox').hidden);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('freebox').hidden){openFree(false);$('freeb').focus()}});
+$('bell').addEventListener('click',()=>openFree(false));$('freeb').addEventListener('click',()=>openBell(false));
+
+/* tuning: one figure across the screen, and a tone that rises with it */
+let tn=null;
+function openTune(on){
+  if(!on){if(tn&&tn.osc){try{tn.osc.stop()}catch(e){}}tn=null;$('tune').hidden=true;$('tuneb').focus();return}
+  tn={log:[],best:null,tone:true};$('tune').hidden=false;$('tcall').textContent=who;$('tclose').focus();
+  try{audio=audio||new AudioContext();audio.resume();tn.osc=audio.createOscillator();tn.gain=audio.createGain();tn.gain.gain.value=0;tn.osc.type='triangle';tn.osc.connect(tn.gain);tn.gain.connect(audio.destination);tn.osc.start()}catch(e){}
+  showTune()}
+function showTune(){
+  if(!tn)return;const s=state.stations.find(s=>slug(s.call||'')===who),ok=s&&!s.fading&&s.mer!=null,m=ok?(s.quick!=null?s.quick:s.mer):null,now=Date.now();
+  if(ok&&(tn.best==null||m>tn.best))tn.best=m;tn.log.push([now,m]);while(tn.log.length&&now-tn.log[0][0]>120000)tn.log.shift();
+  $('tmer').replaceChildren(m==null?el('span','none','–'):document.createTextNode(m.toFixed(1)));if(m!=null)$('tmer').append(el('i','','dB'));
+  $('tbest').textContent=tn.best==null?'–':tn.best.toFixed(1);$('tmar').textContent=ok&&s.margin!=null?s.margin.toFixed(1):'–';const b=ok?s.beacon:null;$('tbea').textContent=b==null?'–':(b>0?'+':b<0?'\u2212':'')+Math.abs(b).toFixed(1);
+  const over=b!=null&&b>=OVER,y=$('tsay');y.classList.toggle('over',over);y.textContent=over?'Stronger than the beacon: please turn the power down.':!ok?'No signal from '+who+' at the moment.':'The figure is a second or two behind your signal, well ahead of the picture.';
+  // Six dB to the octave: 0 dB is a low A, 12 dB two octaves up. Silent without a signal.
+  if(tn.osc){const t=audio.currentTime;if(ok)tn.osc.frequency.setTargetAtTime(220*2**(Math.max(-3,Math.min(24,m))/6),t,.12);tn.gain.gain.setTargetAtTime(ok&&tn.tone?.12:0,t,.08)}
+  const c=$('tplot'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;if(!w)return;c.width=w*d;c.height=h*d;const x=c.getContext('2d');x.scale(d,d);
+  const v=tn.log.map(a=>a[1]).filter(a=>a!=null);if(!v.length)return;let lo=Math.floor(Math.min(...v)-.5),hi=Math.ceil(Math.max(...v)+.5);if(hi-lo<3)hi=lo+3;const Y=a=>h-4-(a-lo)/(hi-lo)*(h-12),X=t=>40+(1-(now-t)/120000)*(w-46);
+  x.font='12px "Segoe UI","Noto Sans",Ubuntu,system-ui,sans-serif';x.fillStyle='#8ea5be';x.strokeStyle='rgba(142,165,190,.16)';for(const a of[lo,hi]){x.beginPath();x.moveTo(40,Y(a));x.lineTo(w,Y(a));x.stroke();x.fillText(a+' dB',2,Y(a)+(a===hi?10:0))}
+  x.strokeStyle='#5aa9ff';x.lineWidth=2;x.lineJoin='round';x.beginPath();let pen=false;for(const[t,a]of tn.log){if(a==null){pen=false;continue}pen?x.lineTo(X(t),Y(a)):x.moveTo(X(t),Y(a));pen=true}x.stroke()}
+$('tuneb').onclick=()=>openTune(true);$('tclose').onclick=()=>openTune(false);$('treset').onclick=()=>{if(tn){tn.best=null;showTune()}};
+$('tsnd').onclick=()=>{if(tn){tn.tone=!tn.tone;$('tsnd').classList.toggle('on',tn.tone);$('tsnd').setAttribute('aria-pressed',tn.tone);showTune()}};$('tsnd').classList.add('on');
+addEventListener('keydown',e=>{if(e.key==='Escape'&&tn)openTune(false)});
+
+/* the last seven days */
+$('actb').onclick=()=>location.href='?page=activity';
+async function loadActivity(){
+  if(!act||document.hidden||!es)return;let d;try{const a=await fetch('activity.json');if(!a.ok)throw 0;d=await a.json()}catch(e){return}
+  const day=t=>{const x=new Date(t*1000);x.setHours(0,0,0,0);return x},days=[],T=d.stations.map(()=>({n:0,secs:0,sr:new Map()}));
+  for(let i=6;i>=0;i--){const x=day(d.now);x.setDate(x.getDate()-i);const y=new Date(x);y.setDate(y.getDate()+1);days.push({x,a:x/1000,b:y/1000,secs:0,who:new Set()})}
+  let all=0,count=0;const first=days[0].a;
+  for(const[i,t,s,sr]of d.times){const e=t+s;if(e<=first)continue;const got=e-Math.max(t,first);T[i].n++;T[i].secs+=got;T[i].sr.set(sr,(T[i].sr.get(sr)||0)+got);all+=got;count++;
+    for(const q of days){const o=Math.min(e,q.b)-Math.max(t,q.a);if(o>0){q.secs+=o;q.who.add(i)}}}
+  const rows=d.stations.map((s,i)=>({...s,...T[i]})).filter(s=>s.n).sort((a,b)=>b.secs-a.secs),best=rows.filter(s=>s.best!=null).sort((a,b)=>b.best-a.best)[0],top=Math.max(3600,...days.map(q=>q.secs)),hrs=t=>t<3600?Math.round(t/60)+' min':(t/3600).toFixed(1)+' h',busy=days.reduce((a,b)=>b.secs>a.secs?b:a),name=q=>q.x.toLocaleDateString([],{weekday:'long'});
+  $('afacts').replaceChildren(...[[rows.length,'stations'],[count,'times on the air'],[hrs(all),'on the air, all together'],[all?name(busy):'–','busiest day'],[best?best.best.toFixed(1)+' dB':'–','best MER'+(best?', '+best.call:'')]].map(([b,t])=>{const e=el('div');e.append(el('b','',b),el('span','',t));return e}));
+  $('adays').replaceChildren(...days.map(q=>{const e=el('div'),c=el('div','c'),i=el('i');i.style.height=q.secs/top*100+'%';c.append(i);e.append(el('span','',q.secs?hrs(q.secs):''),c,el('span','',q.x.toLocaleDateString([],{weekday:'short',day:'numeric'})));e.title=name(q)+': '+hrs(q.secs)+', '+q.who.size+(q.who.size===1?' station':' stations');return e}));
+  const row=(tag,c)=>{const t=el('tr');c.forEach((x,i)=>{const e=el(tag,i&&i<5?'n':'');e.append(x);t.append(e)});return t};
+  $('atable').replaceChildren(row('th',['Station','On the air','Times','Best MER','Mostly kS','Last here']),...rows.map(s=>{const a=el('a','',s.call);a.href='?call='+s.slug;return row('td',[a,hrs(s.secs),s.n,db(s.best),[...s.sr].sort((x,y)=>y[1]-x[1])[0][0],ago(d.now-s.end)])}));
+}
+if(act){$('all').hidden=false;$('all').onclick=()=>location.href=location.pathname;$('actb').classList.add('on');for(const k of['specb','fallb','freeb'])$(k).hidden=true;setInterval(loadActivity,60000);setTimeout(loadActivity,600)}
 
 function connect(){
   if(es)es.close();
-  es=new EventSource(resting?'events?listen=1':'events');if(!resting)setTimeout(loadFall,300);
-  es.addEventListener('state',e=>{lastData=Date.now();{const a=state.stations.map(s=>s.call).join();state=JSON.parse(e.data);if(a!==state.stations.map(s=>s.call).join())setTimeout(loadSeen,1500)}heard();render();const l=$('link');l.textContent=state.problem?'● '+state.problem:'● Live';l.classList.toggle('bad',!!state.problem)});
+  es=new EventSource(resting||act?'events?listen=1':'events');if(!resting)setTimeout(loadFall,300);
+  es.addEventListener('state',e=>{lastData=Date.now();{const a=state.stations.map(s=>s.call).join();state=JSON.parse(e.data);if(a!==state.stations.map(s=>s.call).join())setTimeout(loadSeen,1500)}heard();render();showTune();showGaps();const l=$('link');l.textContent=state.problem?'● '+state.problem:'● Live';l.classList.toggle('bad',!!state.problem)});
   es.addEventListener('spec',e=>{const s=JSON.parse(e.data),b=atob(s.d),n=b.length;if(!shown||shown.length!==n)shown=Float32Array.from({length:n},(_,i)=>b.charCodeAt(i));
     else for(let i=0;i<n;i++)shown[i]+=.6*(b.charCodeAt(i)-shown[i]);spec=s;addFall(s,b);if(!document.hidden)draw()});
   es.addEventListener('full',e=>{let w='';try{w=JSON.parse(e.data).why}catch(x){}pause(w==='address'?'This page is already open several times from your internet connection. Close one of the others, then press RESUME.':'The monitor has as many viewers as it can serve. Please try again in a few minutes.')});
@@ -561,8 +664,8 @@ function connect(){
 function pause(text,listen){if(es){es.close();es=null}resting=false;render();resting=!!listen;for(const t of tiles.values())t.stop();$('pausetext').textContent=text;$('pause').hidden=false;$('resume').focus();if(resting)connect()}
 $('resume').onclick=()=>{$('pause').hidden=true;resting=false;lastTouch=Date.now();connect()};
 for(const e of['pointermove','pointerdown','keydown','scroll','touchstart'])addEventListener(e,()=>lastTouch=Date.now(),{passive:true});
-setInterval(()=>{if($('pause').hidden&&idleMs>0&&Date.now()-lastTouch>idleMs){const a=al.on!=='off';pause('Still watching? The video stopped to save bandwidth.'+(a?' Your alerts stay on.':''),a)}},5000);
-fetch('about').then(r=>r.json()).then(a=>{site=a.station||'';$('title').textContent=[a.title,a.station].filter(Boolean).join('  ·  ');document.title=who?who+' · Signal report':a.title;idleMs=a.idle*(who?4:1)*60e3}).catch(()=>{});
+setInterval(()=>{if($('pause').hidden&&!act&&idleMs>0&&Date.now()-lastTouch>idleMs){const a=al.on!=='off';pause('Still watching? The video stopped to save bandwidth.'+(a?' Your alerts stay on.':''),a)}},5000);
+fetch('about').then(r=>r.json()).then(a=>{site=a.station||'';$('title').textContent=[a.title,a.station].filter(Boolean).join('  ·  ');document.title=who?who+' · Signal report':act?'Activity · '+a.title:a.title;idleMs=a.idle*(who?4:1)*60e3}).catch(()=>{});
 setLayout(layout);showFall();showSpec();connect();
 </script>
 </body>

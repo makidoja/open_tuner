@@ -68,7 +68,7 @@ Add these to the address, in any mix: `?layout=4x2&quality=hd`
 | | |
 |---|---|
 | `layout=` | `auto`, `1x6`, `2x4`, `3x3`, `4x2` |
-| `quality=` | `hd`, `eco` |
+| `quality=` | `auto` (HD where a picture is large, ECO where it is small), `hd`, `eco` |
 | `text=` | `on`, `off`: the stations' texts |
 | `spectrum=` | `on`, `off` |
 | `panels=` | `off`: without the lists under the pictures |
@@ -76,6 +76,19 @@ Add these to the address, in any mix: `?layout=4x2&quality=hd`
 | `volume=` | 1 to 100 |
 | `rx=` | 0 to 7: only that receiver, without the rest of the page |
 | `call=` | a callsign: its signal report |
+| `fav=` | callsigns that always come first, such as `DK0TE,M0CKE` |
+| `page=` | `activity`: the last seven days |
+
+## Clips, free frequencies, tuning, activity
+
+- The arrow on a picture saves its **last 30 seconds** as an MP4. The receiver keeps that much of the video it makes
+  anyway, in memory; nothing is encoded again, and nothing is kept.
+- **FREE** lists where there is room for a symbol rate: the usual frequencies, less those near a station or where the
+  spectrum shows something.
+- **TUNE**, on a station's signal report, shows its MER across the screen, averaged over a second, with a tone that rises
+  an octave for every 6 dB.
+- **ACTIVITY** sums up the last seven days from the list of stations seen.
+- The star on a picture makes that station a favourite, in this browser: it always comes first.
 
 ## Delay
 

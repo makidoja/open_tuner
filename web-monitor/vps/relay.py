@@ -38,7 +38,8 @@ DEFAULTS = {
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/hls.js": ("hls.light.min.js", "text/javascript"),
          "/icon.svg": ("icon.svg", "image/svg+xml"), "/sw.js": ("sw.js", "text/javascript")}
 MEDIA = re.compile(r"^/live/\d+/(master\.m3u8|(?:hd|eco)\.m3u8|(?:hd|eco)_\d+\.ts)$")
-SEEN = re.compile(r"^/(?:fall|busy)\.json$|^/seen(?:\.json|/[A-Z0-9-]{1,32}\.json|/\d{1,9}(?:-l)?\.jpg)$")
+SEEN = re.compile(r"^/(?:fall|busy|activity)\.json$|^/seen(?:\.json|/[A-Z0-9-]{1,32}\.json|/\d{1,9}(?:-l)?\.jpg)$")
+CLIP = re.compile(r"^/clip/\d{1,20}\.mp4$")                 # the last half minute of a station
 OFFLINE = {"stations": [], "waiting": [], "problem": "No connection to the receiver"}
 
 
@@ -79,7 +80,7 @@ class Media:
                     if path in self.items:
                         self.size -= len(self.items.pop(path)[0] or b"")
                     # A missing file is remembered briefly too: a crowd asking for it asks home once.
-                    keep = 1.0 if body is None else 0.7 if lists else 4.0 if path.endswith(".json") else 60.0
+                    keep = 1.0 if body is None else 0.7 if lists else 4.0 if path.endswith((".json", ".mp4")) else 60.0
                     self.items[path] = (body, time.monotonic() + keep)
                     self.size += len(body or b"")
                     while self.size > self.limit or len(self.items) > 4000:
@@ -90,7 +91,7 @@ class Media:
         return None
 
     def _fetch(self, path):
-        c = http.client.HTTPConnection(self.source, timeout=10)
+        c = http.client.HTTPConnection(self.source, timeout=20 if path.endswith(".mp4") else 10)
         try:
             c.request("GET", path)
             r = c.getresponse()
@@ -313,6 +314,9 @@ class Web(BaseHTTPRequestHandler):
             lists = path.endswith(".m3u8")
             return self._send(body, "application/vnd.apple.mpegurl" if lists else "video/mp2t",
                               "no-cache" if lists else "public, max-age=60")
+        if CLIP.match(path):
+            body = FILES.get(path) if FEED.viewers else None
+            return self._send(body, "video/mp4", "no-store") if body else self.send_error(404)
         if SEEN.match(path):                               # who was on, their readings and stills
             body = FILES.get(path) if FEED.viewers + FEED.listeners else None
             if body is None:
