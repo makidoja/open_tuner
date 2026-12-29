@@ -88,6 +88,21 @@ It is kept in `~/.config/datv-ot-web/seen` for `"seen_days"` days (30; 0 = no li
 
 `./monitor.py --forget CALL`, then a restart, removes a station and does not list it again.
 
+The report also shows the station's height against the beacon's (it needs `./setup.sh calibrate` once), and SAVE PICTURE
+makes an image of it. At 2 dB over the beacon the page asks to turn the power down.
+
+## Alerts, waterfall, usual activity
+
+ALERTS tells when a station comes on, as long as the page is open; left alone it stops the video and goes on listening, and
+the PC at home then makes no pictures. The waterfall is the last ten minutes. Usual activity is learned from the stations
+on the air, hour by hour, for 60 days.
+
+## A message when it fails
+
+The relay asks the PC at home once a minute how it is (`/health`). With `"notify_url"` in `/etc/datv-ot-relay/relay.json`,
+such as `https://ntfy.sh/a-name-nobody-guesses`, it sends a message after three minutes without the PC, the SDR or its
+signal, or when the beacon has been missing for 15 minutes, and another when it is back. `relay.py --test-message` tries it.
+
 ## Recordings for fault-finding
 
 The first AV1 picture of a station, and any picture that does not decode, leaves 20 seconds of the stream in

@@ -17,6 +17,7 @@ import re
 import sys
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -31,11 +32,13 @@ DEFAULTS = {
     "eco_above_viewers": 10,             # more viewers than this: everyone gets the ECO picture
     "idle_minutes": 15,
     "cache_mb": 128,
+    "notify_url": "",                    # a message is sent here when the receiver fails, and when it is back:
+                                         # https://ntfy.sh/ and a name nobody guesses. "" = none
 }
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/hls.js": ("hls.light.min.js", "text/javascript"),
-         "/icon.svg": ("icon.svg", "image/svg+xml")}
+         "/icon.svg": ("icon.svg", "image/svg+xml"), "/sw.js": ("sw.js", "text/javascript")}
 MEDIA = re.compile(r"^/live/\d+/(master\.m3u8|(?:hd|eco)\.m3u8|(?:hd|eco)_\d+\.ts)$")
-SEEN = re.compile(r"^/seen(?:\.json|/[A-Z0-9-]{1,32}\.json|/\d{1,9}\.jpg)$")
+SEEN = re.compile(r"^/(?:fall|busy)\.json$|^/seen(?:\.json|/[A-Z0-9-]{1,32}\.json|/\d{1,9}\.jpg)$")
 OFFLINE = {"stations": [], "waiting": [], "problem": "No connection to the receiver"}
 
 
@@ -107,33 +110,39 @@ class Feed:
     def __init__(self, conf):
         self.conf = conf
         self.cond = threading.Condition()
-        self.viewers = 0
+        self.viewers = self.listeners = 0            # those who only wait for alerts get no picture
         self.per_ip = collections.Counter()
         self.last_viewer = 0.0
         self.state, self.state_no = dict(OFFLINE, problem=""), 0
         self.spec, self.spec_no = "", 0
         threading.Thread(target=self._run, daemon=True).start()
 
-    def enter(self, ip):
+    def enter(self, ip, listen):
         with self.cond:
-            if self.viewers >= self.conf["max_viewers"]:
+            if (self.listeners if listen else self.viewers) >= self.conf["max_viewers"]:
                 return "viewers"
             if self.per_ip.get(ip, 0) >= self.conf["max_per_address"]:
                 return "address"
-            self.viewers += 1
+            if listen:
+                self.listeners += 1
+            else:
+                self.viewers += 1
+                self.last_viewer = time.monotonic()
             self.per_ip[ip] += 1
-            self.last_viewer = time.monotonic()
             self.state_no += 1
             self.cond.notify_all()
             return ""
 
-    def leave(self, ip):
+    def leave(self, ip, listen):
         with self.cond:
-            self.viewers -= 1
+            if listen:
+                self.listeners -= 1
+            else:
+                self.viewers -= 1
+                self.last_viewer = time.monotonic()
             self.per_ip[ip] -= 1
             if self.per_ip[ip] <= 0:
                 del self.per_ip[ip]
-            self.last_viewer = time.monotonic()
             self.state_no += 1
 
     def message(self):
@@ -143,7 +152,7 @@ class Feed:
         s["eco"] = self.viewers > self.conf["eco_above_viewers"]
         return json.dumps(s)
 
-    def wanted(self):
+    def watched(self):
         return self.viewers > 0 or time.monotonic() - self.last_viewer < 30
 
     def _set_state(self, s):
@@ -156,7 +165,7 @@ class Feed:
         fails = 0
         while True:
             with self.cond:
-                self.cond.wait_for(lambda: self.viewers > 0)
+                self.cond.wait_for(lambda: self.viewers + self.listeners > 0)
             t0 = time.monotonic()
             try:
                 self._follow()
@@ -174,13 +183,16 @@ class Feed:
     def _follow(self):
         c = http.client.HTTPConnection(self.conf["source"], timeout=15)
         try:
-            c.request("GET", "/events")
+            watched = self.watched()
+            c.request("GET", "/events" if watched else "/events?listen=1")
             r = c.getresponse()
             if r.status != 200:
                 raise OSError("status %d" % r.status)
             log("Connected to the receiver at home")
             kind = ""
-            while self.wanted():
+            while self.viewers + self.listeners > 0 or self.watched():
+                if self.watched() != watched:              # home makes pictures only while somebody watches
+                    return
                 line = r.readline(1 << 20)
                 if not line:
                     raise OSError("the connection closed")
@@ -202,6 +214,58 @@ class Feed:
             log("Nobody watching: resting")
         finally:
             c.close()
+
+
+class Watch:
+    """Asks home once a minute how it is, and sends a message when it stays broken, and when it is back."""
+    EVERY_S, FAILS = 60, 3
+
+    def __init__(self, conf):
+        self.conf, self.bad, self.good, self.since, self.told = conf, 0, 0, 0.0, False
+        if conf["notify_url"]:
+            threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while True:
+            time.sleep(self.EVERY_S)
+            self.look(self.ask(), time.time())
+
+    def ask(self):
+        c = http.client.HTTPConnection(self.conf["source"], timeout=10)
+        try:
+            c.request("GET", "/health")
+            r = c.getresponse()
+            body = r.read(10000)
+            return str(json.loads(body).get("problem", "")) if r.status == 200 else ""
+        except (OSError, http.client.HTTPException, ValueError):
+            return "No connection to the receiver at home: its PC, the internet there, or the tunnel"
+        finally:
+            c.close()
+
+    def look(self, problem, now):
+        if problem:
+            self.good = 0
+            self.bad += 1
+            self.since = self.since or now
+            if self.bad >= self.FAILS and not self.told:
+                self.told = self.send("QO-100 monitor is down", problem, "4")
+        else:
+            self.bad = 0
+            self.good += 1
+            if self.told and self.good >= 2:
+                self.told = not self.send("QO-100 monitor is back", "It was away for %d minutes." % max(1, round((now - self.since) / 60)), "3")
+            if not self.told:
+                self.since = 0.0
+
+    def send(self, title, text, priority):
+        log("%s: %s" % (title, text))
+        try:
+            q = urllib.request.Request(self.conf["notify_url"], data=text.encode(), headers={"Title": title, "Priority": priority, "Tags": "satellite"})
+            with urllib.request.urlopen(q, timeout=15) as r:
+                return r.status < 300
+        except (OSError, ValueError) as e:
+            log("The message could not be sent: %s" % e)
+            return False
 
 
 CONF = FEED = FILES = None
@@ -250,7 +314,7 @@ class Web(BaseHTTPRequestHandler):
             return self._send(body, "application/vnd.apple.mpegurl" if lists else "video/mp2t",
                               "no-cache" if lists else "public, max-age=60")
         if SEEN.match(path):                               # who was on, their readings and stills
-            body = FILES.get(path) if FEED.viewers else None
+            body = FILES.get(path) if FEED.viewers + FEED.listeners else None
             if body is None:
                 return self.send_error(404)
             still = path.endswith(".jpg")
@@ -260,7 +324,8 @@ class Web(BaseHTTPRequestHandler):
     def _events(self):
         # Only the web server on this machine can connect, so its header can be believed.
         ip = self.headers.get("X-Real-IP") or self.client_address[0]
-        refused = FEED.enter(ip)
+        listen = urlsplit(self.path).query == "listen=1"
+        refused = FEED.enter(ip, listen)
         self.close_connection = True
         try:
             self.send_response(200)
@@ -289,7 +354,7 @@ class Web(BaseHTTPRequestHandler):
                     self.wfile.flush()
         finally:
             if not refused:
-                FEED.leave(ip)
+                FEED.leave(ip, listen)
 
 
 class Server(ThreadingHTTPServer):
@@ -312,7 +377,13 @@ def main():
             pass                                     # read-only place: the defaults will do
     except ValueError as e:
         sys.exit("%s cannot be read (%s): correct it, or delete it to start again" % (path, e))
+    if "--test-message" in sys.argv:
+        if not CONF["notify_url"]:
+            sys.exit("notify_url is not set in " + path)
+        w = Watch(CONF)
+        sys.exit(0 if w.send("QO-100 monitor", "This is a test: messages arrive.", "3") else 1)
     FEED = Feed(CONF)
+    Watch(CONF)
     FILES = Media(CONF["source"], int(CONF["cache_mb"]) << 20)
     try:
         server = Server(("127.0.0.1", CONF["listen"]), Web)

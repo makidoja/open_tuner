@@ -156,6 +156,17 @@ def beacon_error_khz(p, f0_mhz, bin_khz):
     return (f0_mhz + (best - 1 + frac) * bin_khz / 1000 - edge) * 1000
 
 
+def beacon_level(p, f0_mhz, bin_khz):
+    """The beacon's height over the noise, dB, measured as a station's is: near its upper edge, which is
+    all that the SDR's filter leaves of it. Right only with the SDR's passband taken out before."""
+    s = np.clip(smooth(p, 3) / 10 ** (float(np.median(noise_floor(p, bin_khz))) / 10) - 1, 0, None)
+    a, b = (int((m - f0_mhz) * 1000 / bin_khz) for m in (BEACON_MHZ + 0.35, BEACON_MHZ + 0.6))
+    if a < 0 or b - a < 10:
+        return None
+    top = float(np.median(s[a:b]))
+    return 10 * math.log10(top) if top > 1 else None
+
+
 class Track:
     """One station on the band, followed from frame to frame."""
     serial = 0

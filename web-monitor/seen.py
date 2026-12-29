@@ -51,6 +51,7 @@ class Seen:
         self.now = {}                                      # receiver -> the visit it is on
         self.making = threading.Lock()                     # one still at a time
         self.saved = self.cleaned = 0.0
+        self.hour, self.secs, self.sum, self.counted = 0, 0.0, 0.0, None
         os.makedirs(folder, exist_ok=True)
         self.db = sqlite3.connect(os.path.join(folder, "seen.db"), check_same_thread=False, timeout=10)
         self.db.row_factory = sqlite3.Row
@@ -62,6 +63,7 @@ class Seen:
             CREATE INDEX IF NOT EXISTS by_slug ON visits(slug, end);
             CREATE INDEX IF NOT EXISTS by_end ON visits(end);
             CREATE TABLE IF NOT EXISTS levels(visit INTEGER, at REAL, mer REAL, margin REAL);
+            CREATE TABLE IF NOT EXISTS hours(hour INTEGER PRIMARY KEY, secs REAL, stations REAL);
             CREATE INDEX IF NOT EXISTS by_visit ON levels(visit, at);""")
         self.db.commit()
 
@@ -87,6 +89,32 @@ class Seen:
             self.db.commit()                               # at once: nothing else could use the file meanwhile
         age = now - v["start"]
         return bool(s["video"]) and age > 15 and now - v["asked"] > (600 if v["still"] else 90)
+
+    def count(self, n, now):
+        """How many stations are on, once a second while the receiver works: for the usual activity."""
+        was, self.counted = self.counted, now
+        with self.lock:
+            hour = int(now // 3600)
+            if hour != self.hour or self.secs >= 60:
+                self._hour()
+                self.hour = hour
+            if was is not None and 0 < now - was < 5:
+                self.secs += now - was
+                self.sum += n * (now - was)
+
+    def _hour(self):
+        if self.secs:
+            self.db.execute("INSERT INTO hours VALUES(?,?,?) ON CONFLICT(hour) DO UPDATE SET secs=secs+excluded.secs, "
+                            "stations=stations+excluded.stations", (self.hour, self.secs, self.sum))
+            self.db.execute("DELETE FROM hours WHERE hour<?", (self.hour - 24 * 60,))
+            self.db.commit()
+        self.secs = self.sum = 0.0
+
+    def busy(self):
+        """[hour since 1970, seconds watched, stations on average], of the last 60 days."""
+        with self.lock:
+            rows = self.db.execute("SELECT hour, secs, stations FROM hours WHERE secs>=60 ORDER BY hour").fetchall()
+        return {"hours": [[r[0], int(r[1]), round(r[2] / r[1], 2)] for r in rows]}
 
     def _begin(self, key, s, now):
         r = self.db.execute("SELECT * FROM visits WHERE slug=? AND end>? AND sr=? AND abs(mhz-?)<0.05 ORDER BY end DESC LIMIT 1",
@@ -144,6 +172,7 @@ class Seen:
         with self.lock:
             for v in self.now.values():
                 self._level(v)
+            self._hour()
             self.db.commit()
 
     # -------------------------------------------------- stills

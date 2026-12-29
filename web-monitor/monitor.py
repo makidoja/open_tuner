@@ -816,6 +816,10 @@ class Monitor:
         self.avg = None
         self.beacon = collections.deque(maxlen=5)
         self.beacon_ok = False
+        self.beacon_at = time.time()                       # last seen
+        self.beacon_db = None                              # its height, to compare the stations with
+        self.fall, self.fall_sum, self.fall_n, self.fall_at = collections.deque(maxlen=100), 0.0, 0, 0.0
+        self.listeners = 0
         self.started = time.time()
         self.cond = threading.Condition()
         self.seq, self.spec_msg = 0, ""
@@ -903,6 +907,7 @@ class Monitor:
         if self.beacon_ok or time.time() - self.started > 30:
             self.band.learn(mhz, lev, [(t.mhz, t.width) for t in list(self.tracks) if not t.doubtful()])
         lev = lev - self.band.at(mhz)
+        self._waterfall(mhz, lev)
         lev = lev[: len(lev) // 3 * 3].reshape(-1, 3).mean(1)
         out = np.clip((lev + 5) * 8.5, 0, 255).astype(np.uint8)
         msg = json.dumps({"lo": round(f0 + a * bin_khz / 1000, 4), "hi": round(f0 + b * bin_khz / 1000, 4),
@@ -912,13 +917,50 @@ class Monitor:
             self.seq += 1
             self.cond.notify_all()
 
+    FALL_S, FALL_N = 6, 480                                # a line this often; points across the band
+
+    def _waterfall(self, mhz, lev):
+        """The last ten minutes, for a page that has just been opened."""
+        now = time.time()
+        row = np.interp(np.linspace(finder.LIVE_LO, finder.LIVE_HI, self.FALL_N), mhz, finder.smooth(lev, 3))
+        self.fall_sum, self.fall_n = self.fall_sum + row, self.fall_n + 1
+        if now - self.fall_at >= self.FALL_S:
+            row = np.clip((self.fall_sum / self.fall_n + 5) * 8.5, 0, 255).astype(np.uint8).tobytes()
+            if self.fall_at and now - self.fall_at > 3 * self.FALL_S:       # the SDR was away: an empty stretch
+                self.fall.extend([bytes(self.FALL_N)] * min(100, int((now - self.fall_at) / self.FALL_S) - 1))
+            self.fall.append(row)
+            self.fall_sum, self.fall_n, self.fall_at = 0.0, 0, now
+
+    def waterfall(self):
+        rows = list(self.fall)
+        return {"step": self.FALL_S, "n": self.FALL_N, "lo": finder.LIVE_LO, "hi": finder.LIVE_HI,
+                "rows": base64.b64encode(b"".join(rows)).decode()}
+
+    def health(self):
+        """What is wrong, in a few words, or "": asked once a minute by the relay, which can send a message."""
+        now = time.time()
+        if now - self.started < 60:
+            return ""
+        if now - self.last_spec > 30:
+            return self.cap.problem or "No signal from the SDR"
+        if now - self.beacon_at > 900:
+            return "The beacon has not been seen for %d minutes: the dish, the LNB or its cable" % ((now - self.beacon_at) / 60)
+        return ""
+
     def _lnb(self):
         """Follow the LNB with the beacon's edge: five readings that agree move the correction."""
         n = len(self.avg)
         e = finder.beacon_error_khz(self.avg, self.f0(n), self.cap.FS / n / 1000)
         if e is None:
             self.beacon.clear()
+            if time.time() - self.beacon_at > 30:
+                self.beacon_db = None
             return
+        self.beacon_at = time.time()
+        if self.shape is not None or self.cap.file:
+            b = finder.beacon_level(self.avg, self.f0(n), self.cap.FS / n / 1000)
+            if b is not None:
+                self.beacon_db = b if self.beacon_db is None else self.beacon_db + 0.1 * (b - self.beacon_db)
         self.beacon.append(e)
         if len(self.beacon) < 5 or max(self.beacon) - min(self.beacon) > 15:
             return
@@ -1052,12 +1094,19 @@ class Monitor:
             s = r.state(now)
             if s:
                 shown.append(s)
+                # Its height on the spectrum against the beacon's: no station should stand higher.
+                s["beacon"] = None if self.beacon_db is None else round(r.track.level - self.beacon_db, 1)
                 if self.seen:
                     try:
                         r.note(s, now)
                     except sqlite3.Error as e:             # a full disk must not stop the monitor
                         log("The list of the stations seen stops: %s" % e)
                         self.seen = None
+        if self.seen and not self.cap.problem:
+            try:
+                self.seen.count(len(shown), now)
+            except sqlite3.Error:
+                pass
         full = all(r.track for r in self.rx)
         marks = [{"mhz": round(t.mhz, 3), "sr": finder.rate_order(t.width)[0]}
                  for t in self.tracks if t.rx is None and full and now - t.first >= 3 and now >= t.retry_at]
@@ -1094,7 +1143,7 @@ class Monitor:
 
 MON = None
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/hls.js": ("hls.light.min.js", "text/javascript"),
-         "/icon.svg": ("icon.svg", "image/svg+xml")}
+         "/icon.svg": ("icon.svg", "image/svg+xml"), "/sw.js": ("sw.js", "text/javascript")}
 MEDIA = re.compile(r"^/live/(\d+)/(master\.m3u8|(?:hd|eco)\.m3u8|(?:hd|eco)_\d+\.ts)$")
 SEEN = re.compile(r"^/seen(?:\.json|/([A-Z0-9-]{1,32})\.json|/(\d{1,9})\.jpg)$")
 
@@ -1136,6 +1185,12 @@ class Web(BaseHTTPRequestHandler):
                                           "idle": c["idle_minutes"]}).encode(), "application/json", "no-cache")
         if path == "/events":
             return self._events()
+        if path == "/fall.json":
+            return self._send(json.dumps(MON.waterfall()).encode(), "application/json", "no-cache")
+        if path == "/health":
+            return self._send(json.dumps({"problem": MON.health()}).encode(), "application/json", "no-cache")
+        if path == "/busy.json" and MON.seen:
+            return self._send(json.dumps(MON.seen.busy()).encode(), "application/json", "no-cache")
         if path.startswith("/seen"):
             return self._seen(path)
         m = MEDIA.match(path)
@@ -1165,10 +1220,12 @@ class Web(BaseHTTPRequestHandler):
         self._send(json.dumps(data).encode(), "application/json", "no-cache")
 
     def _events(self):
+        # A page that only waits for alerts shows no picture: none is made for it.
+        kind = "listeners" if urlsplit(self.path).query == "listen=1" else "viewers"
         with MON.cond:
-            full = MON.viewers >= MON.conf["max_viewers"]
+            full = getattr(MON, kind) >= MON.conf["max_viewers"]
             if not full:
-                MON.viewers += 1
+                setattr(MON, kind, getattr(MON, kind) + 1)
         self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -1195,7 +1252,7 @@ class Web(BaseHTTPRequestHandler):
                     self.wfile.flush()
         finally:
             with MON.cond:
-                MON.viewers -= 1
+                setattr(MON, kind, getattr(MON, kind) - 1)
 
 
 def main():

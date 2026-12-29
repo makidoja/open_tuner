@@ -60,6 +60,14 @@ h2{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px}
 .card .pic{width:112px;aspect-ratio:16/9;flex:none;background:#000;display:grid;place-items:center;color:var(--muted);font-size:11px;align-self:center}.pic img{width:100%;height:100%;object-fit:contain;display:block}
 .card>div:last-child{padding:6px 8px 6px 0;min-width:0;flex:1}.card strong{display:flex;gap:8px;font-size:14px;font-weight:600;line-height:1.3}.card strong span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card strong em{font-style:normal;font-weight:400;font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap}
 .card p{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* usual activity */
+.heat{display:grid;grid-template-columns:34px repeat(24,minmax(0,1fr));gap:2px;max-width:900px;font-size:11px;color:var(--muted)}.heat i{height:16px;border-radius:2px;background:var(--panel)}.heat i.none{background:none;border:1px solid var(--surface2)}.heat span{line-height:16px;white-space:nowrap}
+.key{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted);font-size:12px;flex-wrap:wrap}.key i{width:120px;height:8px;border-radius:2px;background:linear-gradient(90deg,#0f2740,#1c62ad,#6db8ff,#e6f3ff)}
+/* alerts */
+.bell{position:relative}.ask{position:absolute;right:0;top:calc(100% + 6px);z-index:20;width:290px;background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.5);display:grid;gap:8px}.ask[hidden]{display:none}
+.ask label{display:flex;gap:8px;align-items:center;cursor:pointer}.ask input[type=text]{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:6px 8px;text-transform:uppercase}.ask p{color:var(--muted);font-size:12px}.ask input{accent-color:var(--accent)}
+.spec #fall{height:100px;margin-top:4px}.nofall .spec #fall,body.l4x2 .spec #fall,body.l1x6 .spec #fall,body.l4x2 #fallb,body.l1x6 #fallb{display:none}
+.over{color:var(--amber)}.now button{margin-left:auto;align-self:center}
 /* one station's signal report */
 .report{display:none}body.rep .report{display:flex;flex-direction:column;gap:8px;min-width:0}body.rep .seg[aria-label=Layout]{display:none}
 body.rep #split{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}#split{display:contents}
@@ -69,7 +77,7 @@ body.rep #split{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(
 .plot{position:relative}.plot canvas{display:block;width:100%;height:230px}.tip{position:absolute;top:6px;pointer-events:none;background:var(--surface2);border:1px solid var(--border);border-radius:3px;padding:4px 8px;font-size:12px;white-space:nowrap}.tip[hidden]{display:none}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px 16px}.facts div{min-width:0}.facts b{display:block;font-size:16px;font-weight:600}.facts span{color:var(--muted);font-size:12px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}th{text-align:left;color:var(--muted);font-weight:400}th,td{padding:4px 14px 4px 0;border-bottom:1px solid var(--surface2)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-@media(max-width:1000px){body.rep #split{grid-template-columns:minmax(0,1fr)}}@media(max-width:760px){.now div>b{font-size:42px}.now{gap:8px 28px}.plot canvas{height:180px}}
+@media(max-width:760px){.spec #fall{height:70px}.ask{position:fixed;left:8px;right:8px;top:60px;width:auto}.now button{margin-left:0}}@media(max-width:1000px){body.rep #split{grid-template-columns:minmax(0,1fr)}}@media(max-width:760px){.now div>b{font-size:42px}.now{gap:8px 28px}.plot canvas{height:180px}}
 /* 4 across and 2 down: sized so that all eight fit on the screen. 3 or 2 across: as wide as the window. 1 across: each one as large as the screen is high. */
 body.l4x2 .spec canvas{height:120px}
 body.l4x2 main{--cols:4;width:100%;margin:0 auto;max-width:max(900px,calc(((100vh - 256px)/2 - 104px)*64/9 + 24px))}
@@ -88,19 +96,28 @@ body.only header,body.only .spec,body.only footer,body.only .seen{display:none}
 <body>
 <header>
   <img src="icon.svg" alt=""><h1>DATV-OT</h1><span class="sub" id="title">QO-100 Wideband Monitor</span>
-  <button id="all" hidden>ALL STATIONS</button><button id="chat" title="BATC's QO-100 wideband chat, in its own window">CHAT</button>
+  <button id="all" hidden>ALL STATIONS</button><span class="bell"><button id="bell" aria-expanded="false" aria-controls="bellbox">ALERTS</button><div class="ask" id="bellbox" hidden>
+    <strong>Tell me when a station comes on</strong>
+    <label><input type="radio" name="al" value="off" checked>Off</label>
+    <label><input type="radio" name="al" value="any">Any station</label>
+    <label><input type="radio" name="al" value="some">Only these callsigns</label>
+    <input type="text" id="alcalls" placeholder="M0CKE, G8KOE" aria-label="Callsigns, separated by commas" autocomplete="off" spellcheck="false">
+    <label><input type="checkbox" id="alsound">With a sound</label>
+    <p id="alnote"></p></div></span>
+  <button id="fallb" title="Show or hide the last ten minutes under the spectrum">WATERFALL</button><button id="chat" title="BATC's QO-100 wideband chat, in its own window">CHAT</button>
   <span class="seg" role="group" aria-label="Layout"><button id="auto" title="As large as the number of stations allows">AUTO</button><button id="l1x6" title="One below the other, each as large as fits the screen">1 × 6</button><button id="l2x4" title="2 across, 4 down">2 × 4</button><button id="l3x3" title="3 across, 3 down">3 × 3</button><button id="l4x2" title="4 across, 2 down: all eight on one screen">4 × 2</button></span>
   <span class="seg" role="group" aria-label="Picture quality"><button id="hd" class="on" aria-pressed="true">HD</button><button id="eco" aria-pressed="false">ECO</button></span>
 </header>
-<section class="spec"><canvas id="sp" role="img" aria-label="Live spectrum of the QO-100 wideband transponder"></canvas></section>
+<section class="spec"><canvas id="sp" role="img" aria-label="Live spectrum of the QO-100 wideband transponder"></canvas><canvas id="fall" role="img" aria-label="Waterfall: the last ten minutes, the newest at the top"></canvas></section>
 <div id="split"><main id="tiles"></main>
 <section class="report" aria-label="Signal report">
-  <div class="box"><div class="now"><div style="--k:#5aa9ff"><small>MER</small><b id="rmer">—</b></div><div style="--k:#28de7e"><small>Margin</small><b id="rmar">—</b></div></div><p class="say" id="rsay"></p></div>
+  <div class="box"><div class="now"><div style="--k:#5aa9ff"><small>MER</small><b id="rmer">—</b></div><div style="--k:#28de7e"><small>Margin</small><b id="rmar">—</b></div><div style="--k:transparent"><small>Against the beacon</small><b id="rbea">—</b></div><button id="save" title="A picture with the still, the readings and the graph, to keep or to share">SAVE PICTURE</button></div><p class="say" id="rsay"></p><p class="say over" id="rover" hidden></p></div>
   <div class="box"><h2>The last 30 minutes, in dB</h2><div class="plot"><canvas id="rplot" role="img" aria-label="MER and margin over the last 30 minutes"></canvas><div class="tip" id="rtip" hidden></div></div></div>
   <div class="box"><h2 id="rwhen">This time</h2><div class="facts" id="rfacts"></div></div>
   <div class="box"><h2>Times on the air</h2><div class="scroll"><table id="rtable"></table></div></div>
 </section></div>
 <section class="seen" id="seen" hidden><h2>Recently seen</h2><div class="cards" id="cards"></div></section>
+<section class="seen" id="busy" hidden><h2 id="busyt">Usual activity</h2><div class="heat" id="heat"></div><div class="key"><span>0</span><i></i><span id="busymax"></span><span id="busysay"></span></div></section>
 <footer><span id="link" class="bad">● Connecting…</span><span id="count"></span><span id="watch"></span><span id="gear"></span>
 <span style="margin-left:auto">DATV-OT by M0CKE · receiver based on <a href="https://on-air.dev" rel="noopener">OnAir</a> by Kristijonas Adomaitis</span></footer>
 <div id="pause" hidden><div><p id="pausetext"></p><button id="resume" class="on">RESUME</button></div></div>
@@ -113,7 +130,7 @@ const only=new URLSearchParams(location.search).get('rx');
 const slug=c=>c.toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32);
 const who=only===null?slug(new URLSearchParams(location.search).get('call')||''):'';   // ?call=M0CKE: that station's signal report
 if(only!==null)document.body.classList.add('only');if(who)document.body.classList.add('rep');
-let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,soundOn=null,volume=.8,ticker=true;
+let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,resting=false,soundOn=null,volume=.8,ticker=true;
 try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';ticker=localStorage.ticker!=='off';layout=localStorage.layout||'auto'}catch(e){}
 // From the address, for a shortcut or a screen on the wall: ?layout=4x2&quality=hd&text=off&sound=a&volume=50
 // They go before what this browser remembers, and are not remembered themselves.
@@ -132,6 +149,7 @@ function icon(paths,title){const b=el('button','icon');b.title=title;b.setAttrib
 
 // iPhones and iPads only have their own volume buttons: a page cannot change it there.
 {const v=document.createElement('video');v.volume=.5;if(v.volume!==.5)document.body.classList.add('novol')}
+const OVER=2;                                                      // dB over the beacon: clearly more than the readings can be out
 class Tile{
   constructor(rx){
     this.rx=rx;this.sid=null;
@@ -184,6 +202,7 @@ class Tile{
     this.mer.b.textContent='MER '+f(s.mer)+' dB';this.mer.f.style.width=Math.max(0,Math.min(100,(s.mer||0)*5))+'%';
     this.mar.b.textContent='Margin '+f(s.margin)+' dB';this.mar.f.style.width=Math.max(0,Math.min(100,(s.margin||0)/15*100))+'%';
     this.line.textContent=[s.sr+' kS',s.modcod,s.video,s.audio].filter(Boolean).join('  ·  ');
+    if(s.beacon>=OVER)this.line.append(el('span','over','  ·  '+Math.round(s.beacon)+' dB over the beacon'));
     this.snd.style.visibility=this.vol.style.visibility=s.audio?'':'hidden';
     this.text(s.text||'');
     if(s.note){this.stop();this.say(s.note)}
@@ -210,6 +229,7 @@ function setTicker(on){ticker=on;try{localStorage.ticker=on?'on':'off'}catch(e){
 document.addEventListener('fullscreenchange',()=>{for(const t of tiles.values()){const f=document.fullscreenElement===t.view;if(f!==(t.tick.parentNode===t.view)){if(f)t.view.append(t.tick);else t.root.insertBefore(t.tick,t.infoBox);t.restart=true;t.text(t.words.textContent)}}});
 
 function render(){
+  if(resting)return;
   const list=state.stations.filter(s=>who?slug(s.call||'')===who:only===null||s.rx===+only),ids=new Set(list.map(s=>s.rx)),box=$('tiles');
   for(const[rx,t]of tiles)if(!ids.has(rx)){t.stop();t.root.remove();tiles.delete(rx);if(soundOn===rx)soundOn=null}
   for(const s of list){let t=tiles.get(s.rx);
@@ -279,13 +299,15 @@ async function loadReport(){
 function showReport(){
   const s=state.stations.find(s=>slug(s.call||'')===who);
   const put=(id,x)=>{$(id).replaceChildren(document.createTextNode(s?db(x):'—'));if(s&&x!=null)$(id).append(el('i','','dB'))};put('rmer',s&&s.mer);put('rmar',s&&s.margin);
+  const bc=s?s.beacon:null;$('rbea').replaceChildren(document.createTextNode(bc==null?'—':(bc>0?'+':bc<0?'\u2212':'')+Math.abs(bc).toFixed(1)));if(bc!=null)$('rbea').append(el('i','','dB'));
+  $('rover').hidden=!(bc>=OVER);$('rover').textContent='This signal stands higher than the beacon. Please turn the power down: no station should be stronger than the beacon.';
   const m=s?s.margin:null;
   $('rsay').textContent=!s?'':s.fading?'The signal is fading: nothing is decoding at the moment.':m==null?'':m<1?'On the edge: the picture breaks up at the least dip.':m<2.5?'Thin: it plays, but a passing dip can break it up.':
     m<6?'Comfortable for '+s.modcod+'.':'Plenty for '+s.modcod+': a higher FEC would carry a better picture.';
 }
 let hover=null;
-function plot(){
-  const c=$('rplot'),x=c.getContext('2d'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;if(!w||!rep)return;
+function plot(c=$('rplot'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1){
+  const x=c.getContext('2d');if(!w||!rep)return;
   c.width=Math.round(w*d);c.height=Math.round(h*d);x.setTransform(d,0,0,d,0,0);
   const L=rep.levels,F='11px "Segoe UI","Noto Sans",Ubuntu,system-ui,sans-serif',l=28,rt=w-6,top=8,bot=h-20,all=L.flatMap(v=>[v[1],v[2]]).filter(v=>v!=null);
   const lo=Math.min(0,Math.floor(Math.min(0,...all)/2)*2),hi=Math.max(10,Math.ceil((Math.max(0,...all)+.5)/2)*2),X=t=>l+(t+1800)/1800*(rt-l),Y=v=>bot-(v-lo)/(hi-lo)*(bot-top);
@@ -295,6 +317,7 @@ function plot(){
   for(const[k,col]of[[1,'#5aa9ff'],[2,'#28de7e']]){x.strokeStyle=x.fillStyle=col;x.lineWidth=2;x.lineJoin='round';x.beginPath();let p=null;
     for(const v of L){if(v[k]==null){p=null;continue}const a=X(v[0]),b=Y(v[k]);if(p&&v[0]-p[0]<20)x.lineTo(a,b);else{x.moveTo(a,b);x.lineTo(a+.1,b)}p=v}x.lineCap='round';x.stroke()}
   if(!L.length){x.fillStyle='#8ea5be';x.textAlign='center';x.fillText('Not on the air in the last 30 minutes',(l+rt)/2,(top+bot)/2)}
+  if(c!==$('rplot'))return;
   const tip=$('rtip');tip.hidden=true;
   if(hover!=null&&L.length){const v=L.reduce((a,b)=>Math.abs(X(b[0])-hover)<Math.abs(X(a[0])-hover)?b:a),a=X(v[0]);if(Math.abs(a-hover)<30){
     x.strokeStyle='rgba(242,247,252,.4)';x.lineWidth=1;x.beginPath();x.moveTo(a,top);x.lineTo(a,bot);x.stroke();
@@ -302,9 +325,118 @@ function plot(){
     tip.hidden=false;tip.textContent=new Date((rep.now+v[0])*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'  ·  MER '+db(v[1])+'  ·  margin '+db(v[2]);
     tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,a-tip.offsetWidth/2))+'px'}}
 }
-{const c=$('rplot');c.addEventListener('pointermove',e=>{hover=e.offsetX;plot()});c.addEventListener('pointerleave',()=>{hover=null;plot()});addEventListener('resize',plot)}
+{const c=$('rplot');c.addEventListener('pointermove',e=>{hover=e.offsetX;plot()});c.addEventListener('pointerleave',()=>{hover=null;plot()});addEventListener('resize',()=>plot())}
 if(who){$('all').hidden=false;$('all').onclick=()=>location.href=location.pathname;setInterval(loadReport,5000);setTimeout(loadReport,300)}
-setInterval(loadSeen,30000);setTimeout(loadSeen,800);document.addEventListener('visibilitychange',()=>{loadSeen();loadReport()});
+setInterval(loadSeen,30000);setTimeout(loadSeen,800);document.addEventListener('visibilitychange',()=>{loadSeen();loadReport();loadBusy();if(!document.hidden){draw();drawFall()}});
+
+/* a picture of the report, to keep or to pass on */
+let site='';
+$('save').onclick=async()=>{
+  const live=state.stations.find(s=>slug(s.call||'')===who),v=rep&&rep.visits[0];if(!live&&!v)return;
+  const c=el('canvas'),x=c.getContext('2d'),F='"Segoe UI","Noto Sans",Ubuntu,system-ui,sans-serif';c.width=1280;c.height=720;
+  const T=(t,a,b,size,col,w)=>{x.font=(w||400)+' '+size+'px '+F;x.fillStyle=col||'#f2f7fc';x.fillText(t,a,b)};x.textBaseline='alphabetic';
+  x.fillStyle='#07111d';x.fillRect(0,0,1280,720);x.fillStyle='#0d1c2d';x.fillRect(24,24,1232,60);x.fillRect(24,96,704,396);x.fillRect(740,96,516,396);x.fillRect(24,504,1232,158);
+  const name=(live&&live.call)||v.call;T(name,44,65,30,0,600);x.textAlign='right';
+  T(new Date(live||!v?Date.now():v.end*1000).toISOString().slice(0,16).replace('T',' ')+' UTC',1236,63,19,'#8ea5be');x.textAlign='left';
+  let pic=null;const t=[...tiles.values()].find(t=>t.v.readyState>=2&&t.v.videoWidth);
+  if(t)pic=[t.v,t.v.videoWidth,t.v.videoHeight];
+  else if(v&&v.still)pic=await new Promise(ok=>{const i=new Image();i.onload=()=>ok([i,i.width,i.height]);i.onerror=()=>ok(null);i.src='seen/'+v.id+'.jpg?'+v.still});
+  if(pic){const k=Math.min(704/pic[1],396/pic[2]),w=pic[1]*k,h=pic[2]*k;x.fillStyle='#000';x.fillRect(24,96,704,396);x.drawImage(pic[0],24+(704-w)/2,96+(396-h)/2,w,h)}else{T('No picture',330,300,20,'#8ea5be')}
+  const mer=live?live.mer:v.best,mar=live?live.margin:v.margin,bc=live?live.beacon:null;
+  T(live?'MER':'Best MER',764,134,18,'#8ea5be');T(db(mer)+' dB',764,196,58,0,600);T(live?'Margin':'Best margin',1010,134,18,'#8ea5be');T(db(mar)+' dB',1010,196,58,0,600);
+  const i=live||v;[['Frequency',i.mhz.toFixed(3)+' MHz'],['Mode',i.sr+' kS '+(i.modcod||'')],['Picture and sound',[i.video||'none',i.audio||'no sound'].join(', ')],['Against the beacon',bc==null?'—':(bc>0?'+':bc<0?'\u2212':'')+Math.abs(bc).toFixed(1)+' dB'],['On the air for',v?lasted(v.end-v.start):'—']]
+    .forEach(([a,b],n)=>{T(a,764,254+n*50,18,'#8ea5be');T(b,964,254+n*50,20,0,600)});
+  {const q=el('canvas');plot(q,1192,118,2);T('MER (blue) and margin (green), the last 30 minutes',44,530,15,'#8ea5be');x.drawImage(q,44,538,1192,118)}
+  T('Received by '+(site||'DATV-OT')+'  ·  '+location.host,44,697,17,'#8ea5be');x.textAlign='right';T('DATV-OT QO-100 Wideband Monitor',1236,697,17,'#8ea5be');
+  const blob=await new Promise(ok=>c.toBlob(ok,'image/png')),file=slug(name)+'-'+new Date().toISOString().slice(0,16).replace(/[-:T]/g,'')+'.png';
+  const f=new File([blob],file,{type:'image/png'});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name+' on QO-100'});return}catch(e){if(e.name==='AbortError')return}}
+  const a=el('a');a.href=URL.createObjectURL(blob);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+
+/* when the band is usually busy, in the viewer's own time */
+async function loadBusy(){
+  if(only!==null||who||document.hidden||!es)return;
+  let d;try{const a=await fetch('busy.json');if(!a.ok)throw 0;d=await a.json()}catch(e){return}
+  const sum=new Float64Array(168),sec=new Float64Array(168);let all=0;
+  for(const[h,t,n]of d.hours){const w=new Date(h*3600e3),k=((w.getDay()+6)%7)*24+w.getHours();sum[k]+=n*t;sec[k]+=t;all+=t}
+  if(!all)return;
+  const v=[...sum].map((x,i)=>sec[i]>=600?x/sec[i]:null),top=Math.max(1,...v.filter(x=>x!=null)),D=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],box=$('heat'),out=[el('span')];
+  for(let h=0;h<24;h++)out.push(el('span','',h%3?'':h));
+  for(let k=0;k<7;k++){out.push(el('span','',D[k]));for(let h=0;h<24;h++){const x=v[k*24+h],c=el('i',x==null?'none':'');c.title=D[k]+' '+h+':00–'+(h+1)+':00: '+(x==null?'not watched yet':x.toFixed(1)+' stations on average');if(x!=null)c.style.background=ramp(x/top);out.push(c)}}
+  box.replaceChildren(...out);const days=all/86400,best=v.reduce((a,x,i)=>x!=null&&(a<0||x>v[a])?i:a,-1);
+  $('busyt').textContent='Usual activity'+(days<14?' (learning: '+(days<1?Math.max(1,Math.round(days*24))+' h':Math.round(days)+(Math.round(days)===1?' day':' days'))+' watched so far)':'');
+  $('busymax').textContent=top.toFixed(1)+' stations at once, on average';
+  $('busysay').textContent=best>=0&&v[best]>0?'Busiest: '+D[Math.floor(best/24)]+' '+(best%24)+':00–'+(best%24+1)+':00':'';$('busy').hidden=false;
+}
+const RAMP=[[15,39,64],[28,98,173],[109,184,255],[230,243,255]];
+function rgb(f){f=Math.max(0,Math.min(.9999,f))*3;const i=Math.floor(f),t=f-i;return RAMP[i].map((a,k)=>Math.round(a+(RAMP[i+1][k]-a)*t))}
+const ramp=f=>'rgb('+rgb(f)+')';
+setInterval(loadBusy,600000);setTimeout(loadBusy,1500);
+
+/* waterfall: the last ten minutes, a line every six seconds */
+let fall={n:480,lo:10492.45,hi:10499.6,step:6,rows:[]},fsum=null,fcount=0,fat=0,fallOn=innerWidth>760;
+try{if(localStorage.waterfall)fallOn=localStorage.waterfall==='on'}catch(e){}
+const FLUT=Array.from({length:256},(_,b)=>{const v=(b/8.5-5-.8)/14;if(v<=0||!b)return[4,10,18];const c=rgb(v),t=Math.min(1,v*6);return c.map((a,k)=>Math.round([4,10,18][k]*(1-t)+a*t))});
+async function loadFall(){
+  if(only!==null||!es)return;
+  try{const a=await fetch('fall.json');if(!a.ok)throw 0;const d=await a.json(),b=atob(d.rows),rows=[];for(let i=0;i<b.length;i+=d.n)rows.push(Uint8Array.from({length:d.n},(_,k)=>b.charCodeAt(i+k)));
+    fall={...d,rows};fat=Date.now();fsum=null;drawFall()}catch(e){}
+}
+function addFall(sp,bytes){
+  const n=fall.n;if(!fsum){fsum=new Float32Array(n);fcount=0}
+  for(let i=0;i<n;i++){const m=fall.lo+(fall.hi-fall.lo)*i/(n-1),k=Math.max(0,Math.min(bytes.length-1,(m-sp.lo)/(sp.hi-sp.lo)*(bytes.length-1))),a=Math.floor(k),t=k-a;fsum[i]+=bytes.charCodeAt(a)*(1-t)+(t?bytes.charCodeAt(a+1)*t:0)}
+  fcount++;const now=Date.now();if(!fat)fat=now;
+  if(now-fat>=fall.step*1000){fall.rows.push(Uint8Array.from(fsum,x=>x/fcount));if(fall.rows.length>100)fall.rows.splice(0,fall.rows.length-100);fsum=null;fat=now;drawFall()}
+}
+function drawFall(){
+  const c=$('fall'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;if(!w)return;
+  c.width=Math.round(w*d);c.height=Math.round(h*d);const x=c.getContext('2d');x.fillStyle='rgb(4,10,18)';x.fillRect(0,0,c.width,c.height);
+  const R=fall.rows,n=fall.n;if(R.length){const m=el('canvas');m.width=n;m.height=100;const y=m.getContext('2d'),im=y.createImageData(n,100);
+    for(let j=0;j<100;j++){const q=R[R.length-1-j];for(let i=0;i<n;i++){const o=(j*n+i)*4,col=q?FLUT[q[i]]:FLUT[0];im.data[o]=col[0];im.data[o+1]=col[1];im.data[o+2]=col[2];im.data[o+3]=255}}
+    y.putImageData(im,0,0);const lo=spec?spec.lo:fall.lo,hi=spec?spec.hi:fall.hi,X=f=>(f-lo)/(hi-lo)*c.width;x.drawImage(m,X(fall.lo),0,X(fall.hi)-X(fall.lo),c.height)}
+  x.setTransform(d,0,0,d,0,0);x.font='10px "Segoe UI","Noto Sans",Ubuntu,system-ui,sans-serif';x.fillStyle='rgba(242,247,252,.75)';x.textBaseline='top';x.fillText('now',4,3);x.textBaseline='bottom';x.fillText('10 min ago',4,h-2);
+}
+function showFall(){document.body.classList.toggle('nofall',!fallOn);$('fallb').classList.toggle('on',fallOn);$('fallb').setAttribute('aria-pressed',fallOn);drawFall()}
+$('fallb').onclick=()=>{fallOn=!fallOn;try{localStorage.waterfall=fallOn?'on':'off'}catch(e){}showFall()};
+addEventListener('resize',drawFall);
+
+/* alerts: a station comes on that was not there for ten minutes */
+let al={on:'off',calls:'',sound:false},lastOn=new Map(),lastState=0,audio=null,titleWas='';
+try{al={...al,...JSON.parse(localStorage.alerts||'{}')}}catch(e){}
+const sw=navigator.serviceWorker&&only===null?navigator.serviceWorker.register('sw.js').catch(()=>null):null;
+function chime(){try{audio=audio||new AudioContext();audio.resume();[[880,0],[1175,.18]].forEach(([f,t])=>{const o=audio.createOscillator(),v=audio.createGain(),a=audio.currentTime+t;o.frequency.value=f;o.connect(v);v.connect(audio.destination);v.gain.setValueAtTime(0,a);v.gain.linearRampToValueAtTime(.25,a+.02);v.gain.exponentialRampToValueAtTime(.001,a+.5);o.start(a);o.stop(a+.55)})}catch(e){}}
+async function tell(s){
+  const text=s.mhz.toFixed(3)+' MHz, '+s.sr+' kS'+(s.video?', '+s.video:''),o={body:text,icon:'icon.svg',tag:'on-'+slug(s.call),data:'./?call='+slug(s.call)};
+  if(document.hidden){titleWas=titleWas||document.title;document.title='● '+s.call+' is on the air'}
+  if(al.sound)chime();
+  if(window.Notification&&Notification.permission==='granted'){
+    const r=sw&&await sw.then(()=>navigator.serviceWorker.getRegistration());
+    try{if(r&&r.active)await r.showNotification(s.call+' is on the air',o);else new Notification(s.call+' is on the air',o).onclick=()=>focus()}catch(e){}}
+}
+function heard(){
+  const now=Date.now(),fresh=now-lastState>30000;lastState=now;              // just opened, or away for a while: these are not news
+  if(state.problem)return;
+  const want=al.calls.split(/[\s,;]+/).map(slug).filter(Boolean);
+  for(const s of state.stations){const k=slug(s.call||'');if(!k)continue;const was=lastOn.get(k);lastOn.set(k,now);
+    if(fresh||al.on==='off'||(was&&now-was<600000))continue;
+    if(al.on==='any'||want.some(w=>k===w||k.startsWith(w+'-')))tell(s)}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&titleWas){document.title=titleWas;titleWas=''}});
+function showAlerts(){
+  document.querySelector('input[name=al][value="'+al.on+'"]').checked=true;$('alcalls').value=al.calls;$('alcalls').disabled=al.on!=='some';$('alsound').checked=al.sound;$('bell').classList.toggle('on',al.on!=='off');
+  const N=window.Notification;$('alnote').textContent=al.on==='off'?'':!N?'This browser has no notifications: you get the sound, and the callsign in the tab.':
+    N.permission==='denied'?'Notifications are blocked for this site in your browser: allow them, or use the sound.':'It works while this page is open, also behind other windows.';
+}
+function saveAlerts(ask){
+  al={on:document.querySelector('input[name=al]:checked').value,calls:$('alcalls').value.toUpperCase().slice(0,300),sound:$('alsound').checked};try{localStorage.alerts=JSON.stringify(al)}catch(e){}showAlerts();
+  if(ask&&al.on!=='off'&&window.Notification&&Notification.permission==='default')Promise.resolve(Notification.requestPermission()).then(showAlerts);
+}
+for(const i of document.querySelectorAll('input[name=al]'))i.onchange=()=>{saveAlerts(true);if(al.on==='some')$('alcalls').focus()};
+$('alcalls').onchange=()=>saveAlerts();$('alsound').onchange=()=>{saveAlerts();if(al.sound)chime()};
+function openBell(on){$('bellbox').hidden=!on;$('bell').setAttribute('aria-expanded',on);if(on)showAlerts()}
+$('bell').onclick=()=>openBell($('bellbox').hidden);
+addEventListener('pointerdown',e=>{if(!e.target.closest('.bell'))openBell(false)});addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('bellbox').hidden){openBell(false);$('bell').focus()}});
+showAlerts();
 
 /* spectrum: a calm line, with a block in its receiver's colour behind each station */
 const BANDS=[[10492.5,10497,'WIDE & NARROW DATV','WIDE & NARROW','28,139,253'],[10497,10499.5,'NARROW DATV  (333 kS and below)','NARROW','40,222,126']];
@@ -343,19 +475,19 @@ addEventListener('resize',draw);
 
 function connect(){
   if(es)es.close();
-  es=new EventSource('events');
-  es.addEventListener('state',e=>{lastData=Date.now();{const a=state.stations.map(s=>s.call).join();state=JSON.parse(e.data);if(a!==state.stations.map(s=>s.call).join())setTimeout(loadSeen,1500)}render();const l=$('link');l.textContent=state.problem?'● '+state.problem:'● Live';l.classList.toggle('bad',!!state.problem)});
+  es=new EventSource(resting?'events?listen=1':'events');if(!resting)setTimeout(loadFall,300);
+  es.addEventListener('state',e=>{lastData=Date.now();{const a=state.stations.map(s=>s.call).join();state=JSON.parse(e.data);if(a!==state.stations.map(s=>s.call).join())setTimeout(loadSeen,1500)}heard();render();const l=$('link');l.textContent=state.problem?'● '+state.problem:'● Live';l.classList.toggle('bad',!!state.problem)});
   es.addEventListener('spec',e=>{const s=JSON.parse(e.data),b=atob(s.d),n=b.length;if(!shown||shown.length!==n)shown=Float32Array.from({length:n},(_,i)=>b.charCodeAt(i));
-    else for(let i=0;i<n;i++)shown[i]+=.6*(b.charCodeAt(i)-shown[i]);spec=s;draw()});
+    else for(let i=0;i<n;i++)shown[i]+=.6*(b.charCodeAt(i)-shown[i]);spec=s;addFall(s,b);if(!document.hidden)draw()});
   es.addEventListener('full',e=>{let w='';try{w=JSON.parse(e.data).why}catch(x){}pause(w==='address'?'This page is already open several times from your internet connection. Close one of the others, then press RESUME.':'The monitor has as many viewers as it can serve. Please try again in a few minutes.')});
-  es.onerror=()=>{const l=$('link');l.textContent='● Reconnecting…';l.classList.add('bad');if(es&&es.readyState===2){es=null;setTimeout(()=>{if($('pause').hidden)connect()},3000)}};
+  es.onerror=()=>{const l=$('link');l.textContent='● Reconnecting…';l.classList.add('bad');if(es&&es.readyState===2){es=null;setTimeout(()=>{if($('pause').hidden||resting)connect()},3000)}};
 }
-function pause(text){if(es){es.close();es=null}for(const t of tiles.values())t.stop();$('pausetext').textContent=text;$('pause').hidden=false;render();$('resume').focus()}
-$('resume').onclick=()=>{$('pause').hidden=true;lastTouch=Date.now();connect()};
+function pause(text,listen){if(es){es.close();es=null}resting=false;render();resting=!!listen;for(const t of tiles.values())t.stop();$('pausetext').textContent=text;$('pause').hidden=false;$('resume').focus();if(resting)connect()}
+$('resume').onclick=()=>{$('pause').hidden=true;resting=false;lastTouch=Date.now();connect()};
 for(const e of['pointermove','pointerdown','keydown','scroll','touchstart'])addEventListener(e,()=>lastTouch=Date.now(),{passive:true});
-setInterval(()=>{if($('pause').hidden&&idleMs>0&&Date.now()-lastTouch>idleMs)pause('Still watching? The video stopped to save bandwidth.')},5000);
-fetch('about').then(r=>r.json()).then(a=>{$('title').textContent=[a.title,a.station].filter(Boolean).join('  ·  ');document.title=who?who+' · Signal report':a.title;idleMs=a.idle*(who?4:1)*60e3}).catch(()=>{});
-setLayout(layout);connect();
+setInterval(()=>{if($('pause').hidden&&idleMs>0&&Date.now()-lastTouch>idleMs){const a=al.on!=='off';pause('Still watching? The video stopped to save bandwidth.'+(a?' Your alerts stay on.':''),a)}},5000);
+fetch('about').then(r=>r.json()).then(a=>{site=a.station||'';$('title').textContent=[a.title,a.station].filter(Boolean).join('  ·  ');document.title=who?who+' · Signal report':a.title;idleMs=a.idle*(who?4:1)*60e3}).catch(()=>{});
+setLayout(layout);showFall();connect();
 </script>
 </body>
 </html>
