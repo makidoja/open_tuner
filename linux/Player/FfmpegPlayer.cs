@@ -83,7 +83,7 @@ namespace OpenTuner.Linux.Player
             Stop();
             _pipe = pipe;
             _url = null;
-            Start("-fflags nobuffer+discardcorrupt -flags low_delay -probesize 1000000 -analyzeduration 1500000 -f mpegts -i pipe:0", true);
+            Start("-fflags +discardcorrupt -flags low_delay -probesize 1000000 -analyzeduration 1500000 -f mpegts -i pipe:0", true);
             int gen = _gen;
             _feed = new Thread(() => Feed(gen)) { IsBackground = true, Name = "ffmpeg feed RX" + (_rx + 1) };
             _feed.Start();
