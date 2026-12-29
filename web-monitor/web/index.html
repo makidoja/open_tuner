@@ -119,7 +119,7 @@ body.only header,body.only .spec,body.only footer,body.only .seen{display:none}
   <div class="box"><h2 id="rwhen">This time</h2><div class="facts" id="rfacts"></div></div>
   <div class="box"><h2>Times on the air</h2><div class="scroll"><table id="rtable"></table></div></div>
 </section></div>
-<section class="seen" id="seen" hidden><button class="fold" title="Show or hide">Recently seen</button><div class="cards" id="cards"></div></section>
+<section class="seen" id="seen" hidden><button class="fold" title="Show or hide">Recently seen, off the air now</button><div class="cards" id="cards"></div></section>
 <section class="seen" id="busy" hidden><button class="fold" id="busyt" title="Show or hide">Usual activity</button><div class="heat" id="heat"></div><div class="key"><span>0</span><i></i><span id="busymax"></span><span id="busysay"></span></div></section>
 <footer><span id="link" class="bad">● Connecting…</span><span id="count"></span><span id="watch"></span><span id="gear"></span>
 <span style="margin-left:auto">DATV-OT by M0CKE · receiver based on <a href="https://on-air.dev" rel="noopener">OnAir</a> by Kristijonas Adomaitis</span></footer>
@@ -206,6 +206,7 @@ class Tile{
     this.mer.b.textContent='MER '+f(s.mer)+' dB';this.mer.f.style.width=Math.max(0,Math.min(100,(s.mer||0)*5))+'%';
     this.mar.b.textContent='Margin '+f(s.margin)+' dB';this.mar.f.style.width=Math.max(0,Math.min(100,(s.margin||0)/15*100))+'%';
     this.line.textContent=[s.sr+' kS',s.modcod,s.video,s.audio].filter(Boolean).join('  ·  ');
+    if(this.low&&quality==='hd'&&!forceEco)this.line.append(el('span','','  ·  shown in ECO'));
     if(s.beacon>=OVER)this.line.append(el('span','over','  ·  '+Math.round(s.beacon)+' dB over the beacon'));
     this.snd.style.visibility=this.vol.style.visibility=s.audio?'':'hidden';
     this.text(s.text||'');
@@ -223,7 +224,7 @@ class Tile{
     }else{this.v.src=url.replace('master',forceEco?'eco':quality);this.v.play().catch(()=>{})}
   }
   setLevel(){if(!this.h||!this.h.levels.length)return;   // hls.js keeps levels in order of bit rate: ECO first
-    const n=(forceEco||quality==='eco')?0:this.h.levels.length-1;if(this.h.nextLevel!==n)this.h.nextLevel=n}
+    const n=(forceEco||quality==='eco'||this.low)?0:this.h.levels.length-1;if(this.h.nextLevel!==n)this.h.nextLevel=n}
   stop(){this.sid=null;if(this.h){const h=this.h;this.h=null;h.destroy()}this.v.removeAttribute('src');this.v.load()}
 }
 function setSound(rx){soundOn=rx;for(const t of tiles.values()){const on=t.rx===rx;t.v.muted=!on;if(on){t.v.volume=volume;t.vol.value=Math.round(volume*100)}t.vol.classList.toggle('on',on);t.snd.classList.toggle('sound',on);t.snd.setAttribute('aria-pressed',on)}}
@@ -262,7 +263,7 @@ function render(){
 function showQuality(){const eco=forceEco||quality==='eco';$('eco').classList.toggle('on',eco);$('hd').classList.toggle('on',!eco);
   $('eco').setAttribute('aria-pressed',eco);$('hd').setAttribute('aria-pressed',!eco);
   $('hd').disabled=forceEco;$('hd').title=forceEco?'Many viewers now: everyone gets the ECO picture':'720 lines';$('eco').title='360 lines, about a quarter of the data'}
-function setQuality(q){quality=q;try{localStorage.quality=q}catch(e){}for(const t of tiles.values())t.setLevel();showQuality()}
+function setQuality(q){quality=q;room=8;fit();try{localStorage.quality=q}catch(e){}for(const t of tiles.values())t.setLevel();showQuality()}
 function setLayout(l){layout=l;for(const k of['1x6','2x4','3x3','4x2'])document.body.classList.toggle('l'+k,l===k);
   for(const[id,k]of[['auto','auto'],['l1x6','1x6'],['l2x4','2x4'],['l3x3','3x3'],['l4x2','4x2']]){$(id).classList.toggle('on',l===k);$(id).setAttribute('aria-pressed',l===k)}render();draw()}
 for(const[id,k]of[['auto','auto'],['l1x6','1x6'],['l2x4','2x4'],['l3x3','3x3'],['l4x2','4x2']])$(id).onclick=()=>{try{localStorage.layout=k}catch(e){}setLayout(k)};
@@ -271,6 +272,21 @@ addEventListener('keydown',e=>{const t=[...tiles.values()].find(t=>document.full
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();t.nudge(e.key==='ArrowUp'?.05:-.05)}else if(e.key==='m'||e.key==='M'){t.snd.click();t.tell()}});
 $('chat').onclick=()=>{const w=440,h=Math.min(820,screen.availHeight-80),x=Math.max(0,(screen.availLeft||0)+screen.availWidth-w-16);
   const c=open('https://eshail.batc.org.uk/wb/chat/','batcchat','popup,width='+w+',height='+h+',left='+x+',top=40');if(c)c.focus()};
+// A computer can only show so many HD pictures at once. When it leaves frames out, the last pictures go to ECO, two at a
+// time, until it keeps up. The one in full screen stays HD. A press on HD tries all of them again.
+let room=8,late=0,counted=new Map(),settle=0;
+function fit(){let n=0;for(const[,t]of[...tiles].sort((a,b)=>a[0]-b[0])){const big=document.fullscreenElement===t.view,low=!big&&n>=room;if(!low)n++;if(t.low!==low){t.low=low;t.setLevel()}}return n}
+setInterval(()=>{
+  const now=Date.now(),hd=fit();
+  if(document.hidden||quality==='eco'||forceEco||resting){settle=now+8000;late=0}
+  let all=0,lost=0;
+  for(const[rx,t]of tiles){const q=t.v.getVideoPlaybackQuality&&t.v.getVideoPlaybackQuality(),was=counted.get(rx);if(!q)continue;
+    if(was&&was[2]===t.sid&&q.totalVideoFrames>=was[0]){all+=q.totalVideoFrames-was[0];lost+=q.droppedVideoFrames-was[1]}else settle=Math.max(settle,now+7000);counted.set(rx,[q.totalVideoFrames,q.droppedVideoFrames,t.sid])}
+  if(now<settle||all<40){return}
+  late=lost>all*.06?late+1:0;
+  if(late>=2&&hd>0){room=Math.max(0,hd-2);late=0;settle=now+9000;fit()}
+},3000);
+document.addEventListener('fullscreenchange',()=>{settle=Date.now()+8000;fit()});
 $('hd').onclick=()=>setQuality('hd');$('eco').onclick=()=>setQuality('eco');
 
 /* who was on, and one station's signal report */
