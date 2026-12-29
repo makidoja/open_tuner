@@ -27,7 +27,7 @@ DEFAULTS = {
     "listen": 18090,
     "source": "127.0.0.1:18080",         # the home end of the tunnel
     "max_viewers": 40,
-    "max_per_address": 4,                # pages open at once from one address
+    "max_per_address": 10,               # pages open at once from one address
     "eco_above_viewers": 10,             # more viewers than this: everyone gets the ECO picture
     "idle_minutes": 15,
     "cache_mb": 128,
@@ -116,14 +116,16 @@ class Feed:
 
     def enter(self, ip):
         with self.cond:
-            if self.viewers >= self.conf["max_viewers"] or self.per_ip[ip] >= self.conf["max_per_address"]:
-                return False
+            if self.viewers >= self.conf["max_viewers"]:
+                return "viewers"
+            if self.per_ip.get(ip, 0) >= self.conf["max_per_address"]:
+                return "address"
             self.viewers += 1
             self.per_ip[ip] += 1
             self.last_viewer = time.monotonic()
             self.state_no += 1
             self.cond.notify_all()
-            return True
+            return ""
 
     def leave(self, ip):
         with self.cond:
@@ -258,7 +260,7 @@ class Web(BaseHTTPRequestHandler):
     def _events(self):
         # Only the web server on this machine can connect, so its header can be believed.
         ip = self.headers.get("X-Real-IP") or self.client_address[0]
-        joined = FEED.enter(ip)
+        refused = FEED.enter(ip)
         self.close_connection = True
         try:
             self.send_response(200)
@@ -266,8 +268,8 @@ class Web(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
-            if not joined:
-                self.wfile.write(b"event: full\ndata: {}\n\n")
+            if refused:
+                self.wfile.write(b'event: full\ndata: {"why": "%s"}\n\n' % refused.encode())
                 return
             state_no, spec_no, sent = -1, 0, 0.0
             while True:
@@ -286,7 +288,7 @@ class Web(BaseHTTPRequestHandler):
                     self.wfile.write(out.encode())
                     self.wfile.flush()
         finally:
-            if joined:
+            if not refused:
                 FEED.leave(ip)
 
 

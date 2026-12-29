@@ -176,7 +176,7 @@ class Tile{
   say(t){this.msg.textContent=t;this.msg.style.display=''}
   update(s){
     const name=s.call||'Unknown station',key=slug(s.call||'');
-    if(this.shownName!==name){this.shownName=name;if(key&&!who&&only===null){const a=el('a','',name);a.href='?call='+key;a.target='_blank';a.rel='noopener';this.call.replaceChildren(a)}else this.call.textContent=name}
+    if(this.shownName!==name){this.shownName=name;if(key&&!who&&only===null){const a=el('a','',name);a.href='?call='+key;this.call.replaceChildren(a)}else this.call.textContent=name}
     this.call.title=(key&&!who?'Signal report of '+name:'')+(s.provider?(key&&!who?' · ':'')+s.provider:'');
     this.badge.textContent=s.fading?'FADING':'LOCKED';this.badge.classList.toggle('fade',s.fading);
     this.freq.replaceChildren(document.createTextNode(s.mhz.toFixed(3)+' '),el('small','','MHz'));
@@ -223,7 +223,7 @@ function render(){
   let e=box.querySelector('.empty');
   if(!n){if(!e){e=el('div','empty');e.append(el('strong'),el('span'));box.append(e)}
     const[a,b]=state.problem?['The receiver is off line',state.problem+'. It comes back by itself.']:
-      who?[who+' is not on the air','This page shows it as soon as it comes on.'+(rep&&rep.visits.length?' It was last here '+ago(rep.now-rep.visits[0].end)+'.':'')]:
+      who&&!es?['Not connected','']:who?[who+' is not on the air','This page shows it as soon as it comes on.'+(rep&&rep.visits.length?' It was last here '+ago(rep.now-rep.visits[0].end)+'.':'')]:
       only!==null?['This station has gone','Close this window, or leave it open for the next one on this receiver.']:
       ['No stations on the air','Each one appears here by itself when it starts transmitting.'];
     e.firstChild.textContent=a;e.lastChild.textContent=b}
@@ -347,10 +347,10 @@ function connect(){
   es.addEventListener('state',e=>{lastData=Date.now();{const a=state.stations.map(s=>s.call).join();state=JSON.parse(e.data);if(a!==state.stations.map(s=>s.call).join())setTimeout(loadSeen,1500)}render();const l=$('link');l.textContent=state.problem?'● '+state.problem:'● Live';l.classList.toggle('bad',!!state.problem)});
   es.addEventListener('spec',e=>{const s=JSON.parse(e.data),b=atob(s.d),n=b.length;if(!shown||shown.length!==n)shown=Float32Array.from({length:n},(_,i)=>b.charCodeAt(i));
     else for(let i=0;i<n;i++)shown[i]+=.6*(b.charCodeAt(i)-shown[i]);spec=s;draw()});
-  es.addEventListener('full',()=>pause('The monitor has as many viewers as it can serve. Please try again in a few minutes.'));
+  es.addEventListener('full',e=>{let w='';try{w=JSON.parse(e.data).why}catch(x){}pause(w==='address'?'This page is already open several times from your internet connection. Close one of the others, then press RESUME.':'The monitor has as many viewers as it can serve. Please try again in a few minutes.')});
   es.onerror=()=>{const l=$('link');l.textContent='● Reconnecting…';l.classList.add('bad');if(es&&es.readyState===2){es=null;setTimeout(()=>{if($('pause').hidden)connect()},3000)}};
 }
-function pause(text){if(es){es.close();es=null}for(const t of tiles.values())t.stop();$('pausetext').textContent=text;$('pause').hidden=false;$('resume').focus()}
+function pause(text){if(es){es.close();es=null}for(const t of tiles.values())t.stop();$('pausetext').textContent=text;$('pause').hidden=false;render();$('resume').focus()}
 $('resume').onclick=()=>{$('pause').hidden=true;lastTouch=Date.now();connect()};
 for(const e of['pointermove','pointerdown','keydown','scroll','touchstart'])addEventListener(e,()=>lastTouch=Date.now(),{passive:true});
 setInterval(()=>{if($('pause').hidden&&idleMs>0&&Date.now()-lastTouch>idleMs)pause('Still watching? The video stopped to save bandwidth.')},5000);

@@ -62,7 +62,7 @@ chmod 755 $APP $APP/web $CONF; chmod 644 $APP/web/*; chmod 755 $APP/relay.py
   "title": "QO-100 Wideband Monitor",
   "station": "M0CKE",
   "max_viewers": 40,
-  "max_per_address": 4,
+  "max_per_address": 10,
   "eco_above_viewers": 10,
   "idle_minutes": 15
 }
