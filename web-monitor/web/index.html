@@ -60,6 +60,9 @@ h2{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px}
 .card .pic{width:112px;aspect-ratio:16/9;flex:none;background:#000;display:grid;place-items:center;color:var(--muted);font-size:11px;align-self:center}.pic img{width:100%;height:100%;object-fit:contain;display:block}
 .card>div:last-child{padding:6px 8px 6px 0;min-width:0;flex:1}.card strong{display:flex;gap:8px;font-size:14px;font-weight:600;line-height:1.3}.card strong span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card strong em{font-style:normal;font-weight:400;font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap}
 .card p{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold{display:flex;align-items:center;gap:7px;background:none;border:0;padding:0;margin:0 0 8px;color:var(--muted);font-size:12px;font-weight:600;text-align:left}.fold:hover{color:var(--text)}.fold::before{content:"";width:0;height:0;border:4px solid transparent;border-top:6px solid;border-bottom:0;flex:none}
+.seen.shut>:not(.fold){display:none}.seen.shut{padding:8px 14px}.seen.shut .fold{margin:0}.seen.shut .fold::before{border:4px solid transparent;border-left:6px solid;border-right:0}
+.bare .seen,body.l4x2 #busy,body.l1x6 #busy{display:none}
 /* usual activity */
 .heat{display:grid;grid-template-columns:34px repeat(24,minmax(0,1fr));gap:2px;max-width:900px;font-size:11px;color:var(--muted)}.heat i{height:16px;border-radius:2px;background:var(--panel)}.heat i.none{background:none;border:1px solid var(--surface2)}.heat span{line-height:16px;white-space:nowrap}
 .key{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted);font-size:12px;flex-wrap:wrap}.key i{width:120px;height:8px;border-radius:2px;background:linear-gradient(90deg,#0f2740,#1c62ad,#6db8ff,#e6f3ff)}
@@ -116,8 +119,8 @@ body.only header,body.only .spec,body.only footer,body.only .seen{display:none}
   <div class="box"><h2 id="rwhen">This time</h2><div class="facts" id="rfacts"></div></div>
   <div class="box"><h2>Times on the air</h2><div class="scroll"><table id="rtable"></table></div></div>
 </section></div>
-<section class="seen" id="seen" hidden><h2>Recently seen</h2><div class="cards" id="cards"></div></section>
-<section class="seen" id="busy" hidden><h2 id="busyt">Usual activity</h2><div class="heat" id="heat"></div><div class="key"><span>0</span><i></i><span id="busymax"></span><span id="busysay"></span></div></section>
+<section class="seen" id="seen" hidden><button class="fold" title="Show or hide">Recently seen</button><div class="cards" id="cards"></div></section>
+<section class="seen" id="busy" hidden><button class="fold" id="busyt" title="Show or hide">Usual activity</button><div class="heat" id="heat"></div><div class="key"><span>0</span><i></i><span id="busymax"></span><span id="busysay"></span></div></section>
 <footer><span id="link" class="bad">● Connecting…</span><span id="count"></span><span id="watch"></span><span id="gear"></span>
 <span style="margin-left:auto">DATV-OT by M0CKE · receiver based on <a href="https://on-air.dev" rel="noopener">OnAir</a> by Kristijonas Adomaitis</span></footer>
 <div id="pause" hidden><div><p id="pausetext"></p><button id="resume" class="on">RESUME</button></div></div>
@@ -139,6 +142,7 @@ let wantSound=null;
   if(q.has('layout'))layout=q.get('layout').replace(/[^0-9a-z]+/g,'x');
   if(['hd','eco'].includes(q.get('quality')))quality=q.get('quality');
   if(['on','off'].includes(q.get('text')))ticker=q.get('text')==='on';
+  if(q.get('panels')==='off')document.body.classList.add('bare');
   const n=parseFloat(q.get('volume'));if(n>0&&n<=100)volume=n/100;
   const a=(q.get('sound')||'').replace(/^rx/,'');if(/^[a-h]$/.test(a))wantSound=a.charCodeAt(0)-97}
 if(!['1x6','2x4','3x3','4x2'].includes(layout)||only!==null||who)layout='auto';
@@ -329,6 +333,12 @@ function plot(c=$('rplot'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||
 if(who){$('all').hidden=false;$('all').onclick=()=>location.href=location.pathname;setInterval(loadReport,5000);setTimeout(loadReport,300)}
 setInterval(loadSeen,30000);setTimeout(loadSeen,800);document.addEventListener('visibilitychange',()=>{loadSeen();loadReport();loadBusy();if(!document.hidden){draw();drawFall()}});
 
+// Each section folds away under its title, and stays as this browser left it.
+for(const b of document.querySelectorAll('.fold')){const box=b.parentNode,key='shut-'+box.id;
+  const set=on=>{box.classList.toggle('shut',on);b.setAttribute('aria-expanded',!on)};
+  let on=false;try{on=localStorage[key]==='1'}catch(e){}set(on);
+  b.onclick=()=>{on=!on;set(on);try{localStorage[key]=on?'1':'0'}catch(e){}}}
+
 /* a picture of the report, to keep or to pass on */
 let site='';
 $('save').onclick=async()=>{
@@ -359,12 +369,12 @@ async function loadBusy(){
   let d;try{const a=await fetch('busy.json');if(!a.ok)throw 0;d=await a.json()}catch(e){return}
   const sum=new Float64Array(168),sec=new Float64Array(168);let all=0;
   for(const[h,t,n]of d.hours){const w=new Date(h*3600e3),k=((w.getDay()+6)%7)*24+w.getHours();sum[k]+=n*t;sec[k]+=t;all+=t}
-  if(!all)return;
+  if(all<86400)return;                                        // a day of it, or it says nothing
   const v=[...sum].map((x,i)=>sec[i]>=600?x/sec[i]:null),top=Math.max(1,...v.filter(x=>x!=null)),D=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],box=$('heat'),out=[el('span')];
   for(let h=0;h<24;h++)out.push(el('span','',h%3?'':h));
   for(let k=0;k<7;k++){out.push(el('span','',D[k]));for(let h=0;h<24;h++){const x=v[k*24+h],c=el('i',x==null?'none':'');c.title=D[k]+' '+h+':00–'+(h+1)+':00: '+(x==null?'not watched yet':x.toFixed(1)+' stations on average');if(x!=null)c.style.background=ramp(x/top);out.push(c)}}
   box.replaceChildren(...out);const days=all/86400,best=v.reduce((a,x,i)=>x!=null&&(a<0||x>v[a])?i:a,-1);
-  $('busyt').textContent='Usual activity'+(days<14?' (learning: '+(days<1?Math.max(1,Math.round(days*24))+' h':Math.round(days)+(Math.round(days)===1?' day':' days'))+' watched so far)':'');
+  $('busyt').textContent='Usual activity'+(days<14?' (learning: '+Math.floor(days)+(days<2?' day':' days')+' watched so far)':'');
   $('busymax').textContent=top.toFixed(1)+' stations at once, on average';
   $('busysay').textContent=best>=0&&v[best]>0?'Busiest: '+D[Math.floor(best/24)]+' '+(best%24)+':00–'+(best%24+1)+':00':'';$('busy').hidden=false;
 }

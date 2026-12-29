@@ -70,6 +70,7 @@ Add these to the address, in any mix: `?layout=4x2&quality=hd`
 | `layout=` | `auto`, `1x6`, `2x4`, `3x3`, `4x2` |
 | `quality=` | `hd`, `eco` |
 | `text=` | `on`, `off`: the stations' texts |
+| `panels=` | `off`: without the lists under the pictures |
 | `sound=` | `a` to `h`: that receiver's sound. The browser must allow sound without a click |
 | `volume=` | 1 to 100 |
 | `rx=` | 0 to 7: only that receiver, without the rest of the page |
