@@ -24,6 +24,7 @@ import queue
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,7 @@ import av1ts
 import calibrate
 import finder
 import gain
+import seen
 from tsinfo import TsInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,6 +65,8 @@ DEFAULTS = {
     "max_viewers": 50,
     "eco_above_viewers": 20,             # more viewers than this: everyone gets the ECO picture
     "idle_minutes": 15,                  # a page left alone this long stops its video
+    "seen_days": 30,                     # how long stations stay listed as seen, with a still; 0 = no list
+    "seen_ignore": [],                   # callsigns never listed (./monitor.py --forget CALL adds one)
     "encoder": "auto",                   # auto, vaapi (Intel / AMD), nvenc, x264
     "hd_kbps": 1500,
     "eco_kbps": 400,
@@ -453,6 +457,7 @@ class Receiver:
         # 25, 33 and 35 kS are close together: all three.
         self.rates = order[:3] if track.width < 45 else order[:2] if track.width < 80 else [order[0], order[1], order[0], order[2]]
         self.no_audio = self.no_gpu = False
+        self.shot, self.shot_of = None, None               # a few seconds of it, for a still
         self.sample = None                                 # its stream is being recorded, for finding out what is wrong
         self.sampled = False
         self.failed = 0                                    # pictures that never came, one after another
@@ -528,7 +533,18 @@ class Receiver:
         except OSError as e:
             log("%s: no recording: %s" % (self.name, e))
 
+    def note(self, s, now):
+        """For the list of stations seen: its readings, and now and then a still."""
+        book = self.mon.seen
+        if self.shot is not None and (now - self.shot_at > (24 if self.sr <= 66 else 11) or len(self.shot) > 8000000):
+            ts, self.shot = bytes(self.shot), None
+            if self.info.video_pid and self.info.video not in self.mon.enc.no_decoder:
+                book.still(self.shot_of, ts, self.info.video, (self.info.video_pid, self.info.audio_pid), self.info.audio)
+        if book.note(self.n, s, now) and self.shot is None:
+            self.shot_of, self.shot_at, self.shot = book.asked(self.n, now), now, bytearray()
+
     def release(self, why):
+        self.shot = None
         self._save_sample()
         self._halt()
         self.mon.cap.clear(self.n)
@@ -560,6 +576,8 @@ class Receiver:
                     self.video.feed(d)
             if self.sample is not None:
                 self.sample += d
+            if self.shot is not None:
+                self.shot += d
 
     def _read_status(self, p):
         for line in iter(p.stderr.readline, b""):
@@ -805,6 +823,12 @@ class Monitor:
         self.last_viewer = 0.0
         self.state_msg = json.dumps({"stations": []})
         self.pc = this_pc()
+        self.seen = None
+        if conf["seen_days"] > 0:
+            try:                                           # a recording played for a test leaves nothing behind
+                self.seen = seen.Seen(os.path.join(work if file else CONF_DIR, "seen"), conf["seen_days"], conf["seen_ignore"])
+            except (OSError, sqlite3.Error) as e:
+                log("No list of the stations seen: %s" % e)
         self.last_spec = self.shown_at = 0.0
         self.known = []
         self.reported = time.time() - 30
@@ -1023,7 +1047,17 @@ class Monitor:
         return " · ".join(x for x in (str(c["antenna"]), self.cap.sdr, self.pc) if x)
 
     def _publish_state(self, now):
-        shown = [s for s in (r.state(now) for r in self.rx) if s]
+        shown = []
+        for r in self.rx:
+            s = r.state(now)
+            if s:
+                shown.append(s)
+                if self.seen:
+                    try:
+                        r.note(s, now)
+                    except sqlite3.Error as e:             # a full disk must not stop the monitor
+                        log("The list of the stations seen stops: %s" % e)
+                        self.seen = None
         full = all(r.track for r in self.rx)
         marks = [{"mhz": round(t.mhz, 3), "sr": finder.rate_order(t.width)[0]}
                  for t in self.tracks if t.rx is None and full and now - t.first >= 3 and now >= t.retry_at]
@@ -1049,6 +1083,11 @@ class Monitor:
                 r.p.kill()
             if r.video:
                 r.video.stop()
+        if self.seen:
+            try:
+                self.seen.close()
+            except sqlite3.Error:
+                pass
 
 
 # -------------------------------------------------------------------- the web server
@@ -1057,6 +1096,7 @@ MON = None
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/hls.js": ("hls.light.min.js", "text/javascript"),
          "/icon.svg": ("icon.svg", "image/svg+xml")}
 MEDIA = re.compile(r"^/live/(\d+)/(master\.m3u8|(?:hd|eco)\.m3u8|(?:hd|eco)_\d+\.ts)$")
+SEEN = re.compile(r"^/seen(?:\.json|/([A-Z0-9-]{1,32})\.json|/(\d{1,9})\.jpg)$")
 
 
 class Web(BaseHTTPRequestHandler):
@@ -1096,6 +1136,8 @@ class Web(BaseHTTPRequestHandler):
                                           "idle": c["idle_minutes"]}).encode(), "application/json", "no-cache")
         if path == "/events":
             return self._events()
+        if path.startswith("/seen"):
+            return self._seen(path)
         m = MEDIA.match(path)
         if m:
             try:
@@ -1107,6 +1149,20 @@ class Web(BaseHTTPRequestHandler):
             return self._send(body, "application/vnd.apple.mpegurl" if lists else "video/mp2t",
                               "no-cache" if lists else "public, max-age=60")
         self.send_error(404)
+
+    def _seen(self, path):
+        """Who was on: /seen.json, /seen/CALL.json, /seen/number.jpg."""
+        m, book = SEEN.match(path), MON.seen
+        if not m or not book:
+            return self.send_error(404)
+        try:
+            if m[2]:
+                with open(book.still_path(m[2]), "rb") as f:
+                    return self._send(f.read(), "image/jpeg", "public, max-age=300")
+            data = book.report(m[1]) if m[1] else book.recent()
+        except (OSError, sqlite3.Error):
+            return self.send_error(404)
+        self._send(json.dumps(data).encode(), "application/json", "no-cache")
 
     def _events(self):
         with MON.cond:
@@ -1150,6 +1206,7 @@ def main():
     ap.add_argument("--lnb-error-khz", type=float, help="start from this LNB error (normally learned by itself)")
     ap.add_argument("--calibrate", action="store_true", help="measure the SDR's own passband, once (a minute)")
     ap.add_argument("--best-gain", action="store_true", help="find the SDR gain that receives best and save it")
+    ap.add_argument("--forget", metavar="CALL", help="remove a station from the list of stations seen, for good")
     args = ap.parse_args()
     global HOME_MHZ
     if args.file:
@@ -1160,6 +1217,11 @@ def main():
     if not os.path.exists(path):
         save_json(path, conf)
         log("Settings written to " + path)
+    if args.forget:
+        n = seen.forget(os.path.join(CONF_DIR, "seen"), args.forget)
+        conf["seen_ignore"] = sorted(set(conf["seen_ignore"]) | {seen.slug(args.forget)})
+        save_json(path, conf)
+        return print("%s: %d entries removed, and none will be added after the next start:  systemctl --user restart datv-ot-web" % (args.forget, n))
     lnb = float(load_json(os.path.join(CONF_DIR, "lnb.json"), {}).get("lnb_error_khz", 0.0))
     if args.best_gain:
         return gain.run(conf, tool("soapy_rx.py"), lnb, path)

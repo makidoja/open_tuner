@@ -35,6 +35,7 @@ DEFAULTS = {
 PAGES = {"/": ("index.html", "text/html; charset=utf-8"), "/hls.js": ("hls.light.min.js", "text/javascript"),
          "/icon.svg": ("icon.svg", "image/svg+xml")}
 MEDIA = re.compile(r"^/live/\d+/(master\.m3u8|(?:hd|eco)\.m3u8|(?:hd|eco)_\d+\.ts)$")
+SEEN = re.compile(r"^/seen(?:\.json|/[A-Z0-9-]{1,32}\.json|/\d{1,9}\.jpg)$")
 OFFLINE = {"stations": [], "waiting": [], "problem": "No connection to the receiver"}
 
 
@@ -75,7 +76,7 @@ class Media:
                     if path in self.items:
                         self.size -= len(self.items.pop(path)[0] or b"")
                     # A missing file is remembered briefly too: a crowd asking for it asks home once.
-                    keep = 1.0 if body is None else 0.7 if lists else 60.0
+                    keep = 1.0 if body is None else 0.7 if lists else 4.0 if path.endswith(".json") else 60.0
                     self.items[path] = (body, time.monotonic() + keep)
                     self.size += len(body or b"")
                     while self.size > self.limit or len(self.items) > 4000:
@@ -246,6 +247,12 @@ class Web(BaseHTTPRequestHandler):
             lists = path.endswith(".m3u8")
             return self._send(body, "application/vnd.apple.mpegurl" if lists else "video/mp2t",
                               "no-cache" if lists else "public, max-age=60")
+        if SEEN.match(path):                               # who was on, their readings and stills
+            body = FILES.get(path) if FEED.viewers else None
+            if body is None:
+                return self.send_error(404)
+            still = path.endswith(".jpg")
+            return self._send(body, "image/jpeg" if still else "application/json", "public, max-age=300" if still else "no-cache")
         self.send_error(404)
 
     def _events(self):

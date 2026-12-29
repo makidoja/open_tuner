@@ -73,11 +73,20 @@ Add these to the address, in any mix: `?layout=4x2&quality=hd`
 | `sound=` | `a` to `h`: that receiver's sound. The browser must allow sound without a click |
 | `volume=` | 1 to 100 |
 | `rx=` | 0 to 7: only that receiver, without the rest of the page |
+| `call=` | a callsign: its signal report |
 
 ## A station's text
 
 A station that sends a programme guide (EIT, present event; DATV-TX's EIT tab makes one) gets a TXT mark, and its title
 and text run under the picture. A click on TXT hides or shows them, for that viewer.
+
+## Recently seen, and signal reports
+
+The page lists who was on, with the best MER and a small still. A click on a callsign, or `?call=M0CKE` in the address,
+opens that station's signal report: MER and margin now and over the last 30 minutes, and its earlier times on the air.
+It is kept in `~/.config/datv-ot-web/seen` for `"seen_days"` days (30; 0 = no list at all; the readings for the graph one day).
+
+`./monitor.py --forget CALL`, then a restart, removes a station and does not list it again.
 
 ## Recordings for fault-finding
 
