@@ -47,7 +47,7 @@ main{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,1),minmax(0,1f
 .meter b{font-weight:600;font-size:12.5px;white-space:nowrap}.bar{height:8px;background:var(--surface2);border-radius:2px;overflow:hidden;margin-top:3px}
 .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .5s}.bar.m i{background:var(--green)}
 .line{grid-column:2/4;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.empty{grid-column:1/-1;text-align:center;padding:56px 16px;color:var(--muted)}.none{color:var(--muted);font-weight:400;opacity:.5}.empty.last{padding:0 0 18px;position:relative;overflow:hidden}.empty .still{display:block;width:100%;background:#000;margin-bottom:16px}.empty .still[hidden]{display:none}.empty .still img{display:block;width:100%;max-width:100%;margin:0 auto}.empty .still b{position:absolute;left:10px;top:10px;padding:3px 9px;border-radius:3px;background:rgba(8,16,26,.85);color:var(--text);font-size:12px;font-weight:600}
+.empty{grid-column:1/-1;text-align:center;padding:56px 16px;color:var(--muted)}.none{color:var(--muted);font-weight:400;opacity:.5}.picked{grid-column:1/-1;background:var(--surface);border-radius:4px;overflow:hidden;position:relative}.picked .still{margin:0}#rtable tr.pic{cursor:pointer}#rtable tr.pic:hover td{background:rgba(255,255,255,.04)}#rtable tr.sel td,#rtable tr.sel:hover td{background:rgba(31,143,255,.18)}#rtable td button{all:unset;cursor:pointer;color:#62b0ff}#rtable td button:hover{text-decoration:underline}#rtable td button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.empty.last{padding:0 0 18px;position:relative;overflow:hidden}.still{display:block;width:100%;background:#000;margin-bottom:16px}.still[hidden]{display:none}.still img{display:block;width:100%;max-width:100%;margin:0 auto}.still b{position:absolute;left:10px;top:10px;padding:3px 9px;border-radius:3px;background:rgba(8,16,26,.85);color:var(--text);font-size:12px;font-weight:600}
 .empty strong{display:block;color:var(--text);font-size:18px;font-weight:600;margin-bottom:6px}
 footer{display:flex;gap:6px 18px;flex-wrap:wrap;padding:8px 14px;color:var(--muted);font-size:12px}footer a{color:var(--muted)}footer #link{color:var(--green)}footer #link.bad{color:var(--amber)}
 #pause{position:fixed;inset:0;background:rgba(7,17,29,.88);display:grid;place-items:center;z-index:9;text-align:center}#pause[hidden]{display:none}
@@ -256,6 +256,7 @@ function render(){
       ['No stations on the air','Each one appears here by itself when it starts transmitting.'];
     e.querySelector('strong').textContent=a;e.lastChild.textContent=b;lastPicture(e,who&&es&&!state.problem)}
   else if(e)e.remove();
+  if(who){let k=box.querySelector('.picked');const show=n&&picked();if(show&&!k)box.append(k=el('div','picked'));if(k){if(show)lastPicture(k,true);else k.remove()}}
   if(who)showReport();
   if(state.eco!==forceEco){forceEco=!!state.eco;for(const t of tiles.values())t.setLevel()}
   showQuality();
@@ -299,14 +300,18 @@ const db=x=>x==null?'—':x.toFixed(1);
 const when=t=>new Date(t*1000).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 let rep=null,seenT=0;
 // Where the live picture would be: the last one of the station, marked as such.
-function lastPicture(e,show){const v=show&&rep&&rep.visits.find(v=>v.still);let p=e.querySelector('.still');
+// Or the one of the time on the air that was clicked in the list.
+let pick=null,goTo=false;
+function toPicture(){const q=document.querySelector('.still');if(goTo&&q&&!q.hidden){goTo=false;q.parentNode.scrollIntoView({behavior:'smooth',block:innerWidth<=1000?'start':'nearest'})}}
+const picked=()=>rep&&rep.visits.find(v=>v.id===pick&&v.still);
+function lastPicture(e,show){const v=show&&rep&&(picked()||rep.visits.find(v=>v.still));let p=e.querySelector('.still');
   if(!v){if(p)p.remove();e.classList.remove('last');return}
   const id=v.id+'?'+v.still;
   if(!p||p.dataset.id!==id){if(p)p.remove();p=el('div','still');p.dataset.id=id;const i=el('img');i.alt='The last picture of '+who;
-    i.onload=()=>{i.style.width=i.naturalWidth<500?'min(100%,640px)':'';e.classList.add('last');p.hidden=false};
+    i.onload=()=>{i.style.width=i.naturalWidth<500?'min(100%,640px)':'';e.classList.add('last');p.hidden=false;toPicture()};
     i.onerror=()=>{if(i.src.includes('-l.jpg'))i.src='seen/'+v.id+'.jpg?'+v.still};      // one from before there were large ones
     p.hidden=true;p.append(i,el('b'));e.prepend(p);i.src='seen/'+v.id+'-l.jpg?'+v.still}
-  p.querySelector('b').textContent='LAST PICTURE · '+ago(rep.now-v.still)}
+  p.querySelector('b').textContent=v.id===pick?'PICTURE FROM '+when(v.still).toUpperCase():'LAST PICTURE · '+ago(rep.now-v.still)}
 async function loadSeen(){
   if(only!==null||document.hidden||!es)return;
   let d;try{const a=await fetch('seen.json');if(!a.ok)throw 0;d=await a.json()}catch(e){return}
@@ -325,8 +330,16 @@ async function loadReport(){
   const v=rep.visits[0],f=$('rfacts');$('rwhen').textContent=v&&v.on?'This time':'Last time';
   f.replaceChildren(...(!v?[]:[[db(v.best)+' dB','best MER'],[db(v.worst)+' dB','lowest MER'],[db(v.mean)+' dB','average MER'],[lasted(v.end-v.start),'on the air'],[v.mhz.toFixed(3),'MHz'],[v.sr+' kS',v.modcod],[v.video||'no picture',v.audio||'no sound']])
     .map(([b,t])=>{const d=el('div');d.append(el('b','',b),el('span','',t));return d}));
+  visits();
+}
+function visits(){
+  const had=$('rtable').contains(document.activeElement)&&document.activeElement.dataset.id;
   const row=(tag,c)=>{const t=el('tr');c.forEach((x,i)=>t.append(el(tag,i>1&&i<6&&i!==4?'n':'',x)));return t};
-  $('rtable').replaceChildren(row('th',['When','For','MHz','kS','Mode','Best MER','Picture']),...rep.visits.map(v=>row('td',[when(v.start),lasted(v.end-v.start),v.mhz.toFixed(3),v.sr,v.modcod,db(v.best),v.video])));
+  $('rtable').replaceChildren(row('th',['When','For','MHz','kS','Mode','Best MER','Picture']),...rep.visits.map(v=>{const t=row('td',[v.still?null:when(v.start),lasted(v.end-v.start),v.mhz.toFixed(3),v.sr,v.modcod,db(v.best),v.video]);
+    if(v.still){const b=el('button','',when(v.start));b.title='Show the picture from this time';b.dataset.id=v.id;t.firstChild.append(b);t.classList.add('pic');t.classList.toggle('sel',v.id===pick);
+      b.setAttribute('aria-pressed',v.id===pick);t.onclick=()=>{pick=v.id===pick?null:v.id;goTo=pick!==null;visits();render();toPicture()}}
+    return t}));
+  if(had){const b=$('rtable').querySelector('button[data-id="'+had+'"]');if(b)b.focus({preventScroll:true})}
 }
 function showReport(){
   const s=state.stations.find(s=>slug(s.call||'')===who);

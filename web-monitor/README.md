@@ -84,7 +84,7 @@ and text run under the picture. A click on TXT hides or shows them, for that vie
 
 ## Recently seen, and signal reports
 
-The page lists who was on, with the best MER and a small still; its signal report shows the last picture large while the station is off. A click on a callsign, or `?call=M0CKE` in the address,
+The page lists who was on, with the best MER and a small still; its signal report shows the last picture large while the station is off, and a click on one of its times on the air shows the picture from then. A click on a callsign, or `?call=M0CKE` in the address,
 opens that station's signal report: MER and margin now and over the last 30 minutes, and its earlier times on the air.
 It is kept in `~/.config/datv-ot-web/seen` for `"seen_days"` days (30; 0 = no list at all; the readings for the graph one day).
 
