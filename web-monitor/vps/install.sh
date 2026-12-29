@@ -38,6 +38,7 @@ if [ "${1:-}" = remove ]; then
     rm -f /etc/systemd/system/datv-ot-relay.service; systemctl daemon-reload
     if grep -qF "$BEGIN" "$CADDY" 2>/dev/null; then n=$(mktemp /etc/caddy/.datv-ot.XXXX); without_site > "$n"; use_caddyfile "$n"; fi
     pkill -u "$LINK" 2>/dev/null; userdel "$LINK" 2>/dev/null
+    rm -f /etc/ssh/sshd_config.d/60-$LINK.conf; systemctl reload ssh 2>/dev/null
     rm -rf /opt/datv-ot-relay /etc/datv-ot-relay /var/lib/datv-relay
     ok "removed"; exit 0
 fi
@@ -105,6 +106,11 @@ if [ -n "$KEY" ]; then
     # What the key may do: hold the monitor's port open. No login, no commands, no other ports.
     echo "restrict,port-forwarding,permitlisten=\"127.0.0.1:18080\",permitopen=\"127.0.0.1:1\",command=\"/bin/false\" $KEY" > $LINKHOME/.ssh/authorized_keys
     chown -R $LINK: $LINKHOME/.ssh; chmod 700 $LINKHOME/.ssh; chmod 600 $LINKHOME/.ssh/authorized_keys
+fi
+# A link whose internet changed or failed must go within a minute: it holds the port, and the new one is refused.
+if [ -d /etc/ssh/sshd_config.d ]; then
+    printf 'Match User %s\n    ClientAliveInterval 15\n    ClientAliveCountMax 3\n' "$LINK" > /etc/ssh/sshd_config.d/60-$LINK.conf
+    if sshd -t 2>/dev/null; then systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null; else rm -f /etc/ssh/sshd_config.d/60-$LINK.conf; fi
 fi
 ok "the user $LINK can hold the link, and nothing else"
 s=$(sshd -T -C user=$LINK,host=x,addr=1.2.3.4 2>/dev/null)
