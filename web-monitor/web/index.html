@@ -84,6 +84,7 @@ body.rep #split{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(
 /* 4 across and 2 down: sized so that all eight fit on the screen. 3 or 2 across: as wide as the window. 1 across: each one as large as the screen is high. */
 body.l4x2 .spec canvas{height:120px}
 body.l4x2 main{--cols:4;width:100%;margin:0 auto;max-width:max(900px,calc(((100vh - 256px)/2 - 104px)*64/9 + 24px))}
+.nospec .spec,.nospec #fallb{display:none}body.nospec.l4x2 main{max-width:max(900px,calc(((100vh - 112px)/2 - 104px)*64/9 + 24px))}
 /* where the height is worked out, the text goes over the lower edge of the picture */
 body.l4x2 .tick,body.l1x6 .tick{margin-top:-30px;background:rgba(28,20,5,.82)}body.l4x2 .view .tick,body.l1x6 .view .tick{margin-top:0}
 body.l3x3 main{--cols:3}body.l2x4 main{--cols:2}
@@ -107,7 +108,7 @@ body.only header,body.only .spec,body.only footer,body.only .seen{display:none}
     <input type="text" id="alcalls" placeholder="M0CKE, G8KOE" aria-label="Callsigns, separated by commas" autocomplete="off" spellcheck="false">
     <label><input type="checkbox" id="alsound">With a sound</label>
     <p id="alnote"></p></div></span>
-  <button id="fallb" title="Show or hide the last ten minutes under the spectrum">WATERFALL</button><button id="chat" title="BATC's QO-100 wideband chat, in its own window">CHAT</button>
+  <button id="specb" title="Show or hide the spectrum, for more room for the pictures">SPECTRUM</button><button id="fallb" title="Show or hide the last ten minutes under the spectrum">WATERFALL</button><button id="chat" title="BATC's QO-100 wideband chat, in its own window">CHAT</button>
   <span class="seg" role="group" aria-label="Layout"><button id="auto" title="As large as the number of stations allows">AUTO</button><button id="l1x6" title="One below the other, each as large as fits the screen">1 × 6</button><button id="l2x4" title="2 across, 4 down">2 × 4</button><button id="l3x3" title="3 across, 3 down">3 × 3</button><button id="l4x2" title="4 across, 2 down: all eight on one screen">4 × 2</button></span>
   <span class="seg" role="group" aria-label="Picture quality"><button id="hd" class="on" aria-pressed="true">HD</button><button id="eco" aria-pressed="false">ECO</button></span>
 </header>
@@ -133,8 +134,8 @@ const only=new URLSearchParams(location.search).get('rx');
 const slug=c=>c.toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32);
 const who=only===null?slug(new URLSearchParams(location.search).get('call')||''):'';   // ?call=M0CKE: that station's signal report
 if(only!==null)document.body.classList.add('only');if(who)document.body.classList.add('rep');
-let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,resting=false,soundOn=null,volume=.8,ticker=true;
-try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';ticker=localStorage.ticker!=='off';layout=localStorage.layout||'auto'}catch(e){}
+let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[],waiting:[]},spec=null,shown=null,es=null,idleMs=15*60e3,lastTouch=Date.now(),lastData=0,resting=false,soundOn=null,volume=.8,ticker=true,specOn=true;
+try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';ticker=localStorage.ticker!=='off';specOn=localStorage.spectrum!=='off';layout=localStorage.layout||'auto'}catch(e){}
 // From the address, for a shortcut or a screen on the wall: ?layout=4x2&quality=hd&text=off&sound=a&volume=50
 // They go before what this browser remembers, and are not remembered themselves.
 let wantSound=null;
@@ -142,6 +143,7 @@ let wantSound=null;
   if(q.has('layout'))layout=q.get('layout').replace(/[^0-9a-z]+/g,'x');
   if(['hd','eco'].includes(q.get('quality')))quality=q.get('quality');
   if(['on','off'].includes(q.get('text')))ticker=q.get('text')==='on';
+  if(['on','off'].includes(q.get('spectrum')))specOn=q.get('spectrum')==='on';
   if(q.get('panels')==='off')document.body.classList.add('bare');
   const n=parseFloat(q.get('volume'));if(n>0&&n<=100)volume=n/100;
   const a=(q.get('sound')||'').replace(/^rx/,'');if(/^[a-h]$/.test(a))wantSound=a.charCodeAt(0)-97}
@@ -425,6 +427,8 @@ function drawFall(){
 function showFall(){document.body.classList.toggle('nofall',!fallOn);$('fallb').classList.toggle('on',fallOn);$('fallb').setAttribute('aria-pressed',fallOn);drawFall()}
 $('fallb').onclick=()=>{fallOn=!fallOn;try{localStorage.waterfall=fallOn?'on':'off'}catch(e){}showFall()};
 addEventListener('resize',drawFall);
+function showSpec(){document.body.classList.toggle('nospec',!specOn);$('specb').classList.toggle('on',specOn);$('specb').setAttribute('aria-pressed',specOn);draw();drawFall()}
+$('specb').onclick=()=>{specOn=!specOn;try{localStorage.spectrum=specOn?'on':'off'}catch(e){}showSpec()};
 
 /* alerts: a station comes on that was not there for ten minutes */
 let al={on:'off',calls:'',sound:false},lastOn=new Map(),lastState=0,audio=null,titleWas='';
@@ -513,7 +517,7 @@ $('resume').onclick=()=>{$('pause').hidden=true;resting=false;lastTouch=Date.now
 for(const e of['pointermove','pointerdown','keydown','scroll','touchstart'])addEventListener(e,()=>lastTouch=Date.now(),{passive:true});
 setInterval(()=>{if($('pause').hidden&&idleMs>0&&Date.now()-lastTouch>idleMs){const a=al.on!=='off';pause('Still watching? The video stopped to save bandwidth.'+(a?' Your alerts stay on.':''),a)}},5000);
 fetch('about').then(r=>r.json()).then(a=>{site=a.station||'';$('title').textContent=[a.title,a.station].filter(Boolean).join('  ·  ');document.title=who?who+' · Signal report':a.title;idleMs=a.idle*(who?4:1)*60e3}).catch(()=>{});
-setLayout(layout);showFall();connect();
+setLayout(layout);showFall();showSpec();connect();
 </script>
 </body>
 </html>
