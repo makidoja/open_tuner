@@ -139,7 +139,7 @@ let quality='hd',layout='auto',forceEco=false,tiles=new Map(),state={stations:[]
 try{const n=parseFloat(localStorage.volume);if(n>0&&n<=1)volume=n;if(localStorage.quality==='eco')quality='eco';ticker=localStorage.ticker!=='off';specOn=localStorage.spectrum!=='off';layout=localStorage.layout||'auto'}catch(e){}
 // From the address, for a shortcut or a screen on the wall: ?layout=4x2&quality=hd&text=off&sound=a&volume=50
 // They go before what this browser remembers, and are not remembered themselves.
-let wantSound=new Set();
+let wantSound=new Set(),behind=3,raised=0;           // how many seconds of picture are kept in hand
 {const q=new Map([...new URLSearchParams(location.search)].map(([k,v])=>[k.toLowerCase(),v.toLowerCase().trim()]));
   if(q.has('layout'))layout=q.get('layout').replace(/[^0-9a-z]+/g,'x');
   if(['hd','eco'].includes(q.get('quality')))quality=q.get('quality');
@@ -182,7 +182,8 @@ class Tile{
     this.pop.onclick=()=>open('?rx='+rx,'datvot'+rx,'width=860,height=620');
     this.fs.onclick=()=>document.fullscreenElement?document.exitFullscreen():(this.view.requestFullscreen?this.view.requestFullscreen():this.v.webkitEnterFullscreen&&this.v.webkitEnterFullscreen());
     this.view.ondblclick=()=>this.fs.click();
-    this.v.addEventListener('playing',()=>{this.msg.hidden=true;this.msg.style.display='none'});
+    this.v.addEventListener('waiting',()=>this.ranDry());
+    this.v.addEventListener('playing',()=>{if(!this.began)this.began=Date.now();this.msg.hidden=true;this.msg.style.display='none'});
   }
   // The text runs at the same speed whatever its length. It may hold a clock: then it changes as it runs, and does not start again.
   pace(){const w=this.tick.clientWidth;if(!w)return;this.words.style.setProperty('--w',w+'px');this.words.style.setProperty('--t',Math.max(6,(w+this.words.offsetWidth)/(w>1000?130:85)).toFixed(1)+'s')}
@@ -200,6 +201,7 @@ class Tile{
   tell(){this.osd.textContent=soundOn.has(this.rx)?'Volume '+Math.round(this.v.volume*100)+'%':'Sound off';this.osd.classList.add('show');clearTimeout(this.osdT);this.osdT=setTimeout(()=>this.osd.classList.remove('show'),1200)}
   say(t){this.msg.textContent=t;this.msg.style.display=''}
   update(s){
+    this.slow=s.sr<=125;                                 // the narrow ones come in lumps
     const name=s.call||'Unknown station',key=slug(s.call||'');if(key)this.key=key;
     if(this.shownName!==name){this.shownName=name;if(key&&!who&&only===null){const a=el('a','',name);a.href='?call='+key;this.call.replaceChildren(a)}else this.call.textContent=name}
     this.call.title=(key&&!who?'Signal report of '+name:'')+(s.provider?(key&&!who?' · ':'')+s.provider:'');
@@ -217,14 +219,24 @@ class Tile{
     else if(s.live!==this.sid){this.stop();if(s.live)this.play(s.live);else this.say('Starting the picture…')}
   }
   play(sid){
-    this.sid=sid;this.say('Starting the picture…');const url='live/'+sid+'/master.m3u8';
+    this.sid=sid;this.hold=0;this.began=0;this.say('Starting the picture…');const url='live/'+sid+'/master.m3u8';
     if(window.Hls&&Hls.isSupported()){
-      const h=this.h=new Hls({liveSyncDurationCount:6,liveMaxLatencyDurationCount:13,maxBufferLength:20,backBufferLength:10,maxLiveSyncPlaybackRate:1,enableWorker:true});
+      const h=this.h=new Hls({liveSyncDurationCount:this.behind=Math.max(this.behind||0,this.slow?6:behind),liveMaxLatencyDurationCount:13,maxBufferLength:20,backBufferLength:10,maxLiveSyncPlaybackRate:1,enableWorker:true});
       h.on(Hls.Events.MANIFEST_PARSED,()=>{this.setLevel();this.v.play().catch(()=>{})});
       h.on(Hls.Events.ERROR,(e,d)=>{if(!d.fatal||this.h!==h)return;
         if(d.type===Hls.ErrorTypes.MEDIA_ERROR)h.recoverMediaError();else setTimeout(()=>{if(this.h===h){this.stop();this.play(sid)}},2000)});
       h.loadSource(url);h.attachMedia(this.v);
     }else{this.v.src=url.replace('master',forceEco?'eco':quality);this.v.play().catch(()=>{})}
+  }
+  // Pictures start close to live. Where they run dry, this one waits until it has some in hand again, and from then on
+  // stays a little further behind. Several at once are the viewer's line: then the ones to come start further behind too.
+  ranDry(){
+    const h=this.h,v=this.v;if(!h||this.hold||!this.began||Date.now()-this.began<1500||v.paused||v.seeking||v.readyState>2)return;
+    const now=Date.now(),ahead=()=>{const b=v.buffered;return b.length?b.end(b.length-1)-v.currentTime:0};
+    this.dry=now;this.behind=Math.min(6,this.behind+1);h.config.liveSyncDurationCount=this.behind;
+    if(now-raised>5e3&&[...tiles.values()].filter(t=>now-(t.dry||0)<3e3).length>1){raised=now;behind=Math.min(6,behind+1)}
+    v.pause();const id=this.hold=setInterval(()=>{if(this.hold!==id||this.h!==h){clearInterval(id);return}
+      if(ahead()>=1.5||Date.now()-now>5e3){clearInterval(id);this.hold=0;v.play().catch(()=>{})}},150);
   }
   setLevel(){if(!this.h||!this.h.levels.length)return;   // hls.js keeps levels in order of bit rate: ECO first
     const n=(forceEco||quality==='eco'||this.low)?0:this.h.levels.length-1;if(this.h.nextLevel!==n)this.h.nextLevel=n}

@@ -77,6 +77,11 @@ Add these to the address, in any mix: `?layout=4x2&quality=hd`
 | `rx=` | 0 to 7: only that receiver, without the rest of the page |
 | `call=` | a callsign: its signal report |
 
+## Delay
+
+A page keeps 3 seconds of each picture in hand. Where a picture runs dry it waits a moment, then stays a second further
+behind, up to 6; the other stations stay as they are. Stations of 125 kS and below start at 6.
+
 ## A station's text
 
 A station that sends a programme guide (EIT, present event; DATV-TX's EIT tab makes one) gets a TXT mark, and its title
