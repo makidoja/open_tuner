@@ -229,7 +229,7 @@ namespace OpenTuner.Linux.Core
         public int[] LnbVoltage { get; set; } = new int[MaxReceivers];
 
         // ---- app
-        /// <summary>"VLC" or "MPV".</summary>
+        /// <summary>"VLC", "MPV" or "FFmpeg".</summary>
         public string Player { get; set; } = "VLC";
         /// <summary>Restore each receiver's mute state when OpenTuner starts.</summary>
         public bool RememberMute { get; set; } = true;
@@ -375,7 +375,7 @@ namespace OpenTuner.Linux.Core
             if (SecondPicoTuner) Receivers = 2;
             if (Receivers != 1 && Receivers != 2) Receivers = 2;
             if (BasePort < 1024 || BasePort > 65000) BasePort = 9900;
-            if (Player != "VLC" && Player != "MPV") Player = "VLC";
+            if (Player != "VLC" && Player != "MPV" && Player != "FFmpeg") Player = "VLC";
             if (Host == null) Host = "";
             if (LocalIp == null) LocalIp = "";
             if (MediaPath == null) MediaPath = "";

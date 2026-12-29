@@ -68,7 +68,11 @@ namespace OpenTuner.Linux.Player
             Opt("input-vo-keyboard", "yes");
             Opt("input-cursor", "yes");
             Opt("cursor-autohide", "no");
-            Opt("cache", "no");
+            // A live receiver arrives in real time: starting with nothing in hand, the sound ran dry a few
+            // seconds in (about a second of silence, then smooth). Gather half a second first (as Windows).
+            Opt("cache", "yes");
+            Opt("cache-pause-initial", "yes");
+            Opt("cache-pause-wait", "0.5");
             Opt("demuxer-lavf-probe-info", "nostreams");
             Opt("audio-buffer", "0.2");
             int err = Mpv.mpv_initialize(_mpv);
@@ -136,7 +140,8 @@ namespace OpenTuner.Linux.Player
         /// <summary>URL streams need a cache and normal probing; the receiver TS doesn't.</summary>
         private void UrlOptions(bool url, int cachingMs)
         {
-            Mpv.mpv_set_property_string(_mpv, "cache", url ? "yes" : "no");
+            Mpv.mpv_set_property_string(_mpv, "cache", "yes");
+            Mpv.mpv_set_property_string(_mpv, "cache-pause-wait", url ? "1" : "0.5");
             Mpv.mpv_set_property_string(_mpv, "cache-secs", (Math.Max(200, cachingMs) / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
             Mpv.mpv_set_property_string(_mpv, "demuxer-lavf-probe-info", url ? "auto" : "nostreams");
             Mpv.mpv_set_property_string(_mpv, "network-timeout", "10");

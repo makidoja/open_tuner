@@ -291,7 +291,8 @@ namespace OpenTuner.Linux.UI
             _player = LTheme.Combo();
             _player.Items.Add("VLC");
             _player.Items.Add("MPV (H.264 / H.265 / H.266)");
-            _player.SelectedIndex = _s.Player == "MPV" ? 1 : 0;
+            _player.Items.Add("FFmpeg (as Windows: needs ffmpeg installed)");
+            _player.SelectedIndex = _s.Player == "MPV" ? 1 : _s.Player == "FFmpeg" ? 2 : 0;
             app.Add("Video player", _player);
             _rememberMute = LTheme.Check("Remember MUTE when DATV-OT is closed");
             _rememberMute.IsChecked = _s.RememberMute;
@@ -730,7 +731,7 @@ namespace OpenTuner.Linux.UI
             _s.BasePort = port;
             _s.Receivers = _receivers.SelectedIndex == 0 ? 1 : 2;
             _s.LocalIp = ((usesWinterHill ? _whLocalIp.Text : _localIp.Text) ?? "").Trim();
-            _s.Player = _player.SelectedIndex == 1 ? "MPV" : "VLC";
+            _s.Player = _player.SelectedIndex == 1 ? "MPV" : _player.SelectedIndex == 2 ? "FFmpeg" : "VLC";
             _s.RememberMute = _rememberMute.IsChecked == true;
             _s.ShowFullScreenBar = _fsBar.IsChecked == true;
             _s.SoftwareRendering = _softDraw.IsChecked == true;

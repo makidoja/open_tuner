@@ -50,6 +50,11 @@ namespace OpenTuner.Linux.Player
         /// </summary>
         public static IVideoPlayer Create(string kind, int rx)
         {
+            if (kind == "FFmpeg")
+            {
+                try { return new FfmpegPlayer(rx); }
+                catch (Exception ex) { Serilog.Log.Warning(ex, "FFmpeg player could not start ({Why}); using MPV", ex.Message); kind = "MPV"; }
+            }
             if (kind == "MPV")
             {
                 try { return new MpvPlayer(rx); }
