@@ -100,7 +100,7 @@ namespace opentuner.MediaSources.WinterHill
             get
             {
                 if (ModernIsPicoTunerEthernet) return "PicoTuner (ETH)";
-                if (IsSdrOnThisPc) return SdrOverloaded ? "SDR · OVERLOAD" : "SDR";
+                if (IsSdrOnThisPc) return SdrOverloaded ? "SDR · OVERLOAD" : _units.Count > 1 ? _units.Count + " SDRs" : "SDR";
                 return "WinterHill";
             }
         }

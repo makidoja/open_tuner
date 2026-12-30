@@ -133,6 +133,22 @@ namespace opentuner.MediaSources.WinterHill
                 case 4: // SDR on this PC: sdrwh.exe is a Winter Hill on 127.0.0.1
                 {
                     string sdrError;
+                    if (MoreSdrsWanted().Count > 0)
+                    {
+                        // Up to 4 SDRs, each its own sdrwh and unit, so each can be on its own band.
+                        int all;
+                        if (!StartAllSdrs(out all, out sdrError))
+                        {
+                            MessageBox.Show(sdrError, "SDR on this PC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            StopSdr();
+                            return -1;
+                        }
+                        udp_port = _settings.SdrBasePort;
+                        ts_devices = all;
+                        hw_device = 3;
+                        Log.Information("SDR on this PC: {Sdrs} SDRs, {Count} receivers", _units.Count, ts_devices);
+                        break;
+                    }
                     if (!StartSdr(out sdrError))
                     {
                         MessageBox.Show(sdrError, "SDR on this PC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -429,7 +445,9 @@ namespace opentuner.MediaSources.WinterHill
                 case 2:
                     if (_units.Count > 2) return "PicoTuners + " + _units[_units.Count - 1].Name + " (" + ts_devices + " RX)";
                     return _settings.SecondPicoTunerEnabled ? "Dual PicoTuner Ethernet (4 RX)" : "PicoTuner (G4EWJ Ethernet WH)";
-                case 3: return "Winter Hill UDP (BATC 4 RX)";
+                case 3:
+                    if (IsSdrOnThisPc && _units.Count > 1) return "SDR on this PC (" + _units.Count + " SDRs, " + ts_devices + " RX)";
+                    return "Winter Hill UDP (BATC 4 RX)";
             }
 
             return "Unknown";

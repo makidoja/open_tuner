@@ -78,6 +78,25 @@
             DefaultOffset = Pad(DefaultOffset, 9750000u);
             DefaultVolume = Pad(DefaultVolume, 50u);
             DefaultMuted = Pad(DefaultMuted, true);
+            SdrMoreEnabled = Fix(SdrMoreEnabled, false);
+            SdrMoreRadio = Fix(SdrMoreRadio, "rtl");
+            SdrMoreIndex = Fix(SdrMoreIndex, 0);
+            SdrMoreReceivers = Fix(SdrMoreReceivers, 1);
+            SdrMoreGainDb = Fix(SdrMoreGainDb, -1);
+            SdrRadioIndex = System.Math.Max(0, System.Math.Min(3, SdrRadioIndex));
+            for (int i = 0; i < MoreSdrs; i++)
+            {
+                SdrMoreIndex[i] = System.Math.Max(0, System.Math.Min(3, SdrMoreIndex[i]));
+                SdrMoreReceivers[i] = System.Math.Max(1, System.Math.Min(4, SdrMoreReceivers[i]));
+                if (SdrMoreRadio[i] == null) SdrMoreRadio[i] = "";
+            }
+        }
+
+        private static T[] Fix<T>(T[] a, T fill)
+        {
+            var r = new T[MoreSdrs];
+            for (int i = 0; i < r.Length; i++) r[i] = a != null && i < a.Length ? a[i] : fill;
+            return r;
         }
 
         private static T[] Pad<T>(T[] a, T fill)
@@ -96,6 +115,16 @@
         public int SdrBasePort = 9900;
         public int SdrRateKsps = 0;             // 0: the radio's default (10 MS/s SDRplay, 2.4 RTL-SDR, 6 others)
         public string SdrExePath = "";          // empty: sdr\sdrwh.exe in the program folder
+        public int SdrRadioIndex = 0;           // which of that make (0 = the first found): two of the same make
+
+        // More SDRs on this PC (up to 4 in all), each its own sdrwh on base + 100, + 200, + 300, so each
+        // can sit on its own band (QO-100 on one, 70 cm on another). Their receivers follow SDR 1's.
+        public const int MoreSdrs = 3;
+        public bool[] SdrMoreEnabled = new bool[MoreSdrs];
+        public string[] SdrMoreRadio = { "rtl", "rtl", "rtl" };
+        public int[] SdrMoreIndex = { 0, 1, 2 };
+        public int[] SdrMoreReceivers = { 1, 1, 1 };
+        public int[] SdrMoreGainDb = { -1, -1, -1 };
 
         // Address of this PC that the receiver should send the TS to. Empty =
         // pick automatically (the address on the receiver's subnet).

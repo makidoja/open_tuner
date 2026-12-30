@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Windows.Forms;
 using Serilog;
 
 namespace opentuner.MediaSources.WinterHill
@@ -104,6 +105,7 @@ namespace opentuner.MediaSources.WinterHill
         {
             var a = new StringBuilder();
             if (!string.IsNullOrWhiteSpace(_settings.SdrRadio)) a.Append(" --radio ").Append(_settings.SdrRadio.Trim());
+            if (_settings.SdrRadioIndex > 0) a.Append(" --radio-index ").Append(_settings.SdrRadioIndex);
             a.Append(" --receivers ").Append(SdrReceiversInUse);
             a.Append(" --base ").Append(SdrBaseInUse);
             if (_settings.SdrGainDb >= 0) a.Append(" --gain ").Append(_settings.SdrGainDb);
@@ -114,15 +116,26 @@ namespace opentuner.MediaSources.WinterHill
         // Starts sdrwh.exe and waits until it listens. False (with the reason) when it cannot.
         public bool StartSdr(out string error)
         {
-            error = "";
             int controlPort = SdrBaseInUse + 21;
             s_controlPort = controlPort;
             s_sdrSource = this;
+            Process p; bool here;
+            bool ok = StartSdrProcess("SDR", SdrBaseInUse, SdrArguments(), true, out p, out here, out error);
+            _sdrProcess = p;
+            _sdrStartedHere = here;
+            return ok;
+        }
+
+        private bool StartSdrProcess(string name, int basePort, string arguments, bool primary, out Process process, out bool startedHere, out string error)
+        {
+            error = "";
+            process = null;
+            startedHere = false;
+            int controlPort = basePort + 21;
             if (!UdpPortFree(controlPort))
             {
                 // Started by hand, or left over from a previous run: use it.
-                Log.Information("SDR: UDP {Port} is in use: using the sdrwh that is already running", controlPort);
-                _sdrStartedHere = false;
+                Log.Information("{Name}: UDP {Port} is in use: using the sdrwh that is already running", name, controlPort);
                 return true;
             }
             string exe = SdrExe;
@@ -132,9 +145,10 @@ namespace opentuner.MediaSources.WinterHill
                 Log.Error(error);
                 return false;
             }
+            Process proc;
             try
             {
-                var psi = new ProcessStartInfo(exe, SdrArguments())
+                var psi = new ProcessStartInfo(exe, arguments)
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -142,45 +156,127 @@ namespace opentuner.MediaSources.WinterHill
                     RedirectStandardError = true,
                     WorkingDirectory = Path.GetDirectoryName(exe)
                 };
-                Log.Information("SDR: starting {Exe} {Args}", exe, psi.Arguments);
-                _sdrProcess = new Process { StartInfo = psi, EnableRaisingEvents = true };
-                _sdrProcess.OutputDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) { Log.Information("SDR: " + e.Data); NoteSdrLine(e.Data); } };
-                _sdrProcess.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Information("SDR: " + e.Data); };
-                _sdrProcess.Exited += (s, e) =>
+                Log.Information("{Name}: starting {Exe} {Args}", name, exe, psi.Arguments);
+                proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                string tag = name + ": ";
+                proc.OutputDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) { Log.Information(tag + e.Data); NoteSdrLine(e.Data, primary); } };
+                proc.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Information(tag + e.Data); };
+                proc.Exited += (s, e) =>
                 {
-                    try { Log.Information("SDR: sdrwh stopped (exit code {Code})", _sdrProcess.ExitCode); } catch { }
+                    try { Log.Information("{Name}: sdrwh stopped (exit code {Code})", name, proc.ExitCode); } catch { }
                 };
-                _sdrProcess.Start();
-                ProcessCleanup.EndWithDatvOt(_sdrProcess);   // ends with DATV-OT, even after a crash
+                proc.Start();
+                ProcessCleanup.EndWithDatvOt(proc);   // ends with DATV-OT, even after a crash
                 // Above the video players: on a busy PC a picture may stutter, but the SDR must not
                 // lose samples (that stops every SDR receiver at once).
-                try { _sdrProcess.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
-                _sdrProcess.BeginOutputReadLine();
-                _sdrProcess.BeginErrorReadLine();
-                _sdrStartedHere = true;
+                try { proc.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
+                proc.BeginOutputReadLine();
+                proc.BeginErrorReadLine();
             }
             catch (Exception ex)
             {
                 error = "SDR receiver could not start: " + ex.Message;
-                Log.Error(ex, "SDR: start failed");
-                _sdrProcess = null;
+                Log.Error(ex, "{Name}: start failed", name);
                 return false;
             }
+            process = proc;
+            startedHere = true;
             // Its receivers listen within a second; the radio opens on the first tune.
             for (int i = 0; i < 50; i++)
             {
-                if (_sdrProcess.HasExited)
+                if (proc.HasExited)
                 {
-                    error = "SDR receiver stopped at start (exit code " + _sdrProcess.ExitCode + "): see the log";
+                    error = name + " stopped at start (exit code " + proc.ExitCode + "): see the log";
                     Log.Error(error);
-                    _sdrProcess = null;
+                    process = null;
+                    startedHere = false;
                     return false;
                 }
                 if (!UdpPortFree(controlPort)) return true;
                 Thread.Sleep(100);
             }
-            Log.Warning("SDR: sdrwh is not listening on UDP {Port} after 5 s", controlPort);
+            Log.Warning("{Name}: sdrwh is not listening on UDP {Port} after 5 s", name, controlPort);
             return true;
+        }
+
+        // ---- More SDRs on this PC (SDR 2-4): each its own sdrwh on base + 100 x n, one more Winter Hill unit.
+        private sealed class MoreSdr { public string Name; public int BasePort; public Process Process; public bool StartedHere; }
+        private readonly System.Collections.Generic.List<MoreSdr> _moreSdrs = new System.Collections.Generic.List<MoreSdr>();
+
+        /// <summary>The more SDRs ticked in the settings (index into the SdrMore arrays).</summary>
+        private System.Collections.Generic.List<int> MoreSdrsWanted()
+        {
+            var r = new System.Collections.Generic.List<int>();
+            if (_settings.SdrMoreEnabled == null) return r;
+            for (int i = 0; i < WinterHillSettings.MoreSdrs && i < _settings.SdrMoreEnabled.Length; i++)
+                if (_settings.SdrMoreEnabled[i]) r.Add(i);
+            return r;
+        }
+
+        /// <summary>SDR on this PC with more than one SDR: start each and make it a unit (SDR 1 is RX A.., then SDR 2 ...).</summary>
+        private bool StartAllSdrs(out int receivers, out string error)
+        {
+            receivers = 0;
+            if (!StartSdr(out error)) return false;
+            int first = SdrReceiverCount;
+            AddUnit("SDR 1 (" + SdrName(_settings.SdrRadio, _settings.SdrRadioIndex) + ")", "127.0.0.1", _settings.SdrBasePort, first, false, true);
+            receivers = first;
+            int n = 2;
+            foreach (int i in MoreSdrsWanted())
+            {
+                int count = Math.Min(Math.Max(1, Math.Min(4, _settings.SdrMoreReceivers[i])), MaxRx - receivers);
+                if (count <= 0) { Log.Warning("SDR {N}: no receivers left (8 in all)", n); break; }
+                int basePort = _settings.SdrBasePort + 100 * (i + 1);
+                string radio = (_settings.SdrMoreRadio[i] ?? "").Trim();
+                var a = new StringBuilder();
+                if (radio.Length > 0) a.Append(" --radio ").Append(radio);
+                if (_settings.SdrMoreIndex[i] > 0) a.Append(" --radio-index ").Append(_settings.SdrMoreIndex[i]);
+                a.Append(" --receivers ").Append(count).Append(" --base ").Append(basePort);
+                if (_settings.SdrMoreGainDb[i] >= 0) a.Append(" --gain ").Append(_settings.SdrMoreGainDb[i]);
+                string name = "SDR " + n + " (" + SdrName(radio, _settings.SdrMoreIndex[i]) + ")";
+                Process p; bool here; string err;
+                if (!StartSdrProcess(name, basePort, a.ToString().Trim(), false, out p, out here, out err))
+                {
+                    Log.Error("{Name}: {Error}", name, err);
+                    MessageBox.Show(name + ": " + err + "\n\nConnecting without it.", "SDR on this PC", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    n++;
+                    continue;
+                }
+                _moreSdrs.Add(new MoreSdr { Name = name, BasePort = basePort, Process = p, StartedHere = here });
+                AddUnit(name, "127.0.0.1", basePort, count, false, true);
+                receivers += count;
+                n++;
+            }
+            return true;
+        }
+
+        private static string SdrName(string radio, int index)
+        {
+            string r = string.IsNullOrWhiteSpace(radio) ? "first SDR" : radio.Trim();
+            return index > 0 ? r + " #" + (index + 1) : r;
+        }
+
+        private static void StopSdrProcess(string name, Process p, int basePort)
+        {
+            try
+            {
+                if (!p.HasExited)
+                {
+                    using (var u = new UdpClient())
+                    {
+                        byte[] quit = Encoding.ASCII.GetBytes("quit");
+                        u.Send(quit, quit.Length, new IPEndPoint(IPAddress.Loopback, basePort + 21));
+                    }
+                    if (!p.WaitForExit(6000))
+                    {
+                        Log.Warning("{Name}: sdrwh did not stop: ending it", name);
+                        p.Kill();
+                        p.WaitForExit(2000);
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Warning(ex, "{Name}: stop", name); }
+            finally { try { p.Dispose(); } catch { } }
         }
 
         // sdrwh reports an overloaded input (full scale even at its lowest gain): shown on the top bar.
@@ -227,11 +323,11 @@ namespace opentuner.MediaSources.WinterHill
         private static readonly System.Text.RegularExpressions.Regex LnbLine =
             new System.Text.RegularExpressions.Regex(@"LNB error(?: now)?:? (-?[0-9]+(?:\.[0-9]+)?) kHz");
 
-        private void NoteSdrLine(string line)
+        private void NoteSdrLine(string line, bool primary)
         {
             var m = LnbLine.Match(line);
             double lnb;
-            if (m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out lnb))
+            if (primary && m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out lnb))
             {
                 SdrLnbErrorKhz = lnb;
                 SdrLnbFromBeacon = line.Contains("beacon");
@@ -248,29 +344,22 @@ namespace opentuner.MediaSources.WinterHill
             Process p = _sdrProcess;
             _sdrProcess = null;
             SdrOverloaded = false;
+            int basePort = SdrBaseInUse;
             s_controlPort = 0;
             s_sdrSource = null;
             SdrLnbErrorKhz = double.NaN;
-            if (p == null || !_sdrStartedHere) return;
-            try
+            var more = _moreSdrs.ToArray();
+            _moreSdrs.Clear();
+            var stops = new System.Collections.Generic.List<Thread>();
+            foreach (var m in more)
             {
-                if (!p.HasExited)
-                {
-                    using (var u = new UdpClient())
-                    {
-                        byte[] quit = Encoding.ASCII.GetBytes("quit");
-                        u.Send(quit, quit.Length, new IPEndPoint(IPAddress.Loopback, SdrBaseInUse + 21));
-                    }
-                    if (!p.WaitForExit(6000))
-                    {
-                        Log.Warning("SDR: sdrwh did not stop: ending it");
-                        p.Kill();
-                        p.WaitForExit(2000);
-                    }
-                }
+                if (m.Process == null || !m.StartedHere) continue;
+                var mm = m;
+                var t = new Thread(() => StopSdrProcess(mm.Name, mm.Process, mm.BasePort)) { IsBackground = true };
+                t.Start(); stops.Add(t);
             }
-            catch (Exception ex) { Log.Warning(ex, "SDR: stop"); }
-            finally { try { p.Dispose(); } catch { } }
+            if (p != null && _sdrStartedHere) StopSdrProcess("SDR", p, basePort);
+            foreach (var t in stops) t.Join(9000);
         }
     }
 }

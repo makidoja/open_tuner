@@ -54,7 +54,7 @@ namespace opentuner.MediaSources.WinterHill
                     case 2: return _settings.SecondPicoTunerEnabled ?
                         "Dual PicoTuner Ethernet (4 RX)" : "PicoTuner Ethernet (G4EWJ)";
                     case 3: return "Winter Hill UDP (BATC 4 RX)";
-                    case 4: return "SDR on this PC (OnAir receiver)";
+                    case 4: return _units.Count > 1 ? "SDR on this PC: " + _units.Count + " SDRs (OnAir receiver)" : "SDR on this PC (OnAir receiver)";
                     default: return "Always Ask";
                 }
             }

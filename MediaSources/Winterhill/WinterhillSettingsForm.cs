@@ -22,6 +22,13 @@ namespace opentuner.MediaSources.WinterHill
         private ComboBox comboSdrReceivers;
         private TextBox txtSdrBasePort;
         private TextBox txtSdrRate;
+        private ComboBox comboSdrWhich;
+        private readonly CheckBox[] chkMoreSdr = new CheckBox[WinterHillSettings.MoreSdrs];
+        private readonly ComboBox[] comboMoreRadio = new ComboBox[WinterHillSettings.MoreSdrs];
+        private readonly ComboBox[] comboMoreWhich = new ComboBox[WinterHillSettings.MoreSdrs];
+        private readonly ComboBox[] comboMoreReceivers = new ComboBox[WinterHillSettings.MoreSdrs];
+        private readonly TextBox[] txtMoreGain = new TextBox[WinterHillSettings.MoreSdrs];
+        private static readonly object[] WhichOnes = { "1st", "2nd", "3rd", "4th" };
 
         // label shown, value sdrwh's --radio takes
         private static readonly string[,] SdrRadios =
@@ -35,6 +42,7 @@ namespace opentuner.MediaSources.WinterHill
             InitializeComponent();
 
             _settings = Settings;
+            _settings.Normalize();
 
             comboDefaultInterface.SelectedIndex = _settings.DefaultInterface;
             txtWHWSIp.Text = _settings.WinterHillWSHost;
@@ -162,6 +170,12 @@ namespace opentuner.MediaSources.WinterHill
             comboSdrRadio.SelectedIndex = pick;
             g.Controls.Add(comboSdrRadio);
             y += 34;
+            g.Controls.Add(new Label { Text = "Which one (two of the same make):", AutoSize = true, Location = new Point(24, y + 6) });
+            comboSdrWhich = new ComboBox { Name = "comboSdrWhich", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(60, 24) };
+            comboSdrWhich.Items.AddRange(WhichOnes);
+            comboSdrWhich.SelectedIndex = Math.Max(0, Math.Min(3, _settings.SdrRadioIndex));
+            g.Controls.Add(comboSdrWhich);
+            y += 34;
             g.Controls.Add(new Label { Text = "Receivers:", AutoSize = true, Location = new Point(24, y + 6) });
             comboSdrReceivers = new ComboBox { Name = "comboSdrReceivers", DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(fieldX, y), Size = new Size(60, 24) };
             comboSdrReceivers.Items.AddRange(new object[] { "1", "2", "3", "4" });
@@ -179,15 +193,53 @@ namespace opentuner.MediaSources.WinterHill
             g.Controls.Add(new Label { Text = "UDP Base Port:", AutoSize = true, Location = new Point(24, y + 3) });
             txtSdrBasePort = new TextBox { Location = new Point(fieldX, y), Size = new Size(80, 22), Text = _settings.SdrBasePort.ToString() };
             g.Controls.Add(txtSdrBasePort);
-            y += 32;
+            y += 36;
+            // More SDRs, each on its own band: its own sdrwh on base + 100, + 200, + 300.
+            g.Controls.Add(new Label { Text = "More SDRs, each on its own band (8 receivers in all):", AutoSize = true, Location = new Point(24, y), ForeColor = Color.FromArgb(200, 215, 230) });
+            y += 22;
+            Color dim = Color.FromArgb(140, 160, 180);
+            g.Controls.Add(new Label { Text = "Radio", AutoSize = true, Location = new Point(100, y), ForeColor = dim });
+            g.Controls.Add(new Label { Text = "Which", AutoSize = true, Location = new Point(246, y), ForeColor = dim });
+            g.Controls.Add(new Label { Text = "RX", AutoSize = true, Location = new Point(314, y), ForeColor = dim });
+            g.Controls.Add(new Label { Text = "Gain", AutoSize = true, Location = new Point(372, y), ForeColor = dim });
+            y += 20;
+            for (int i = 0; i < WinterHillSettings.MoreSdrs; i++)
+            {
+                int k = i;
+                chkMoreSdr[i] = new CheckBox { Text = "SDR " + (i + 2), AutoSize = true, Location = new Point(24, y + 3), Checked = _settings.SdrMoreEnabled[i] };
+                comboMoreRadio[i] = new ComboBox { Name = "comboMoreRadio" + i, DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(100, y), Size = new Size(140, 24) };
+                int mp = 1;
+                for (int r = 0; r < SdrRadios.GetLength(0); r++)
+                {
+                    comboMoreRadio[i].Items.Add(SdrRadios[r, 0]);
+                    if (string.Equals(SdrRadios[r, 1], _settings.SdrMoreRadio[i] ?? "", StringComparison.OrdinalIgnoreCase)) mp = r;
+                }
+                comboMoreRadio[i].SelectedIndex = mp;
+                comboMoreWhich[i] = new ComboBox { Name = "comboMoreWhich" + i, DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(246, y), Size = new Size(60, 24) };
+                comboMoreWhich[i].Items.AddRange(WhichOnes);
+                comboMoreWhich[i].SelectedIndex = Math.Max(0, Math.Min(3, _settings.SdrMoreIndex[i]));
+                comboMoreReceivers[i] = new ComboBox { Name = "comboMoreReceivers" + i, DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(314, y), Size = new Size(50, 24) };
+                comboMoreReceivers[i].Items.AddRange(new object[] { "1", "2", "3", "4" });
+                comboMoreReceivers[i].SelectedIndex = Math.Max(0, Math.Min(3, _settings.SdrMoreReceivers[i] - 1));
+                txtMoreGain[i] = new TextBox { Location = new Point(372, y), Size = new Size(50, 22), Text = _settings.SdrMoreGainDb[i] >= 0 ? _settings.SdrMoreGainDb[i].ToString() : "" };
+                Action enable = () => { bool on = chkMoreSdr[k].Checked; comboMoreRadio[k].Enabled = comboMoreWhich[k].Enabled = comboMoreReceivers[k].Enabled = txtMoreGain[k].Enabled = on; };
+                chkMoreSdr[i].CheckedChanged += delegate { enable(); };
+                enable();
+                g.Controls.Add(chkMoreSdr[i]); g.Controls.Add(comboMoreRadio[i]); g.Controls.Add(comboMoreWhich[i]);
+                g.Controls.Add(comboMoreReceivers[i]); g.Controls.Add(txtMoreGain[i]);
+                y += 30;
+            }
+            y += 6;
             g.Controls.Add(new Label
             {
-                Text = "Stations must sit within the SDR's bandwidth (about 8 MHz on an SDRplay at 10 MS/s). " +
+                Text = "Each SDR's stations must sit within its bandwidth (about 8 MHz on an SDRplay at 10 MS/s, 2 MHz on an RTL-SDR). " +
+                       "RX A onwards are SDR 1's, then SDR 2's and so on. Which: the 1st, 2nd ... of that make found (two RTL-SDRs). " +
                        "An LNB needs its own supply when the SDR has no bias-tee. " +
                        "Receiver based on OnAir by Kristijonas Adomaitis (on-air.dev); SDR-Tiouner by HB9IIU.",
-                Location = new Point(24, y), Size = new Size(430, 72),
-                ForeColor = Color.FromArgb(140, 160, 180)
+                Location = new Point(24, y), Size = new Size(430, 88),
+                ForeColor = dim
             });
+            g.Height = y + 96;
             Controls.Add(g);
             sdrGroup = g;
         }
@@ -389,6 +441,39 @@ namespace opentuner.MediaSources.WinterHill
                     MessageBox.Show("SDR UDP base port is not valid (e.g. 9900).");
                     return;
                 }
+                int[] moreGain = new int[WinterHillSettings.MoreSdrs];
+                int all = comboSdrReceivers.SelectedIndex + 1;
+                for (int i = 0; i < WinterHillSettings.MoreSdrs; i++)
+                {
+                    moreGain[i] = -1;
+                    if (!chkMoreSdr[i].Checked) continue;
+                    string t = txtMoreGain[i].Text.Trim();
+                    if (t.Length > 0 && (!int.TryParse(t, out moreGain[i]) || moreGain[i] < 0 || moreGain[i] > 100))
+                    {
+                        MessageBox.Show("SDR " + (i + 2) + " gain: a number of dB (0-100), or blank for automatic.");
+                        return;
+                    }
+                    all += comboMoreReceivers[i].SelectedIndex + 1;
+                }
+                if (all > 8)
+                {
+                    MessageBox.Show("The SDRs have " + all + " receivers between them: 8 at most. Give some fewer receivers.");
+                    return;
+                }
+                if (sdrBase > 65400 - 100 * WinterHillSettings.MoreSdrs)
+                {
+                    MessageBox.Show("SDR UDP base port: the more SDRs use base + 100, + 200 and + 300; choose a lower base (e.g. 9900).");
+                    return;
+                }
+                for (int i = 0; i < WinterHillSettings.MoreSdrs; i++)
+                {
+                    _settings.SdrMoreEnabled[i] = chkMoreSdr[i].Checked;
+                    _settings.SdrMoreRadio[i] = SdrRadios[Math.Max(0, comboMoreRadio[i].SelectedIndex), 1];
+                    _settings.SdrMoreIndex[i] = Math.Max(0, comboMoreWhich[i].SelectedIndex);
+                    _settings.SdrMoreReceivers[i] = comboMoreReceivers[i].SelectedIndex + 1;
+                    if (chkMoreSdr[i].Checked) _settings.SdrMoreGainDb[i] = moreGain[i];
+                }
+                _settings.SdrRadioIndex = Math.Max(0, comboSdrWhich.SelectedIndex);
                 _settings.SdrRadio = SdrRadios[Math.Max(0, comboSdrRadio.SelectedIndex), 1];
                 _settings.SdrReceivers = comboSdrReceivers.SelectedIndex + 1;
                 _settings.SdrGainDb = gain;
