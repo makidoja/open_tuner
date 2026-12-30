@@ -79,6 +79,19 @@ Add these to the address, in any mix: `?layout=4x2&quality=hd`
 | `fav=` | callsigns that always come first, such as `DK0TE,M0CKE` |
 | `page=` | `activity`: the last seven days |
 
+## One picture for a video streamer
+
+`feed.py` sends the spectrum and up to eight stations, 4 across and 2 down, with those recently seen below, as one 1080p H.264 stream to the
+[BATC streamer](https://batc.org.uk/live/): no browser, no screen, no sound.
+
+    sudo apt install python3-pil fonts-open-sans
+    python3 feed.py --test out.mp4      # half a minute into a file, to look at first
+    python3 feed.py --setup             # asks for the stream name and key, and starts it, also after a restart of the PC
+    python3 feed.py --remove            # stops it and forgets the key
+
+It counts as one viewer, so the receivers never rest while it runs. The key is kept in `~/.config/datv-ot-web/feed.json`,
+readable by you only; `kbps` (1800) and `height` (1080) can be changed there.
+
 ## Clips, free frequencies, tuning, activity
 
 - The arrow on a picture saves its **last 30 seconds** as an MP4. The receiver keeps that much of the video it makes
