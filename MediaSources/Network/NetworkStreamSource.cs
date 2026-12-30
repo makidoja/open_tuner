@@ -169,6 +169,7 @@ namespace opentuner.MediaSources.Network
         {
             _overlay = isStreamWindow;
             _connected = true;
+            Current = this;
             for (int i = 0; i < GlobalDefines.MaxReceivers; i++) { CancelRetry(i); _state[i] = "Idle"; }
             ConfigureVideoPlayers(players);
         }

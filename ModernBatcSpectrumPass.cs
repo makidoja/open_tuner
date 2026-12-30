@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
 using System.Linq;
@@ -20,7 +21,32 @@ namespace opentuner
         private static ToolTip stripTips;
 
         // The spectrum's source: QO-100 (BATC wideband spectrum) or SDR (sdrwh on this PC).
-        public class SpectrumSourceSettings { public bool Sdr = false; }
+        public class SpectrumSourceSettings { public bool Sdr = false; public int Unit = 0; }
+        // More SDRs on this PC (SDR 2-4): a spectrum button each, beside SDR 1's.
+        private static readonly Button[] sourceMoreSdr = new Button[MediaSources.WinterHill.WinterHillSettings.MoreSdrs];
+        private static int spectrumUnit;                 // 0: SDR 1; n: the more SDR in settings row n - 1 (SDR n + 1)
+        private static bool spectrumSdr;
+        private static int[] moreSdrRows = new int[0];
+        private static DateTime moreSdrRowsRead = DateTime.MinValue;
+
+        /// <summary>The more SDRs ticked in the settings, when the SDR on this PC is the receiver (cached 3 s).</summary>
+        private static int[] MoreSdrRows()
+        {
+            if ((DateTime.UtcNow - moreSdrRowsRead).TotalSeconds < 3) return moreSdrRows;
+            moreSdrRowsRead = DateTime.UtcNow;
+            try
+            {
+                var wh = new SettingsManager<MediaSources.WinterHill.WinterHillSettings>("winterhill_settings")
+                    .LoadSettings(new MediaSources.WinterHill.WinterHillSettings());
+                wh.Normalize();
+                var rows = new List<int>();
+                if (wh.DefaultInterface == 4)
+                    for (int i = 0; i < MediaSources.WinterHill.WinterHillSettings.MoreSdrs; i++) if (wh.SdrMoreEnabled[i]) rows.Add(i);
+                moreSdrRows = rows.ToArray();
+            }
+            catch { }
+            return moreSdrRows;
+        }
         private static Button sourceQo, sourceSdr, heardButton, lnbReset;
         private static Label lnbLabel;
         private static Button audioFollow;
@@ -124,35 +150,72 @@ namespace opentuner
             return b;
         }
 
-        private static void SetSpectrumSource(bool sdr, bool save)
+        private static void SetSpectrumSource(bool sdr, bool save) { SetSpectrumSource(sdr, spectrumUnit, save); }
+
+        /// <summary>QO-100 (BATC), or the spectrum of SDR 1 (unit 0) or a more SDR (unit n: settings row n - 1).</summary>
+        private static void SetSpectrumSource(bool sdr, int unit, bool save)
         {
             if (display == null || display.IsDisposed) return;
             int port = 9950;
+            int[] rows = MoreSdrRows();
+            if (unit > 0 && Array.IndexOf(rows, unit - 1) < 0) unit = 0;     // that SDR is no longer set up
             try
             {
                 var wh = new SettingsManager<MediaSources.WinterHill.WinterHillSettings>("winterhill_settings")
                     .LoadSettings(new MediaSources.WinterHill.WinterHillSettings());
-                // The SDR on this PC is the receiver, or receivers 5-8 with the PicoTuners (its own base port).
+                // The SDR on this PC is the receiver, or receivers 5-8 with the PicoTuners (its own base port);
+                // SDR 2-4 each send theirs on base + 100 x (row + 1) + 50.
                 port = (wh.DefaultInterface == 2 && wh.ThirdUnitKind == 2 ? wh.ThirdUnitBasePort : wh.SdrBasePort) + 50;
+                if (unit > 0) port = wh.SdrBasePort + 100 * unit + 50;
             }
             catch { }
+            spectrumSdr = sdr;
+            spectrumUnit = unit;
             display.SetSdrSource(sdr, port);
-            if (sourceQo != null) sourceQo.BackColor = sdr ? SwitchOff : SwitchOn;
-            if (sourceSdr != null) sourceSdr.BackColor = sdr ? SwitchOn : SwitchOff;
+            PaintSourceButtons();
             if (spectrumTitle != null && !spectrumTitle.IsDisposed)
             {
                 if (qoTitle == null) qoTitle = spectrumTitle.Text;
-                spectrumTitle.Text = sdr ? "SDR SPECTRUM (THIS PC) — QUICK TUNE" : qoTitle;
+                spectrumTitle.Text = !sdr ? qoTitle : rows.Length > 0 ? "SDR " + (unit + 1) + " SPECTRUM (THIS PC) — QUICK TUNE" : "SDR SPECTRUM (THIS PC) — QUICK TUNE";
             }
             if (save)
             {
                 try
                 {
                     new SettingsManager<SpectrumSourceSettings>("spectrum_source")
-                        .SaveSettings(new SpectrumSourceSettings { Sdr = sdr });
+                        .SaveSettings(new SpectrumSourceSettings { Sdr = sdr, Unit = unit });
                 }
                 catch { }
             }
+        }
+
+        private static void PaintSourceButtons()
+        {
+            if (sourceQo != null) sourceQo.BackColor = spectrumSdr ? SwitchOff : SwitchOn;
+            if (sourceSdr != null) sourceSdr.BackColor = spectrumSdr && spectrumUnit == 0 ? SwitchOn : SwitchOff;
+            for (int i = 0; i < sourceMoreSdr.Length; i++)
+                if (sourceMoreSdr[i] != null) sourceMoreSdr[i].BackColor = spectrumSdr && spectrumUnit == i + 1 ? SwitchOn : SwitchOff;
+        }
+
+        /// <summary>SDR 2-4's buttons show when they are set up; the SDR button reads SDR 1 then. True if that changed.</summary>
+        private static bool RefreshMoreSdrButtons()
+        {
+            int[] rows = MoreSdrRows();
+            bool changed = false;
+            for (int i = 0; i < sourceMoreSdr.Length; i++)
+            {
+                Button b = sourceMoreSdr[i];
+                if (b == null || b.IsDisposed) continue;
+                bool want = Array.IndexOf(rows, i) >= 0;
+                if (b.Visible != want) { b.Visible = want; changed = true; }
+            }
+            if (sourceSdr != null && !sourceSdr.IsDisposed)
+            {
+                string text = rows.Length > 0 ? "SDR 1" : "SDR";
+                if (sourceSdr.Text != text) { sourceSdr.Text = text; changed = true; }
+            }
+            if (spectrumSdr && spectrumUnit > 0 && Array.IndexOf(rows, spectrumUnit - 1) < 0) { SetSpectrumSource(true, 0, false); changed = true; }
+            return changed;
         }
 
         // Compact control strip to the right of the spectrum: one row per
@@ -368,6 +431,14 @@ namespace opentuner
 
             sourceQo = MakeSourceButton(card, "QO-100");
             sourceSdr = MakeSourceButton(card, "SDR");
+            for (int i = 0; i < sourceMoreSdr.Length; i++)
+            {
+                int unit = i + 1;
+                sourceMoreSdr[i] = MakeSourceButton(card, "SDR " + (i + 2));
+                sourceMoreSdr[i].Visible = false;
+                sourceMoreSdr[i].Click += delegate { SetSpectrumSource(true, unit, true); };
+                (stripTips = stripTips ?? new ToolTip()).SetToolTip(sourceMoreSdr[i], "Spectrum from SDR " + (i + 2) + " on this PC (click a signal to tune a receiver to it)");
+            }
             heardButton = MakeSourceButton(card, "HEARD");
             heardButton.Click += delegate { ModernLastHeard.ShowWindow(card.FindForm()); };
             // The SDR's learned LNB error (from the QO-100 beacon or a lock), and RESET to forget it.
@@ -384,6 +455,7 @@ namespace opentuner
             lnbTimer.Tick += delegate
             {
                 if (lnbLabel == null || lnbLabel.IsDisposed) { lnbTimer.Stop(); return; }
+                if (RefreshMoreSdrButtons()) LayoutDisplay(card);
                 double lnb = MediaSources.WinterHill.WinterHillSource.SdrLnbErrorKhz;
                 bool show = MediaSources.WinterHill.WinterHillSource.SdrRunning && !double.IsNaN(lnb);
                 if (lnbLabel.Visible != show) { lnbLabel.Visible = show; lnbReset.Visible = show; }
@@ -407,15 +479,18 @@ namespace opentuner
             stripTips.SetToolTip(lnbLabel, "The LNB's frequency error the SDR has found (from the QO-100 beacon, or a station it locked to): it tunes and draws its spectrum with it");
             stripTips.SetToolTip(lnbReset, "Forget the LNB error: the SDR measures it again from the QO-100 beacon");
             sourceQo.Click += delegate { SetSpectrumSource(false, true); };
-            sourceSdr.Click += delegate { SetSpectrumSource(true, true); };
+            sourceSdr.Click += delegate { SetSpectrumSource(true, 0, true); };
             bool startSdr = false;
+            int startUnit = 0;
             try
             {
-                startSdr = new SettingsManager<SpectrumSourceSettings>("spectrum_source")
-                    .LoadSettings(new SpectrumSourceSettings()).Sdr;
+                var ss = new SettingsManager<SpectrumSourceSettings>("spectrum_source").LoadSettings(new SpectrumSourceSettings());
+                startSdr = ss.Sdr;
+                startUnit = Math.Max(0, Math.Min(sourceMoreSdr.Length, ss.Unit));
             }
             catch { }
-            SetSpectrumSource(startSdr, false);
+            RefreshMoreSdrButtons();
+            SetSpectrumSource(startSdr, startUnit, false);
             // The original PictureBox is replaced above; restore Auto Scan
             // controls as children of the actual visible modern spectrum.
             FieldInfo activeField = typeof(ModernConceptForm).GetField(
@@ -668,9 +743,18 @@ namespace opentuner
                 sourceSdr.Location = new Point(12 + 58 + 2, 3);
                 sourceSdr.BringToFront();
             }
+            int nextX = 12 + 2 * (58 + 2);
+            for (int i = 0; i < sourceMoreSdr.Length; i++)
+            {
+                Button b = sourceMoreSdr[i];
+                if (b == null || b.IsDisposed || !b.Visible) continue;
+                b.Location = new Point(nextX, 3);
+                b.BringToFront();
+                nextX += 58 + 2;
+            }
             if (heardButton != null && !heardButton.IsDisposed)
             {
-                heardButton.Location = new Point(12 + 2 * (58 + 2) + 8, 3);
+                heardButton.Location = new Point(nextX + 8, 3);
                 heardButton.BringToFront();
             }
 

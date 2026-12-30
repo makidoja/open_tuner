@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
@@ -34,6 +34,12 @@ namespace opentuner
 
         internal bool HasSavedSetup => LoadStartupSetup().Saved;
 
+        /// <summary>The stream source playing the stream windows: beside a receiver (StreamMix), or Network streams itself.</summary>
+        private static NetworkStreamSource StreamNet()
+        {
+            return StreamMix.Active && StreamMix.Net != null ? StreamMix.Net : NetworkStreamSource.Current;
+        }
+
         private StartupSetupSettings LoadStartupSetup()
         {
             StartupSetupSettings s;
@@ -62,7 +68,7 @@ namespace opentuner
                 Connect = backend.BackendSourceInitialised
             };
             var lines = new System.Collections.Generic.List<string>();
-            var net = NetworkStreamSource.Current;
+            var net = StreamNet();
             for (int rx = 0; rx < MaxRx; rx++)
             {
                 if (!s.Connect || rx >= visibleTuners) continue;
@@ -184,7 +190,7 @@ namespace opentuner
 
         private void ApplyStartupSetup(StartupSetupSettings s)
         {
-            var net = NetworkStreamSource.Current;
+            var net = StreamNet();
             for (int rx = 0; rx < MaxRx; rx++)
             {
                 char l = (char)('A' + rx);
