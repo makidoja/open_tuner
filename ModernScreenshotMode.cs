@@ -54,6 +54,8 @@ namespace opentuner
                     // Dialogs, to check the rounded style there too.
                     () => OpenDialog(() => { var w = new MediaSources.WinterHill.WinterHillSettings(); w.DefaultInterface = 2; return new MediaSources.WinterHill.WinterHillSettingsForm(w); }),
                     () => SaveDialog("windows-dialog-winterhill"),
+                    () => OpenDialog(() => { var w = new MediaSources.WinterHill.WinterHillSettings(); w.DefaultInterface = 4; w.SdrReceivers = 2; w.SdrMoreEnabled[0] = true; return new MediaSources.WinterHill.WinterHillSettingsForm(w); }),
+                    () => SaveDialog("windows-dialog-sdr"),
                     () => OpenDialog(() => { var m = new MainSettings(); return new settingsForm(ref m); }),
                     () => SaveDialog("windows-dialog-media-settings"),
                     () => OpenDialog(() => { var m = new MediaSources.Minitiouner.MinitiounerSettings(); return new MediaSources.Minitiouner.MinitiounerSettingsForm(ref m); }),
