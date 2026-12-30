@@ -1,4 +1,4 @@
-name: Publish DATV-OT v2.0.23
+name: Publish DATV-OT v2.1.0
 
 # Publishes the installer built from the same commit that adds this file
 # (the version bump, release notes and this workflow are committed together).
@@ -7,7 +7,7 @@ on:
     branches:
       - longmynd-modern-ui
     paths:
-      - .github/workflows/publish-v2.0.23.yml
+      - .github/workflows/publish-v2.1.0.yml
 
 permissions:
   contents: write
@@ -15,9 +15,9 @@ permissions:
 
 env:
   RELEASE_SHA: ${{ github.sha }}
-  RELEASE_TAG: DATV-OT-2.0.23
-  INSTALLER: DATV-OT-2.0.23-Setup.exe
-  ARTIFACT: DATV-OT-Windows-Installer-v2.0.23
+  RELEASE_TAG: DATV-OT-2.1.0
+  INSTALLER: DATV-OT-2.1.0-Setup.exe
+  ARTIFACT: DATV-OT-Windows-Installer-v2.1.0
 
 jobs:
   release:
@@ -26,7 +26,7 @@ jobs:
       - name: Checkout release notes and manual
         uses: actions/checkout@v4
 
-      - name: Find and verify the v2.0.23 Windows build
+      - name: Find and verify the v2.1.0 Windows build
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -83,7 +83,7 @@ jobs:
           test -s build-out/sdr/onair-licence/LICENSE
           (cd release-out && sha256sum "$INSTALLER" *.uf2 > SHA256SUMS.txt)
 
-      - name: Publish v2.0.23
+      - name: Publish v2.1.0
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -97,7 +97,7 @@ jobs:
             release-out/PicoTuneWH-firmware-README.txt \
             --repo "${{ github.repository }}" \
             --target "$RELEASE_SHA" \
-            --title "DATV-OT v2.0.23 — programme guide on the picture, 33 kS" \
-            --notes-file RELEASE_NOTES_2.0.23.md \
+            --title "DATV-OT v2.1.0 — programme guide on the picture, 33 kS" \
+            --notes-file RELEASE_NOTES_2.1.0.md \
             --latest
             # publish
