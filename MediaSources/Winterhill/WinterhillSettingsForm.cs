@@ -236,10 +236,10 @@ namespace opentuner.MediaSources.WinterHill
                        "RX A onwards are SDR 1's, then SDR 2's and so on. Which: the 1st, 2nd ... of that make found (two RTL-SDRs). " +
                        "An LNB needs its own supply when the SDR has no bias-tee. " +
                        "Receiver based on OnAir by Kristijonas Adomaitis (on-air.dev); SDR-Tiouner by HB9IIU.",
-                Location = new Point(24, y), Size = new Size(430, 88),
+                Location = new Point(24, y), Size = new Size(430, 106),
                 ForeColor = dim
             });
-            g.Height = y + 96;
+            g.Height = y + 112;
             Controls.Add(g);
             sdrGroup = g;
         }
