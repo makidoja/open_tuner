@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -43,7 +43,11 @@ namespace opentuner
 
         private static void StyleDialogSelectorsRecursive(Control.ControlCollection controls, bool listOnly)
         {
-            foreach (Control c in controls)
+            // A copy: each themed selector is added to (and brought forward in) this same collection,
+            // which shifts the controls under a live loop so the last combo of a group was skipped.
+            Control[] all = new Control[controls.Count];
+            controls.CopyTo(all, 0);
+            foreach (Control c in all)
             {
                 ComboBox combo = c as ComboBox;
                 if (combo != null && combo.Visible && (!listOnly || combo.DropDownStyle == ComboBoxStyle.DropDownList))
