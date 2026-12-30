@@ -83,6 +83,8 @@ namespace OpenTuner.Linux.Core
         }
         /// <summary>With the SDR receiver type: the spectrum strip shows the SDR's spectrum (else BATC's QO-100).</summary>
         public bool SpectrumSdr { get; set; } = false;
+        /// <summary>Which SDR's spectrum: 0 = SDR 1, n = the more SDR in row n - 1 (SDR n + 1).</summary>
+        public int SpectrumSdrUnit { get; set; } = 0;
 
         // ---- stream output (as the original OpenTuner's UDP Stream): each receiver's TS to an address
         public string[] UdpOutHost { get; set; } = Enumerable.Repeat("127.0.0.1", MaxReceivers).ToArray();

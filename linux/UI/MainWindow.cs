@@ -222,6 +222,7 @@ namespace OpenTuner.Linux.UI
                 if (_startup.Saved)
                 {
                     _startup.ApplyTo(_settings);
+                    _keepStreamOverridesOnce = _settings.StreamOverride.Any(o => o);
                     Log.Information("Default setup: receiver type {Type}, connect {Connect}, streams {Streams}", _startup.ReceiverType, _startup.Connect,
                         string.Join(",", Enumerable.Range(0, LinuxSettings.MaxReceivers).Where(i => _settings.StreamAssigned[i] != null).Select(i => "RX " + (char)('A' + i))));
                 }
@@ -344,6 +345,17 @@ namespace OpenTuner.Linux.UI
             _lnbReset.Click += (o, e) => { _sdr.ResetLnb(_settings); _statusText.Text = "SDR: LNB error reset, measuring it again from the beacon"; };
             _specSwitch.Children.Add(_lnbText); _specSwitch.Children.Add(_lnbReset);
             _specSwitch.Children.Add(_specQo); _specSwitch.Children.Add(_specSdr);
+            // SDR 2-4: a spectrum button each (shown when they are set up).
+            for (int i = 0; i < _specMore.Length; i++)
+            {
+                int unit = i + 1;
+                var b = LTheme.Button("SDR " + (i + 2));
+                b.FontSize = 10.5; b.Padding = new Thickness(8, 1); b.Height = 22; b.MinWidth = 54; b.IsVisible = false;
+                ToolTip.SetTip(b, "The spectrum of SDR " + (i + 2) + " on this PC (click a signal to tune a receiver to it)");
+                b.Click += (o, e) => SetSpectrumSource(true, unit);
+                _specMore[i] = b;
+                _specSwitch.Children.Add(b);
+            }
             // HEARD: Last heard and MER history (after DH1RK's OpenReceiver), always shown.
             var heard = LTheme.Button("HEARD");
             heard.FontSize = 10.5; heard.Padding = new Thickness(8, 1); heard.Height = 22; heard.MinWidth = 54;
@@ -1054,6 +1066,8 @@ namespace OpenTuner.Linux.UI
         }
 
         private Button _specQo, _specSdr;
+        private readonly Button[] _specMore = new Button[LinuxSettings.MoreSdrs];
+        private volatile int _specUnit;
         private StackPanel _specSwitch;
         private TextBlock _lnbText;
         private Button _lnbReset;
@@ -1073,9 +1087,10 @@ namespace OpenTuner.Linux.UI
                     ? "SDR: this PC is not keeping up (samples lost): try fewer SDR receivers" : null);
         }
 
-        private void SetSpectrumSource(bool sdr)
+        private void SetSpectrumSource(bool sdr, int unit = 0)
         {
             _settings.SpectrumSdr = sdr;
+            if (sdr) _settings.SpectrumSdrUnit = unit;
             try { _settings.Save(); } catch { }
             ApplySpectrumSource();
         }
@@ -1087,50 +1102,71 @@ namespace OpenTuner.Linux.UI
             bool sdr = hasSdr && _settings.SpectrumSdr;
             _specSwitch.IsVisible = hasSdr;
             _spectrum.SdrSource = sdr;
+            int[] more = _settings.MoreSdrsInUse;
+            int unit = _settings.SpectrumSdrUnit;
+            if (unit > 0 && Array.IndexOf(more, unit - 1) < 0) unit = 0;    // that SDR is no longer set up
+            _specUnit = unit;
+            _specSdr.Content = more.Length > 0 ? "SDR 1" : "SDR";
             LTheme.Paint(_specQo, sdr ? LTheme.Surface2 : LTheme.Accent, sdr ? LTheme.Border : LTheme.Accent);
-            LTheme.Paint(_specSdr, sdr ? LTheme.Accent : LTheme.Surface2, sdr ? LTheme.Accent : LTheme.Border);
+            bool on0 = sdr && unit == 0;
+            LTheme.Paint(_specSdr, on0 ? LTheme.Accent : LTheme.Surface2, on0 ? LTheme.Accent : LTheme.Border);
+            for (int i = 0; i < _specMore.Length; i++)
+            {
+                _specMore[i].IsVisible = Array.IndexOf(more, i) >= 0;
+                bool on = sdr && unit == i + 1;
+                LTheme.Paint(_specMore[i], on ? LTheme.Accent : LTheme.Surface2, on ? LTheme.Accent : LTheme.Border);
+            }
             int tuners = _settings.ActiveReceivers;
-            string name = sdr ? "SDR SPECTRUM" : "BATC WIDEBAND QUICK TUNE";
+            string name = sdr ? (more.Length > 0 ? "SDR " + (unit + 1) + " SPECTRUM" : "SDR SPECTRUM") : "BATC WIDEBAND QUICK TUNE";
             _specTitle.Text = tuners > 4 ? name + "  •  click a signal: the row you click (A to " + (char)('A' + tuners - 1) + " from the top) picks the receiver"
                 : tuners == 4 ? name + "  •  click a signal: the row you click (A, B, C, D from the top) picks the receiver"
                 : tuners == 2 ? name + "  •  click a signal: top half tunes RX A, bottom half RX B"
                 : name + "  •  click a signal to tune";
         }
 
-        // ---- the SDR program's spectrum (UDP base+50 on this PC)
-        private System.Net.Sockets.UdpClient _sdrSpecSock;
+        // ---- the SDR programs' spectrum (UDP base+50 on this PC; SDR 2-4 on base + 100 x n + 50):
+        //      every SDR's is received, the chosen one's is drawn.
+        private readonly List<System.Net.Sockets.UdpClient> _sdrSpecSocks = new List<System.Net.Sockets.UdpClient>();
 
         private void StartSdrSpectrum()
         {
             StopSdrSpectrum();
-            try
+            var ports = new List<KeyValuePair<int, int>> { new KeyValuePair<int, int>(0, SdrService.SdrBase(_settings) + 50) };
+            if (_settings.SdrMode)
+                foreach (int row in _settings.MoreSdrsInUse) ports.Add(new KeyValuePair<int, int>(row + 1, _settings.SdrBasePort + 100 * (row + 1) + 50));
+            foreach (var up in ports)
             {
-                var sock = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, SdrService.SdrBase(_settings) + 50));
-                _sdrSpecSock = sock;
-                new System.Threading.Thread(() =>
+                int unit = up.Key;
+                try
                 {
-                    var from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
-                    while (true)
+                    var sock = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, up.Value));
+                    _sdrSpecSocks.Add(sock);
+                    new System.Threading.Thread(() =>
                     {
-                        byte[] d;
-                        try { d = sock.Receive(ref from); } catch { return; }
-                        if (d.Length < 22 || d[0] != (byte)'S' || d[1] != (byte)'D' || d[2] != (byte)'R' || d[3] != (byte)'S') continue;
-                        double centre = BitConverter.ToDouble(d, 4), span = BitConverter.ToDouble(d, 12);
-                        int n = BitConverter.ToUInt16(d, 20);
-                        if (n < 16 || d.Length < 22 + 2 * n) continue;
-                        var levels = new ushort[n];
-                        for (int i = 0; i < n; i++) levels[i] = BitConverter.ToUInt16(d, 22 + 2 * i);
-                        _spectrum.OnSdrFrame(centre, span, levels);
-                    }
-                }) { IsBackground = true, Name = "SDR spectrum" }.Start();
+                        var from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+                        while (true)
+                        {
+                            byte[] d;
+                            try { d = sock.Receive(ref from); } catch { return; }
+                            if (_specUnit != unit) continue;
+                            if (d.Length < 22 || d[0] != (byte)'S' || d[1] != (byte)'D' || d[2] != (byte)'R' || d[3] != (byte)'S') continue;
+                            double centre = BitConverter.ToDouble(d, 4), span = BitConverter.ToDouble(d, 12);
+                            int n = BitConverter.ToUInt16(d, 20);
+                            if (n < 16 || d.Length < 22 + 2 * n) continue;
+                            var levels = new ushort[n];
+                            for (int i = 0; i < n; i++) levels[i] = BitConverter.ToUInt16(d, 22 + 2 * i);
+                            _spectrum.OnSdrFrame(centre, span, levels);
+                        }
+                    }) { IsBackground = true, Name = "SDR spectrum " + (unit + 1) }.Start();
+                }
+                catch (Exception ex) { Log.Warning("SDR {N} spectrum: {Msg}", unit + 1, ex.Message); }
             }
-            catch (Exception ex) { Log.Warning("SDR spectrum: {Msg}", ex.Message); }
         }
 
         private void StopSdrSpectrum()
         {
-            try { _sdrSpecSock?.Dispose(); } catch { }
-            _sdrSpecSock = null;
+            foreach (var sock in _sdrSpecSocks) { try { sock.Dispose(); } catch { } }
+            _sdrSpecSocks.Clear();
         }
 
         private void ShowSpectrum(bool on)
@@ -1230,7 +1266,8 @@ namespace OpenTuner.Linux.UI
             {
                 // A receiver window switched to a stream is for this session only: every CONNECT
                 // starts with all receiver windows on the receiver (extra stream windows keep theirs).
-                if (_settings.StreamOverride != null && _settings.StreamOverride.Any(o => o))
+                if (_keepStreamOverridesOnce) { _keepStreamOverridesOnce = false; Log.Information("Stream windows: the default setup's receiver windows keep their streams"); }
+                else if (_settings.StreamOverride != null && _settings.StreamOverride.Any(o => o))
                 {
                     for (int i = 0; i < _settings.StreamOverride.Length; i++) _settings.StreamOverride[i] = false;
                     _settings.Save();
@@ -1679,6 +1716,7 @@ namespace OpenTuner.Linux.UI
         }
 
         private StartupSetup _startup;
+        private bool _keepStreamOverridesOnce;
 
         private async void SaveStartupSetup()
         {
