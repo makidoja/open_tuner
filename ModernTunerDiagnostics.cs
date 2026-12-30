@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace opentuner
 {
@@ -30,6 +30,10 @@ namespace opentuner
         public string IpModcod, IpFrame, IpPilots, IpVideo, IpAudio, IpLnb;
         // Optional extras for IP-style sources that do report them (Longmynd).
         public double IpRfDbm = double.NaN;
+        // The SDR on this PC: SR lock (%, from its decoder's state and margin) and C/N from its
+        // spectrum (dB); its RF power is approximate (IpRfApprox).
+        public double IpSrLock = double.NaN, IpCn = double.NaN;
+        public bool IpRfApprox;
         public long IpSequence;
         public DateTime IpUpdatedUtc;
 
@@ -155,6 +159,19 @@ namespace opentuner
 
         // RF level and constellation for an IP-style source (Longmynd). NaN / null
         // when not available; the Signal tab then shows them as not sent.
+        public static void UpdateIpSdrMeters(int tuner, string rfDbm, string srLock, string cn)
+        {
+            if (tuner < 0 || tuner >= Snapshots.Length) return;
+            lock (Sync)
+            {
+                ModernTunerDiagnosticSnapshot s = Snapshots[tuner];
+                s.IpRfDbm = ParseNumber(rfDbm);
+                s.IpSrLock = ParseNumber(srLock);
+                s.IpCn = ParseNumber(cn);
+                s.IpRfApprox = true;
+            }
+        }
+
         public static void UpdateIpExtras(int tuner, double rfDbm, byte[,] constellation)
         {
             if (tuner < 0 || tuner >= Snapshots.Length) return;

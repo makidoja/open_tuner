@@ -304,6 +304,10 @@ namespace opentuner.MediaSources.WinterHill
             string[] whAgc2 = new string[receiverCount + 1];
             string[] whConstI = new string[receiverCount + 1];
             string[] whConstQ = new string[receiverCount + 1];
+            // The SDR on this PC: RF power (about dBm), SR lock (%), C/N (dB) for the Signal tab.
+            string[] sdrRf = new string[receiverCount + 1];
+            string[] sdrSr = new string[receiverCount + 1];
+            string[] sdrCn = new string[receiverCount + 1];
 
             // Multiple $0 receiver sections can arrive in ONE packet.
             // No assumptions about receiver identity based on UDP port.
@@ -414,6 +418,9 @@ namespace opentuner.MediaSources.WinterHill
                     case "$21": if (dt.Length > 1) mm.rx[receiver].ldpc_errors = dt[1]; break;
                     case "$45": if (dt.Length > 1) mm.rx[receiver].carrier_offset = dt[1]; break;
                     // Enhanced fields not used yet: power I/Q, BCH counts.
+                    case "$46": if (dt.Length > 1) sdrRf[receiver] = dt[1]; break;
+                    case "$47": if (dt.Length > 1) sdrSr[receiver] = dt[1]; break;
+                    case "$48": if (dt.Length > 1) sdrCn[receiver] = dt[1]; break;
                     case "$4": case "$5": case "$22": case "$23": break;
                     case "$92":
                         if (dt.Length > 1)
@@ -459,6 +466,8 @@ namespace opentuner.MediaSources.WinterHill
 
                 PublishEnhancedMeters(id - 1, rx, whDstatus[id], whLdi[id], whTmg[id],
                     whAgc1[id], whAgc2[id], whConstI[id], whConstQ[id]);
+                if (sdrRf[id] != null)
+                    ModernTunerDiagnostics.UpdateIpSdrMeters(id - 1, sdrRf[id], sdrSr[id], sdrCn[id]);
             }
             UpdateInfo(mm);
             if (ModernIsPicoTunerEthernet || ModernIsStandardWinterHillUdp)

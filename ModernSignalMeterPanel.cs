@@ -215,13 +215,17 @@ namespace opentuner
                     "D" + s.IpDMargin.ToString("0.0", CultureInfo.InvariantCulture));
             else
                 SetMeter(CarrierMeter, 0, "—");
-            SetMeter(TimingMeter, 0, "n/a");
-            // RF power when the source reports it (Longmynd AGC); otherwise not sent.
+            // SR lock when the source reports it (the SDR on this PC: an estimate from its decoder).
+            bool haveSr = !double.IsNaN(s.IpSrLock);
+            if (available[TimingMeter] != haveSr) { available[TimingMeter] = haveSr; Invalidate(); }
+            if (haveSr) SetMeter(TimingMeter, Clamp(s.IpSrLock / 100.0), Math.Round(s.IpSrLock).ToString(CultureInfo.InvariantCulture) + "%");
+            else SetMeter(TimingMeter, 0, "n/a");
+            // RF power when the source reports it (Longmynd AGC; the SDR, about: "≈"); otherwise not sent.
             bool haveRf = !double.IsNaN(s.IpRfDbm);
             if (available[RfMeter] != haveRf) { available[RfMeter] = haveRf; Invalidate(); }
             if (haveRf)
                 SetMeter(RfMeter, Clamp((s.IpRfDbm - RfMin) / (RfMax - RfMin)),
-                    s.IpRfDbm.ToString("0", CultureInfo.InvariantCulture) + " dBm");
+                    (s.IpRfApprox ? "≈" : "") + s.IpRfDbm.ToString("0", CultureInfo.InvariantCulture) + " dBm");
             else
                 SetMeter(RfMeter, 0, "n/a");
             if (locked && !double.IsNaN(s.IpMer))
@@ -265,6 +269,7 @@ namespace opentuner
                 if (!string.IsNullOrEmpty(s.IpVideo) || !string.IsNullOrEmpty(s.IpAudio))
                     lines.Add((s.IpVideo ?? "—") + " / " + (s.IpAudio ?? "—"));
             }
+            if (!double.IsNaN(s.IpCn)) lines.Add("C/N " + s.IpCn.ToString("0.0", CultureInfo.InvariantCulture) + " dB (spectrum)");
             if (!string.IsNullOrEmpty(s.IpLnb)) lines.Add("LNB " + s.IpLnb);
             return lines.ToArray();
         }
