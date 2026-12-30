@@ -213,6 +213,9 @@ struct Receiver {
     double chPow = 0; long chN = 0;     // level out of the channel filter (5 s window)         // seconds spent in the channel filter and in the decoder (5 s window)
     bool wDirty = false;                // the LNB error moved: new oscillator step
     double learnHoldUntil = 0;          // its carrier reading is from before the last LNB move: not used until then
+    // Signal tab meters, from the capture's spectrum (under m): the channel's power (about dBm: an
+    // SDR's level depends on its gain and make) and its level over the noise floor (C/N, dB).
+    double rfDbm = NAN, cnDb = NAN;
 
     // output and status
     sock_t ts = INVALID_SOCKET;
@@ -496,12 +499,52 @@ static void specAdd(const float* inr, const float* ini) {
 
 // "SDRS", centre and span (downlink MHz, doubles), point count, 16-bit levels (as BATC's spectrum:
 // noise near the bottom, +30 dB near the top). DATV-OT draws it for its SDR spectrum.
+// Level of a full-scale input in dBm at 0 dB gain, roughly, per make (for the RF Power meter: an
+// SDR has no calibrated level, so this gets the needle in the right part of the scale).
+static double fullScaleDbm() {
+    if (g_dev.board == "sdrplay") return -12;
+    if (g_dev.board == "rtlsdr") return -25;
+    if (g_dev.kind == DeviceInfo::HackRF) return -8;
+    return -15;
+}
+
+// Each receiver's channel in the spectrum: power over its bandwidth (dBFS, then about dBm with the
+// gain taken off) and its level over the capture's noise floor (C/N).
+static void channelMeters(const std::vector<float>& db) {
+    const int n = SPEC_N;
+    std::vector<double> lin(n);
+    for (int i = 0; i < n; i++) lin[i] = pow(10.0, db[i] / 10.0);
+    std::vector<double> sorted(lin.begin() + n / 20, lin.end() - n / 20);
+    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 4, sorted.end());
+    double noise = std::max(1e-15, sorted[sorted.size() / 4]);        // per bin
+    double binHz = g_fs / n, norm = 0.375 * n * (double)n;            // Hann window, unnormalised FFT
+    for (auto& rp : g_rx) {
+        Receiver& r = *rp;
+        std::lock_guard<std::mutex> l(r.m);
+        if (!r.active || r.srKs <= 0) { r.rfDbm = r.cnDb = NAN; continue; }
+        double c = n / 2.0 + r.offsetHz / binHz;
+        double occupied = r.srKs * 1000.0 * 1.2;                      // 0.2 roll-off
+        int a = (int)std::floor(c - occupied / 2 / binHz), b = (int)std::ceil(c + occupied / 2 / binHz);
+        int ia = (int)std::floor(c - 0.4 * r.srKs * 1000.0 / binHz), ib = (int)std::ceil(c + 0.4 * r.srKs * 1000.0 / binHz);
+        if (a < n / 20 || b >= n - n / 20) { r.rfDbm = r.cnDb = NAN; continue; }   // outside the capture
+        if (ib <= ia) { ia = (int)c; ib = ia + 1; }
+        double sum = 0, mid = 0;
+        for (int i = a; i <= b; i++) sum += lin[i];
+        for (int i = ia; i < ib; i++) mid += lin[i];
+        mid /= (ib - ia);
+        double dbfs = 10.0 * log10(std::max(1e-15, sum) / norm);
+        r.rfDbm = dbfs - g_gainDb + fullScaleDbm();
+        r.cnDb = 10.0 * log10(std::max(1e-3, (mid - noise) / noise));
+    }
+}
+
 static void specSend(sock_t s) {
     if (!g_specCount) return;
     std::vector<float> db(SPEC_N);
     for (int i = 0; i < SPEC_N; i++) { db[i] = 10.0f * log10f(g_specAcc[i] / g_specCount + 1e-12f); g_specAcc[i] = 0; }
     g_specCount = 0;
     db[SPEC_N / 2] = db[SPEC_N / 2 - 1] = db[SPEC_N / 2 + 1] = 0.5f * (db[SPEC_N / 2 - 3] + db[SPEC_N / 2 + 3]);
+    channelMeters(db);
     int cut = SPEC_N / 20;
     {
         long long lo0 = 9750000;
@@ -927,6 +970,17 @@ static void statusLoop() {
                                  t.frameSize == 2 ? "Short" : "Long", t.pilots ? "On" : "Off", t.merDb - IDEAL[t.modcod] - DECODER_LOSS);
                         text += line;
                     }
+                }
+                // Signal tab: RF power ($46, about dBm), SR lock ($47, %, from the decoder's state and
+                // margin: an SDR decoder has no timing-lock level), C/N from the spectrum ($48, dB).
+                if (r.active && !std::isnan(r.rfDbm)) {
+                    int srLock = 0;
+                    if (strcmp(state, "Header") == 0) srLock = 50;
+                    else if (strcmp(state, "DVB-S2") == 0) {
+                        double margin = t.modcod >= 1 && t.modcod <= 28 ? t.merDb - IDEAL[t.modcod] - DECODER_LOSS : 0;
+                        srLock = 75 + (int)std::lround(25.0 * std::max(0.0, std::min(1.0, margin / 5.0)));
+                    }
+                    snprintf(line, sizeof line, "$46,%.0f\n$47,%d\n$48,%.1f\n", r.rfDbm, srLock, r.cnDb); text += line;
                 }
                 if (strcmp(state, "DVB-S2") == 0) {
                     if (!r.service.empty()) text += "$13," + r.service + "\n";
