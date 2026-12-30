@@ -759,6 +759,31 @@ namespace opentuner
 
         /// <summary>SOURCE SETTINGS menu: another WinterHill receiver type (PicoTuner / Winter Hill / SDR),
         /// each with its own saved address and port. A connected receiver is disconnected first.</summary>
+        /// <summary>SOURCE SETTINGS ▼ → SDR on this PC: the WinterHill source with its SDR type, and its settings.</summary>
+        internal void SelectSdrSource()
+        {
+            int idx = -1;
+            string[] names = backend.BackendSourceNames();
+            for (int i = 0; i < names.Length; i++)
+                if (names[i].IndexOf("WinterHill", StringComparison.OrdinalIgnoreCase) >= 0) { idx = i; break; }
+            if (idx < 0) return;
+            var current = backend.BackendSelectedSource as opentuner.MediaSources.WinterHill.WinterHillSource;
+            bool already = backend.BackendSelectedSourceIndex == idx && current != null && current.SelectedInterface == 4;
+            if (backend.BackendSourceInitialised && !already)
+            {
+                ToggleConnection();
+                if (backend.BackendSourceInitialised) return;   // still connected: leave it
+            }
+            backend.BackendSelectedSourceIndex = idx;
+            if (idx < sourceCombo.Items.Count) sourceCombo.SelectedIndex = idx;
+            var wh = backend.BackendSelectedSource as opentuner.MediaSources.WinterHill.WinterHillSource;
+            if (wh != null && wh.SelectedInterface != 4) wh.QuickSwitchInterface(4);
+            Serilog.Log.Information("Source: SDR on this PC");
+            RefreshPicoProbeTarget();
+            RefreshConnectionState();
+            ShowSourceSettingsAndApply(idx);
+        }
+
         internal void QuickSwitchWinterHill(byte iface)
         {
             var wh = backend.BackendSelectedSource as opentuner.MediaSources.WinterHill.WinterHillSource;

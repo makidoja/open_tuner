@@ -485,6 +485,22 @@ namespace opentuner
                 menu.Items.Add(item);
             }
 
+            // The SDR is a receiver type of the WinterHill source: its own entry, so it can be found.
+            var selectedWh = backend.BackendSelectedSource as opentuner.MediaSources.WinterHill.WinterHillSource;
+            ToolStripMenuItem sdrItem = new ToolStripMenuItem("SDR on this PC (SDRplay, RTL-SDR, HackRF, Pluto …)")
+            {
+                ForeColor = Color.FromArgb(242, 247, 252),
+                BackColor = Color.FromArgb(13, 28, 45),
+                Checked = selectedWh != null && selectedWh.SelectedInterface == 4,
+                ToolTipText = "Use one to four SDRs on this PC as receivers (the WinterHill source's SDR type), and set them up."
+            };
+            sdrItem.Click += delegate
+            {
+                ModernConceptForm modern = Application.OpenForms.OfType<ModernConceptForm>().FirstOrDefault();
+                if (modern != null) modern.SelectSdrSource();
+            };
+            menu.Items.Add(sdrItem);
+
             AddReceiverTypeItems(menu, backend);
             AddTsRedirectItems(menu, backend);
             AddStartupSetupItems(menu);
