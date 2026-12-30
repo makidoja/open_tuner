@@ -206,7 +206,17 @@ namespace OpenTuner.Linux.UI
             // Each run starts with no streams chosen (favourites and recent stay): cleared at start,
             // so a crash clears them too.
             if (!demo)
+            {
                 for (int i = 0; i < LinuxSettings.MaxReceivers; i++) { _settings.StreamAssigned[i] = null; _settings.StreamOverride[i] = false; }
+                // A saved default setup: start with it (its receiver type, tuning and streams).
+                _startup = StartupSetup.Load();
+                if (_startup.Saved)
+                {
+                    _startup.ApplyTo(_settings);
+                    Log.Information("Default setup: receiver type {Type}, connect {Connect}, streams {Streams}", _startup.ReceiverType, _startup.Connect,
+                        string.Join(",", Enumerable.Range(0, LinuxSettings.MaxReceivers).Where(i => _settings.StreamAssigned[i] != null).Select(i => "RX " + (char)('A' + i))));
+                }
+            }
             Title = "DATV-OT " + Program.Version + " - Linux";
             Icon = LTheme.AppIcon();
             Background = LTheme.B(LTheme.Bg);
@@ -536,7 +546,8 @@ namespace OpenTuner.Linux.UI
                 _pico.StartDiscovery();
                 _timer.Start();
                 _tsTimer.Start();
-                if (_settings.AutoConnect) Dispatcher.UIThread.Post(ToggleConnection, DispatcherPriority.Background);
+                if (_settings.AutoConnect || (_startup != null && _startup.Saved && _startup.Connect))
+                    Dispatcher.UIThread.Post(ToggleConnection, DispatcherPriority.Background);
             }
             UpdateHardwareLabel();
             RefreshConnectionState();
@@ -1634,7 +1645,47 @@ namespace OpenTuner.Linux.UI
             Item(2, "BATC WinterHill, 4 receivers — " + Addr(_settings.WinterHillHost, _settings.WinterHillBasePort));
             Item(1, "MiniTiouner on USB");
             Item(5, "SDR on this PC — " + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrDevice))]);
+            menu.Items.Add(new Separator());
+            var save = new MenuItem { Header = "     Save this setup as the default" };
+            ToolTip.SetTip(save, "Start DATV-OT with this receiver type (connected if it is now), each receiver's frequency, and the stream in each stream window.");
+            save.Click += (s, e) => SaveStartupSetup();
+            menu.Items.Add(save);
+            var clear = new MenuItem { Header = "     Clear the saved default", IsEnabled = StartupSetup.Load().Saved };
+            clear.Click += (s, e) => ClearStartupSetup();
+            menu.Items.Add(clear);
             menu.ShowAt(_hw);
+        }
+
+        private StartupSetup _startup;
+
+        private async void SaveStartupSetup()
+        {
+            bool connected = Current.Running;
+            var d = StartupSetup.From(_settings, connected);
+            var lines = new System.Collections.Generic.List<string>();
+            for (int rx = 0; rx < _settings.ScreenWindows; rx++)
+            {
+                char l = (char)('A' + rx);
+                if (_settings.IsStreamWindow(rx))
+                {
+                    var e = d.StreamAssigned[rx];
+                    if (e != null) lines.Add("RX " + l + ": stream " + (string.IsNullOrWhiteSpace(e.Title) ? e.Url : e.Title));
+                }
+                else if (rx < _settings.ActiveReceivers)
+                    lines.Add("RX " + l + ": " + (d.FrequencyKHz[rx] / 1000.0).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " MHz, " + d.SymbolRate[rx] + " kS, RF " + (d.RfPort[rx] == 1 ? "B" : "A"));
+            }
+            try { _settings.Save(); d.Save(); }
+            catch (Exception ex) { Log.Warning(ex, "Saving the default setup"); await Dialogs.Confirm(this, "Default setup", "The setup could not be saved:\n" + ex.Message, "OK", ""); return; }
+            Log.Information("Default setup saved: type {Type}, connect {Connect}; {Lines}", d.ReceiverType, connected, string.Join("; ", lines));
+            await Dialogs.Confirm(this, "Default setup saved", "DATV-OT will start with this setup:\n\n" + _hw.Text + (connected ? ", connected" : ", not connected") +
+                (lines.Count > 0 ? "\n" + string.Join("\n", lines) : "") + "\n\nSave again at any time to change it, or HW menu → Clear the saved default.", "OK", "");
+        }
+
+        private async void ClearStartupSetup()
+        {
+            StartupSetup.Clear();
+            Log.Information("Default setup cleared");
+            await Dialogs.Confirm(this, "Default setup", "The saved default is cleared: DATV-OT starts as before (last receiver, no streams).", "OK", "");
         }
 
         private void SwitchReceiverType(int type)

@@ -26,7 +26,8 @@ namespace OpenTuner.Linux.UI
             ok.Click += (s, e) => dlg.Close(true);
             cancel.Click += (s, e) => dlg.Close(false);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
-            buttons.Children.Add(cancel); buttons.Children.Add(ok);
+            if (!string.IsNullOrEmpty(no)) buttons.Children.Add(cancel);
+            buttons.Children.Add(ok);
             var stack = new StackPanel { Spacing = 18, Margin = new Thickness(20) };
             stack.Children.Add(msg); stack.Children.Add(buttons);
             dlg.Content = stack;
