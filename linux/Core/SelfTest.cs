@@ -281,9 +281,9 @@ namespace OpenTuner.Linux.Core
                 PicoTunerIp.FirstOf(sdrs, 1) == 2 && PicoTunerIp.FirstOf(sdrs, 2) == 3 && PicoTunerIp.UnitOf(sdrs, 4) == 2 && PicoTunerIp.LocalOf(sdrs, 4) == 1);
             Check("SDRs: each its own base port (row 3 is base + 300)", PicoTunerIp.BasePortOf(sdrs, 0) == 9900 && PicoTunerIp.BasePortOf(sdrs, 1) == 10000 &&
                 PicoTunerIp.BasePortOf(sdrs, 2) == 10200 && PicoTunerIp.TuneCommand(sdrs, 5, 437000, 333).StartsWith("[to@wh] rcv=3,", StringComparison.Ordinal));
-            var sdrArgs = string.Join(" ", SdrService.MoreArguments(sdrs, 2));
-            Check("SDRs: SDR 4's script is the 2nd RTL-SDR, 3 RX, base 10200", sdrArgs.Contains("--sdr rtl") && sdrArgs.Contains("--receivers 3") &&
-                sdrArgs.Contains("--base 10200") && sdrArgs.Contains("--device-index 1"));
+            var moreArgs = string.Join(" ", SdrService.MoreArguments(sdrs, 2));
+            Check("SDRs: SDR 4's script is the 2nd RTL-SDR, 3 RX, base 10200", moreArgs.Contains("--sdr rtl") && moreArgs.Contains("--receivers 3") &&
+                moreArgs.Contains("--base 10200") && moreArgs.Contains("--device-index 1"));
             var sdrCap = new LinuxSettings { ReceiverType = 5, SdrReceivers = 4, SdrMoreEnabled = new[] { true, true, true }, SdrMoreReceivers = new[] { 4, 4, 4 } };
             sdrCap.Normalise();
             Check("SDRs: 8 receivers at most", sdrCap.ActiveReceivers == 8 && sdrCap.SdrUnitReceivers(3) == 0);
