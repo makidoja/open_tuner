@@ -263,6 +263,8 @@ class Capture:
                 src += ["--gain", str(self.args.gain)]
             if self.args.device is not None:
                 src += ["-d", str(self.args.device)]
+            elif self.args.device_index:
+                src += ["--index", str(self.args.device_index)]
             ddc += ["-i", "s16"]
             src_err = None                      # its messages (no device, settings) go to the terminal
         else:
@@ -270,6 +272,8 @@ class Capture:
                    "-p", str(self.args.ppm)]
             if self.args.device is not None:
                 src += ["-d", str(self.args.device)]
+            elif self.args.device_index:
+                src += ["-d", str(self.args.device_index)]      # rtl_sdr: the Nth RTL-SDR
             src.append("-")
             src_err = subprocess.DEVNULL
         p1 = subprocess.Popen(src, stdout=subprocess.PIPE, stderr=src_err)
@@ -815,6 +819,8 @@ def main():
     ap.add_argument("--if-gr", type=int, default=None, help="SDRplay IF gain reduction 20-59 dB (default AGC)")
     ap.add_argument("--ppm", type=int, default=0, help="RTL-SDR frequency correction (default 0)")
     ap.add_argument("--device", default=None, help="RTL-SDR device index / SDRplay serial number")
+    ap.add_argument("--device-index", type=int, default=0,
+                    help="the Nth SDR of this make (0 = the first), for two of the same make: one script each")
     ap.add_argument("--sample-rate", type=int, default=None,
                     help="capture width in Hz (default 2400000 RTL-SDR, 10000000 SDRplay, 6000000 others)")
     ap.add_argument("--lnb-error-khz", type=float, default=None,
