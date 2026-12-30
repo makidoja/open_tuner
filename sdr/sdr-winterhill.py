@@ -22,6 +22,7 @@ Usage:  ./sdr-winterhill.py [--receivers 4] [--gain 40] [--ppm 0] [--lnb-error-k
 """
 import argparse
 import collections
+import math
 import json
 import os
 import re
@@ -757,6 +758,7 @@ class Receiver:
     def status_text(self):
         with self.lock:
             state = self._state_now()
+            meters = getattr(self, "meters", None)
             mer = sum(self.mer) / len(self.mer) if self.mer else None
             lines = ["$0,%d" % self.rid, "$1,%s" % state]
             if self.freq_khz:
@@ -779,6 +781,19 @@ class Receiver:
                 if self.ts_packets:
                     lines.append("$15,%d" % round(100.0 * self.null_packets / self.ts_packets))
                     self.ts_packets = self.null_packets = 0
+            # Signal tab: RF power ($46, about dBm), SR lock ($47, %, from the decoder's state and margin:
+            # an SDR decoder has no timing-lock level), C/N from the spectrum ($48, dB).
+            if meters and self.freq_khz:
+                rf, cn = meters
+                sr_lock = 0
+                if state == "Header":
+                    sr_lock = 50
+                elif state == "DVB-S2":
+                    margin = (mer - IDEAL[self.modcod] - DECODER_LOSS) if (mer is not None and self.modcod in IDEAL) else 0.0
+                    sr_lock = 75 + int(round(25.0 * max(0.0, min(1.0, margin / 5.0))))
+                lines.append("$46,%.0f" % rf)
+                lines.append("$47,%d" % sr_lock)
+                lines.append("$48,%.1f" % cn)
             lines.append("$33,TOP")
             lines.append("$45,%.1f" % (self.carrier_hz / 1000.0))
             if self.controller:
@@ -974,6 +989,51 @@ def main():
         beacon_seen.clear()                       # measured again after the move
         log("LNB error now %.1f kHz (from the QO-100 beacon, %+.0f kHz)" % (err, d))
 
+    def full_scale_dbm():
+        """Level of a full-scale input in dBm at 0 dB gain, roughly, per make (for the RF Power meter:
+        an SDR has no calibrated level, so this puts the needle in the right part of the scale)."""
+        return {"sdrplay": -12.0, "rtl": -25.0, "hackrf": -8.0}.get(args.sdr, -15.0)
+
+    def gain_db():
+        if args.sdr == "sdrplay":
+            # Gain reduction (LNA state, IF with AGC): about 40 dB of gain at the default state.
+            return 40.0 - 6.0 * max(0, args.lna_state - 2)
+        try:
+            return float(str(args.gain).split(",")[0])
+        except (TypeError, ValueError):
+            return 40.0
+
+    def channel_meters(db_full, fs, centre_hz):
+        """Each receiver's channel in the capture's spectrum (all bins, lowest frequency first):
+        its power over the bandwidth (dBFS, then about dBm with the gain taken off) and its level
+        over the noise floor (C/N, dB). As sdrwh on Windows."""
+        n = len(db_full)
+        lin = [10.0 ** (v / 10.0) for v in db_full]
+        inner = sorted(lin[n // 20:n - n // 20])
+        noise = max(1e-15, inner[len(inner) // 4])
+        bin_hz = fs / n
+        norm = 0.375 * n * n                     # Hann window, unnormalised FFT
+        for rx in RECEIVERS:
+            with rx.lock:
+                if not rx.freq_khz or not rx.sr_ks:
+                    rx.meters = None
+                    continue
+                pos = rx.if_hz() + cap.lnb_error_hz() - centre_hz
+                c = n / 2.0 + pos / bin_hz
+                occ = rx.sr_ks * 1000.0 * 1.2
+                a, b = int(math.floor(c - occ / 2 / bin_hz)), int(math.ceil(c + occ / 2 / bin_hz))
+                ia, ib = int(math.floor(c - 0.4 * rx.sr_ks * 1000.0 / bin_hz)), int(math.ceil(c + 0.4 * rx.sr_ks * 1000.0 / bin_hz))
+                if a < n // 20 or b >= n - n // 20:
+                    rx.meters = None
+                    continue
+                if ib <= ia:
+                    ia, ib = int(c), int(c) + 1
+                total = sum(lin[a:b + 1])
+                mid = sum(lin[ia:ib]) / (ib - ia)
+                dbfs = 10.0 * math.log10(max(1e-15, total) / norm)
+                cn = 10.0 * math.log10(max(1e-3, (mid - noise) / noise))
+                rx.meters = (dbfs - gain_db() + full_scale_dbm(), cn)
+
     def spectrum_loop():
         """The capture's spectrum to DATV-OT (UDP base+50), 4 times a second, with real downlink
         frequencies: "SDRS", centre MHz and span MHz (doubles), point count, then 16-bit levels
@@ -996,6 +1056,10 @@ def main():
             if n < 64:
                 continue
             db = struct.unpack("<%df" % n, raw[:4 * n])
+            try:
+                channel_meters(db, cap.fs, cap.centre_hz)
+            except Exception as e:      # a meter must never stop the spectrum
+                log("meters: %s" % e)
             # The outer edges are the SDR's own filter roll-off: show the middle 90 %.
             cut = n // 20
             db = db[cut:n - cut]

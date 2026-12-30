@@ -17,7 +17,7 @@ namespace OpenTuner.Linux.UI
     ///
     /// With the M0CKE PicoTuneWH firmware all of it is live. Standard
     /// firmware and the Winter Hill only send lock state, MER and margin, so
-    /// the first dial shows the D margin, SR Lock and RF Power read "not sent",
+    /// the first dial shows the D margin, SR Lock and RF Power read "not sent" (the SDR on this PC sends both),
     /// and a stream summary replaces the constellation.
     /// </summary>
     public sealed class SignalMeterView : Control
@@ -126,8 +126,15 @@ namespace OpenTuner.Linux.UI
                 if (locked && double.TryParse(st.Margin, NumberStyles.Float, CultureInfo.InvariantCulture, out d))
                     Set(CarrierMeter, Clamp(d / DMarginMax), "D" + d.ToString("0.0", CultureInfo.InvariantCulture));
                 else Set(CarrierMeter, 0, "—");
-                Set(TimingMeter, 0, "n/a");
-                Set(RfMeter, 0, "n/a");
+                // SR lock and RF power when the source sends them (the SDR on this PC: SR lock is
+                // estimated from its decoder, RF power is about: "≈"); otherwise not sent.
+                bool haveSr = !double.IsNaN(st.SdrSrLock), haveRf = !double.IsNaN(st.SdrRfDbm);
+                _available[TimingMeter] = haveSr;
+                _available[RfMeter] = haveRf;
+                if (haveSr) Set(TimingMeter, Clamp(st.SdrSrLock / 100.0), Math.Round(st.SdrSrLock).ToString(CultureInfo.InvariantCulture) + "%");
+                else Set(TimingMeter, 0, "n/a");
+                if (haveRf) Set(RfMeter, Clamp((st.SdrRfDbm - RfMin) / (RfMax - RfMin)), "≈" + st.SdrRfDbm.ToString("0", CultureInfo.InvariantCulture) + " dBm");
+                else Set(RfMeter, 0, "n/a");
                 _ipLines = IpLines(st);
             }
             Set(MerMeter, hasMer ? Clamp((mer - MerMin) / (MerMax - MerMin)) : 0,
@@ -170,6 +177,7 @@ namespace OpenTuner.Linux.UI
                 if (!string.IsNullOrEmpty(st.VideoType) || !string.IsNullOrEmpty(st.AudioType))
                     lines.Add((string.IsNullOrEmpty(st.VideoType) ? "—" : st.VideoType) + " / " + (string.IsNullOrEmpty(st.AudioType) ? "—" : st.AudioType));
             }
+            if (!double.IsNaN(st.SdrCn)) lines.Add("C/N " + st.SdrCn.ToString("0.0", CultureInfo.InvariantCulture) + " dB (spectrum)");
             if (!string.IsNullOrEmpty(st.Lnb)) lines.Add("LNB " + st.Lnb);
             return lines.ToArray();
         }

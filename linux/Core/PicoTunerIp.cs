@@ -49,6 +49,11 @@ namespace OpenTuner.Linux.Core
         public int Agc1 = -1;              // $43
         public int Agc2 = -1;              // $44
         public byte[,] Constellation;      // $7 / $8 (16 I/Q points)
+
+        // The SDR on this PC (sdr-winterhill.py / sdrwh), measured from its spectrum and decoder.
+        public double SdrRfDbm = double.NaN;   // $46 channel power, about dBm (an SDR has no calibrated level)
+        public double SdrSrLock = double.NaN;  // $47 SR lock %, from the decoder's state and margin
+        public double SdrCn = double.NaN;      // $48 C/N from the spectrum, dB
         public DateTime UpdatedUtc;
 
         /// <summary>The firmware sends the lock-detector and AGC fields (full Signal tab).</summary>
@@ -785,6 +790,9 @@ namespace OpenTuner.Linux.Core
                     case "$20": list.Add(s => s.Pilots = v); break;
                     case "$21": list.Add(s => s.LdpcErrors = v); break;
                     case "$30": list.Add(s => s.Margin = v); break;
+                    case "$46": { double d; if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) list.Add(s => s.SdrRfDbm = d); break; }
+                    case "$47": { double d; if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) list.Add(s => s.SdrSrLock = d); break; }
+                    case "$48": { double d; if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) list.Add(s => s.SdrCn = d); break; }
                     case "$31": list.Add(s => s.VideoType = v); break;
                     case "$33": int port = v == "TOP" ? 0 : 1; list.Add(s => s.RfPort = port); break;
                     case "$34": list.Add(s => s.AudioType = v); break;
