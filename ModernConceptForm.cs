@@ -15,7 +15,7 @@ using opentuner.MediaSources;
 
 namespace opentuner
 {
-    public sealed class ModernConceptForm : Form
+    public sealed partial class ModernConceptForm : Form
     {
         private readonly MainForm backend;
         private readonly OTSourceData[] lastData = new OTSourceData[MaxRx];
@@ -138,6 +138,7 @@ namespace opentuner
             BuildInterface();
             ApplyReceiverCount();
             LoadSources();
+            BeginStartupSetup();
             RefreshPicoProbeTarget();
             Serilog.Log.Information("[CONNECT-DIAG] Startup sources={Sources}, selected={Index}, name={Name}", sourceCombo.Items.Count, sourceCombo.SelectedIndex, sourceCombo.SelectedItem);
             LoadPresets();
@@ -1834,6 +1835,13 @@ namespace opentuner
         private void ScanTuneTo(int rx, opentuner.Utilities.ScanChannel ch)
         {
             if (!CanScan(rx)) return;
+            Serilog.Log.Information("Channel scan RX {Rx}: {Channel}, LO {Lo} MHz, {State}", (char)('A' + rx), ch, ch.LoMHz, channelScanner.State(rx));
+            TuneChannel(rx, ch);
+        }
+
+        /// <summary>Set the tune box to a channel (frequency, LO, SR, RF input) and tune the receiver to it.</summary>
+        private void TuneChannel(int rx, opentuner.Utilities.ScanChannel ch)
+        {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             try
             {
@@ -1860,10 +1868,9 @@ namespace opentuner
                 }
 
                 uint freqKHz = Convert.ToUInt32(decimal.Round(ch.FreqMHz * 1000M, 0));
-                Serilog.Log.Information("Channel scan RX {Rx}: {Channel}, LO {Lo} MHz, {State}", (char)('A' + rx), ch, ch.LoMHz, channelScanner.State(rx));
                 backend.BackendTune(rx, freqKHz, (uint)ch.SrKs);
             }
-            catch (Exception ex) { Serilog.Log.Warning(ex, "Channel scan RX {Rx}: tune failed", (char)('A' + rx)); }
+            catch (Exception ex) { Serilog.Log.Warning(ex, "RX {Rx}: tune failed", (char)('A' + rx)); }
         }
 
         private void PaintScanButton(int rx)

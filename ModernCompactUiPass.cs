@@ -487,6 +487,7 @@ namespace opentuner
 
             AddReceiverTypeItems(menu, backend);
             AddTsRedirectItems(menu, backend);
+            AddStartupSetupItems(menu);
 
             ModernWindowTheme.ThemeContextMenu(menu);
 
@@ -495,6 +496,22 @@ namespace opentuner
             // ObjectDisposedException seen when selecting a source.
             if (sourceSettingsButton != null)
                 menu.Show(sourceSettingsButton, new Point(0, sourceSettingsButton.Height));
+        }
+
+        // The default setup DATV-OT starts with: source, connected, each receiver's tuning, the streams.
+        private static void AddStartupSetupItems(ContextMenuStrip menu)
+        {
+            ModernConceptForm modern = Application.OpenForms.OfType<ModernConceptForm>().FirstOrDefault();
+            if (modern == null) return;
+            menu.Items.Add(new ToolStripSeparator());
+            ToolStripMenuItem save = new ToolStripMenuItem("Save this setup as the default");
+            save.ToolTipText = "Start DATV-OT with this source (connected if it is now), each receiver's frequency, and the stream in each stream window.";
+            save.Click += delegate { modern.SaveStartupSetup(); };
+            menu.Items.Add(save);
+            ToolStripMenuItem clear = new ToolStripMenuItem("Clear the saved default") { Enabled = modern.HasSavedSetup };
+            clear.Click += delegate { modern.ClearStartupSetup(); };
+            menu.Items.Add(clear);
+            menu.ShowItemToolTips = true;
         }
 
         // WinterHill: switch receiver type in one click (PicoTuner for the repeater, Winter Hill for the

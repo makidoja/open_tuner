@@ -29,6 +29,7 @@
     <Compile Include="ModernSignalMeterPanel.cs" Condition="Exists('ModernSignalMeterPanel.cs')" />
     <Compile Include="ModernConstellationPass.cs" Condition="Exists('ModernConstellationPass.cs')" />
     <Compile Include="ModernConceptForm.cs" Condition="Exists('ModernConceptForm.cs')" />
+    <Compile Include="ModernStartupSetup.cs" Condition="Exists('ModernStartupSetup.cs')" />
     <Compile Include="ModernScreenshotMode.cs" Condition="Exists('ModernScreenshotMode.cs')" />
     <Compile Include="ModernRoundedStyle.cs" Condition="Exists('ModernRoundedStyle.cs')" />
     <Compile Include="ModernConceptRuntimeFixes.cs" Condition="Exists('ModernConceptRuntimeFixes.cs')" />
