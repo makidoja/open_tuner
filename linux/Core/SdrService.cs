@@ -95,14 +95,39 @@ namespace OpenTuner.Linux.Core
             };
             if (Devices[dev] == "sdrplay") { a.Add("--lna-state"); a.Add(Math.Max(0, Math.Min(9, s.SdrLnaState)).ToString(CultureInfo.InvariantCulture)); }
             else if (s.SdrGain >= 0) { a.Add("--gain"); a.Add(s.SdrGain.ToString(CultureInfo.InvariantCulture)); }
+            if (!s.ThirdUnitSdr && s.SdrDeviceIndex > 0) { a.Add("--device-index"); a.Add(s.SdrDeviceIndex.ToString(CultureInfo.InvariantCulture)); }
             return a;
         }
+
+        /// <summary>The command line of SDR unit u (1-3: the more SDRs, each its own script and base port).</summary>
+        public static List<string> MoreArguments(LinuxSettings s, int unit)
+        {
+            int row = s.MoreSdrsInUse[unit - 1];
+            int dev = Math.Max(0, Math.Min(Devices.Length - 1, s.SdrMoreDevice[row]));
+            var a = new List<string>
+            {
+                "--sdr", Devices[dev],
+                "--receivers", s.SdrUnitReceivers(unit).ToString(CultureInfo.InvariantCulture),
+                "--roll-off", RollOffs[Math.Max(0, Math.Min(RollOffs.Length - 1, s.SdrRollOff))],
+                "--base", s.SdrUnitBase(unit).ToString(CultureInfo.InvariantCulture),
+            };
+            double g = s.SdrMoreGain[row];
+            if (Devices[dev] == "sdrplay") { a.Add("--lna-state"); a.Add(Math.Max(0, Math.Min(9, g >= 0 ? (int)g : 2)).ToString(CultureInfo.InvariantCulture)); }
+            else if (g >= 0) { a.Add("--gain"); a.Add(g.ToString(CultureInfo.InvariantCulture)); }
+            if (s.SdrMoreIndex[row] > 0) { a.Add("--device-index"); a.Add(s.SdrMoreIndex[row].ToString(CultureInfo.InvariantCulture)); }
+            return a;
+        }
+
+        /// <summary>SDR 1, 2 ...: in the log.</summary>
+        public string Name { get; set; } = "SDR";
 
         /// <summary>Start the script; false with a reason when it cannot.</summary>
         /// <summary>The SDR's base port: its own, or the third unit's when it is receivers 5-8.</summary>
         public static int SdrBase(LinuxSettings s) { return s.ThirdUnitSdr ? s.ThirdUnitBasePort : s.SdrBasePort; }
 
-        public bool Start(LinuxSettings s, out string error)
+        public bool Start(LinuxSettings s, out string error) { return Start(s, Arguments(s), out error); }
+
+        public bool Start(LinuxSettings s, List<string> arguments, out string error)
         {
             error = null;
             Stop();
@@ -124,7 +149,7 @@ namespace OpenTuner.Linux.Core
             if (psi.FileName != "python3") psi.ArgumentList.Add("python3");
             psi.ArgumentList.Add("-u");
             psi.ArgumentList.Add(Path.Combine(kit, "sdr-winterhill.py"));
-            foreach (var x in Arguments(s)) psi.ArgumentList.Add(x);
+            foreach (var x in arguments) psi.ArgumentList.Add(x);
             try
             {
                 var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -135,7 +160,7 @@ namespace OpenTuner.Linux.Core
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
                 lock (_lock) { _proc = p; _recent.Clear(); }
-                Log.Information("SDR: started {Kit}/sdr-winterhill.py {Args}", kit, string.Join(" ", Arguments(s)));
+                Log.Information("{Name}: started {Kit}/sdr-winterhill.py {Args}", Name, kit, string.Join(" ", arguments));
                 return true;
             }
             catch (Exception ex)
@@ -158,7 +183,7 @@ namespace OpenTuner.Linux.Core
                 _recent.AddLast(text);
                 while (_recent.Count > 40) _recent.RemoveFirst();
             }
-            Log.Information("SDR: {Line}", text);
+            Log.Information("{Name}: {Line}", Name, text);
             var m = LnbRx.Match(text);
             if (m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double lnb))
             {

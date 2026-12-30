@@ -70,6 +70,8 @@ def main():
     ap.add_argument("--if-gr", type=int, default=None,
                     help="IF gain reduction in dB, 20-59 (default: AGC)")
     ap.add_argument("-d", default=None, help="device serial number (the first one if not given)")
+    ap.add_argument("--index", type=int, default=0,
+                    help="without -d: the Nth device of this driver (0 = the first), for two of the same make")
     ap.add_argument("--bias-t", action="store_true", help="RSP's bias-T on (off by default)")
     a = ap.parse_args()
 
@@ -90,7 +92,11 @@ def main():
         from just driver=sdrplay), then the plain driver string."""
         out = []
         try:
-            for d in SoapySDR.Device.enumerate("driver=" + a.driver):
+            found = list(SoapySDR.Device.enumerate("driver=" + a.driver))
+            if not a.d and a.index > 0:
+                # The Nth of this make only: never fall back to the first (another program has it).
+                return [found[a.index]] if a.index < len(found) else []
+            for d in found:
                 kw = dict(d)
                 if a.d and kw.get("serial") != a.d:
                     continue

@@ -45,6 +45,42 @@ namespace OpenTuner.Linux.Core
         /// <summary>The SDR kit's folder; empty = ~/datv-ot-sdr-kit.</summary>
         public string SdrFolder { get; set; } = "";
         public int SdrBasePort { get; set; } = 9900;
+        /// <summary>Which SDR of that make (0 = the first found): two of the same make.</summary>
+        public int SdrDeviceIndex { get; set; } = 0;
+
+        // ---- More SDRs on this PC (up to 4 in all, as Windows 2.0.21): each its own sdr-winterhill.py on
+        //      base + 100, + 200, + 300, so each can sit on its own band. Their receivers follow SDR 1's.
+        public const int MoreSdrs = 3;
+        public bool[] SdrMoreEnabled { get; set; } = new bool[MoreSdrs];
+        public int[] SdrMoreDevice { get; set; } = { 0, 0, 0 };          // SdrService.Devices
+        public int[] SdrMoreIndex { get; set; } = { 0, 1, 2 };
+        public int[] SdrMoreReceivers { get; set; } = { 1, 1, 1 };
+        public double[] SdrMoreGain { get; set; } = { -1, -1, -1 };      // SDRplay: the LNA state; others dB, -1 default
+        /// <summary>The more SDRs ticked (index into the SdrMore arrays), with the SDR receiver type.</summary>
+        [JsonIgnore]
+        public int[] MoreSdrsInUse => SdrMode ? Enumerable.Range(0, MoreSdrs).Where(i => SdrMoreEnabled[i]).ToArray() : new int[0];
+        /// <summary>Receivers of SDR unit u (0 = SDR 1), within 8 in all.</summary>
+        public int SdrUnitReceivers(int unit)
+        {
+            int first = Math.Max(1, Math.Min(4, SdrReceivers));
+            if (unit == 0) return first;
+            int[] more = MoreSdrsInUse;
+            int used = first;
+            for (int k = 0; k < more.Length; k++)
+            {
+                int n = Math.Max(0, Math.Min(Math.Max(1, Math.Min(4, SdrMoreReceivers[more[k]])), MaxReceivers - used));
+                if (k == unit - 1) return n;
+                used += n;
+            }
+            return 0;
+        }
+        /// <summary>The base port of SDR unit u: SDR 1's, SDR n's base + 100 x (its row + 1).</summary>
+        public int SdrUnitBase(int unit)
+        {
+            if (unit == 0) return SdrBasePort;
+            int[] more = MoreSdrsInUse;
+            return SdrBasePort + 100 * (more[unit - 1] + 1);
+        }
         /// <summary>With the SDR receiver type: the spectrum strip shows the SDR's spectrum (else BATC's QO-100).</summary>
         public bool SpectrumSdr { get; set; } = false;
 
@@ -148,7 +184,7 @@ namespace OpenTuner.Linux.Core
             {
                 int n = StreamMode ? StreamWindows
                       : UsbMode ? Math.Max(1, Math.Min(2, UsbDetectedReceivers))
-                      : SdrMode ? Math.Max(1, Math.Min(4, SdrReceivers))
+                      : SdrMode ? Enumerable.Range(0, 1 + MoreSdrsInUse.Length).Sum(SdrUnitReceivers)
                       : ThirdUnit ? (DualPico ? 4 : 2) + ThirdUnitReceivers
                       : WinterHillMode || DualPico || CombinedMode ? 4 : Receivers;
                 return ReceiverLimit > 0 ? Math.Min(n, ReceiverLimit) : n;
@@ -342,6 +378,19 @@ namespace OpenTuner.Linux.Core
             }
             if (SdrReceivers < 1 || SdrReceivers > 4) SdrReceivers = 2;
             if (SdrRollOff < 0 || SdrRollOff > 2) SdrRollOff = 0;
+            SdrDeviceIndex = Math.Max(0, Math.Min(3, SdrDeviceIndex));
+            SdrMoreEnabled = Fit(SdrMoreEnabled, MoreSdrs, false);
+            SdrMoreDevice = Fit(SdrMoreDevice, MoreSdrs, 0);
+            SdrMoreIndex = Fit(SdrMoreIndex, MoreSdrs, 0);
+            SdrMoreReceivers = Fit(SdrMoreReceivers, MoreSdrs, 1);
+            SdrMoreGain = Fit(SdrMoreGain, MoreSdrs, -1.0);
+            for (int i = 0; i < MoreSdrs; i++)
+            {
+                SdrMoreDevice[i] = Math.Max(0, Math.Min(4, SdrMoreDevice[i]));
+                SdrMoreIndex[i] = Math.Max(0, Math.Min(3, SdrMoreIndex[i]));
+                SdrMoreReceivers[i] = Math.Max(1, Math.Min(4, SdrMoreReceivers[i]));
+            }
+            if (SdrBasePort > 65000 - 100 * MoreSdrs) SdrBasePort = 9900;
             if (StreamWindows != 1 && StreamWindows != 2 && StreamWindows != 8) StreamWindows = 4;
             StreamOverride = Fit(StreamOverride, MaxReceivers, false);
             StreamExtraWindows = Math.Max(0, Math.Min(2, StreamExtraWindows));

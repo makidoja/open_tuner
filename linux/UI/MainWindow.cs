@@ -31,6 +31,15 @@ namespace OpenTuner.Linux.UI
         private readonly NetworkStreamSource _net = new NetworkStreamSource();
         /// <summary>SDR receiver type: the virtual Winter Hill this PC runs.</summary>
         private readonly SdrService _sdr = new SdrService();
+        /// <summary>SDR 2-4 (the SDR receiver type with more SDRs): each its own script and unit.</summary>
+        private readonly List<SdrService> _moreSdr = new List<SdrService>();
+
+        private void StopMoreSdrs()
+        {
+            var all = _moreSdr.ToArray();
+            _moreSdr.Clear();
+            System.Threading.Tasks.Parallel.ForEach(all, m => { try { m.Stop(); } catch { } });
+        }
         /// <summary>Stream output: each receiver's TS by UDP (the UDP button).</summary>
         private readonly UdpTsOutput[] _udpOut = Enumerable.Range(0, LinuxSettings.MaxReceivers).Select(i => new UdpTsOutput()).ToArray();
         private IReceiverSource Current => _active ?? (_settings.StreamMode ? _net : _settings.CombinedMode ? _combined : _settings.UsbMode ? (IReceiverSource)_usb : _pico);
@@ -1155,7 +1164,7 @@ namespace OpenTuner.Linux.UI
         {
             // The label's length changes what fits on the top bar.
             if (_brand != null) Dispatcher.UIThread.Post(() => FitToWidth(Bounds.Width > 0 ? Bounds.Width : Width), DispatcherPriority.Background);
-            bool overload = (_settings.SdrMode || _settings.ThirdUnitSdr) && _sdr.Running && _sdr.Overloaded;
+            bool overload = (_settings.SdrMode || _settings.ThirdUnitSdr) && ((_sdr.Running && _sdr.Overloaded) || _moreSdr.Any(m => m.Running && m.Overloaded));
             _hw.Foreground = LTheme.B(overload ? LTheme.Amber : LTheme.Muted);
             ToolTip.SetTip(_hw, overload
                 ? "The SDR is overloaded: its input reaches full scale, so stations break up.\nLower the SDR gain (SDRplay: a higher LNA state) in SETTINGS, or add an attenuator (about 10 dB).\n\nClick to switch receiver type."
@@ -1179,7 +1188,9 @@ namespace OpenTuner.Linux.UI
             string first = string.IsNullOrWhiteSpace(_pico.Host) ? _settings.IpHost : _pico.Host;
             if (_settings.SdrMode)
             {
+                int[] more = _settings.MoreSdrsInUse;
                 _hw.Text = "HW: SDR " + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrDevice))] +
+                           string.Concat(more.Select(i => " + " + SdrService.DeviceNames[Math.Max(0, Math.Min(4, _settings.SdrMoreDevice[i]))])) +
                            (_sdr.Running ? (overload ? " · OVERLOAD" : "") : " (not running)");
                 return;
             }
@@ -1209,6 +1220,7 @@ namespace OpenTuner.Linux.UI
                 Current.Stop();
                 if (_net.Running) _net.Stop();
                 _sdr.Stop();
+                StopMoreSdrs();
                 StopSdrSpectrum();
                 _active = null;
                 _settings.Save();
@@ -1238,11 +1250,21 @@ namespace OpenTuner.Linux.UI
                 if (_settings.SdrMode || _settings.ThirdUnitSdr)
                 {
                     string sdrError;
+                    _sdr.Name = _settings.MoreSdrsInUse.Length > 0 ? "SDR 1" : "SDR";
                     if (!_sdr.Start(_settings, out sdrError))
                     {
                         _statusText.Text = sdrError;
                         RefreshConnectionState();
                         return;
+                    }
+                    // More SDRs: one script each, on its own base port (its own band).
+                    for (int u = 1; _settings.SdrMode && u <= _settings.MoreSdrsInUse.Length; u++)
+                    {
+                        var m = new SdrService { Name = "SDR " + (u + 1) };
+                        string err;
+                        if (_settings.SdrUnitReceivers(u) <= 0) { Log.Warning("SDR {N}: no receivers left (8 in all)", u + 1); continue; }
+                        if (!m.Start(_settings, SdrService.MoreArguments(_settings, u), out err)) { Log.Error("SDR {N}: {Err}", u + 1, err); _statusText.Text = "SDR " + (u + 1) + ": " + err; continue; }
+                        _moreSdr.Add(m);
                     }
                     StartSdrSpectrum();
                     _statusText.Text = "SDR starting: tune a receiver (the first lock can take up to 30 s while it finds your LNB's offset)";
@@ -2162,6 +2184,7 @@ namespace OpenTuner.Linux.UI
             if (!_settings.RememberMute) for (int i = 0; i < LinuxSettings.MaxReceivers; i++) _settings.Muted[i] = false;
             try { _chat?.Shutdown(); } catch { }
             try { _sdr.Stop(); } catch { }
+            try { StopMoreSdrs(); } catch { }
             foreach (var o in _udpOut) o.Stop();
             _settings.Save();
             _timer.Stop();

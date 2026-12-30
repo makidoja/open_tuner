@@ -273,6 +273,20 @@ namespace OpenTuner.Linux.Core
             six.Normalise();
             Check("8 RX: one PicoTuner + Winter Hill are RX A-F", six.ActiveReceivers == 6 && PicoTunerIp.FirstOf(six, 1) == 2 &&
                 PicoTunerIp.UnitOf(six, 2) == 1 && PicoTunerIp.LocalOf(six, 2) == 0 && PicoTunerIp.UnitOf(six, 1) == 0 && !six.ThirdUnitSdr);
+            // ---- up to 4 SDRs, each its own band (as Windows 2.0.21)
+            var sdrs = new LinuxSettings { ReceiverType = 5, SdrReceivers = 2, SdrBasePort = 9900,
+                SdrMoreEnabled = new[] { true, false, true }, SdrMoreReceivers = new[] { 1, 4, 3 }, SdrMoreDevice = new[] { 0, 0, 0 }, SdrMoreIndex = new[] { 0, 0, 1 } };
+            sdrs.Normalise();
+            Check("SDRs: SDR 1 (2 RX) + SDR 2 (1) + SDR 4 (3) are 6 receivers in 3 units", sdrs.ActiveReceivers == 6 && PicoTunerIp.UnitCount(sdrs) == 3 &&
+                PicoTunerIp.FirstOf(sdrs, 1) == 2 && PicoTunerIp.FirstOf(sdrs, 2) == 3 && PicoTunerIp.UnitOf(sdrs, 4) == 2 && PicoTunerIp.LocalOf(sdrs, 4) == 1);
+            Check("SDRs: each its own base port (row 3 is base + 300)", PicoTunerIp.BasePortOf(sdrs, 0) == 9900 && PicoTunerIp.BasePortOf(sdrs, 1) == 10000 &&
+                PicoTunerIp.BasePortOf(sdrs, 2) == 10200 && PicoTunerIp.TuneCommand(sdrs, 5, 437000, 333).StartsWith("[to@wh] rcv=3,", StringComparison.Ordinal));
+            var sdrArgs = string.Join(" ", SdrService.MoreArguments(sdrs, 2));
+            Check("SDRs: SDR 4's script is the 2nd RTL-SDR, 3 RX, base 10200", sdrArgs.Contains("--sdr rtl") && sdrArgs.Contains("--receivers 3") &&
+                sdrArgs.Contains("--base 10200") && sdrArgs.Contains("--device-index 1"));
+            var sdrCap = new LinuxSettings { ReceiverType = 5, SdrReceivers = 4, SdrMoreEnabled = new[] { true, true, true }, SdrMoreReceivers = new[] { 4, 4, 4 } };
+            sdrCap.Normalise();
+            Check("SDRs: 8 receivers at most", sdrCap.ActiveReceivers == 8 && sdrCap.SdrUnitReceivers(3) == 0);
             var noThird = new LinuxSettings { ReceiverType = 2, ThirdUnitKind = 1 };
             noThird.Normalise();
             Check("8 RX: the third unit only goes with the PicoTuner type", !noThird.ThirdUnit && noThird.ActiveReceivers == 4);

@@ -33,7 +33,14 @@ namespace OpenTuner.Linux.UI
         private readonly Control[] _ipSections, _usbSections, _whSections, _secondSections, _combinedSections;
         private readonly ComboBox _combinedNet;
         private readonly TextBox _whHost, _whPort, _whLocalIp;
-        private readonly ComboBox _sdrDevice, _sdrReceivers, _sdrRollOff;
+        private readonly ComboBox _sdrDevice, _sdrReceivers, _sdrRollOff, _sdrWhich;
+        // SDR 2-4: each its own band (its own script and base port)
+        private readonly CheckBox[] _moreOn = new CheckBox[LinuxSettings.MoreSdrs];
+        private readonly ComboBox[] _moreDevice = new ComboBox[LinuxSettings.MoreSdrs];
+        private readonly ComboBox[] _moreWhich = new ComboBox[LinuxSettings.MoreSdrs];
+        private readonly ComboBox[] _moreRx = new ComboBox[LinuxSettings.MoreSdrs];
+        private readonly TextBox[] _moreGain = new TextBox[LinuxSettings.MoreSdrs];
+        private static readonly string[] WhichOnes = { "1st", "2nd", "3rd", "4th" };
         private readonly TextBox _sdrGain, _sdrFolder;
         private readonly TextBlock _sdrGainLabelNote, _sdrKitFound;
         private Control[] _sdrSections = new Control[0];
@@ -168,6 +175,10 @@ namespace OpenTuner.Linux.UI
             foreach (var n in SdrService.DeviceNames) _sdrDevice.Items.Add(n);
             _sdrDevice.SelectedIndex = Math.Max(0, Math.Min(SdrService.DeviceNames.Length - 1, _s.SdrDevice));
             sdr.Add("SDR", _sdrDevice);
+            _sdrWhich = LTheme.Combo();
+            foreach (var n in WhichOnes) _sdrWhich.Items.Add(n);
+            _sdrWhich.SelectedIndex = Math.Max(0, Math.Min(3, _s.SdrDeviceIndex));
+            sdr.Add("Which one (two of a make)", _sdrWhich);
             _sdrReceivers = LTheme.Combo();
             foreach (var n in new[] { "1", "2", "3", "4" }) _sdrReceivers.Items.Add(n);
             _sdrReceivers.SelectedIndex = Math.Max(0, Math.Min(3, _s.SdrReceivers - 1));
@@ -191,6 +202,39 @@ namespace OpenTuner.Linux.UI
             _sdrKitFound.TextWrapping = TextWrapping.Wrap;
             _sdrKitFound.MaxWidth = 370;
             sdr.Add("", _sdrKitFound, 36);
+            // More SDRs, each on its own band (QO-100 on one, 70 cm on another): 8 receivers in all.
+            var moreHead = LTheme.Label("SDR  ·  which one  ·  receivers  ·  gain (SDRplay: LNA state)", 11);
+            sdr.Add("More SDRs, each its own band", moreHead, 26);
+            for (int i = 0; i < LinuxSettings.MoreSdrs; i++)
+            {
+                int k = i;
+                _moreOn[i] = LTheme.Check("");
+                _moreOn[i].IsChecked = _s.SdrMoreEnabled[i];
+                _moreDevice[i] = LTheme.Combo(); _moreDevice[i].Width = 130;
+                foreach (var n in SdrService.DeviceNames) _moreDevice[i].Items.Add(n);
+                _moreDevice[i].SelectedIndex = Math.Max(0, Math.Min(SdrService.DeviceNames.Length - 1, _s.SdrMoreDevice[i]));
+                _moreWhich[i] = LTheme.Combo(); _moreWhich[i].Width = 66;
+                foreach (var n in WhichOnes) _moreWhich[i].Items.Add(n);
+                _moreWhich[i].SelectedIndex = Math.Max(0, Math.Min(3, _s.SdrMoreIndex[i]));
+                _moreRx[i] = LTheme.Combo(); _moreRx[i].Width = 56;
+                foreach (var n in new[] { "1", "2", "3", "4" }) _moreRx[i].Items.Add(n);
+                _moreRx[i].SelectedIndex = Math.Max(0, Math.Min(3, _s.SdrMoreReceivers[i] - 1));
+                _moreGain[i] = LTheme.TextBox(); _moreGain[i].Width = 50;
+                _moreGain[i].Watermark = "auto";
+                if (_s.SdrMoreGain[i] >= 0) _moreGain[i].Text = _s.SdrMoreGain[i].ToString(CultureInfo.InvariantCulture);
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                row.Children.Add(_moreOn[i]); row.Children.Add(_moreDevice[i]); row.Children.Add(_moreWhich[i]);
+                row.Children.Add(_moreRx[i]); row.Children.Add(_moreGain[i]);
+                void Enable() { bool on = _moreOn[k].IsChecked == true; _moreDevice[k].IsEnabled = _moreWhich[k].IsEnabled = _moreRx[k].IsEnabled = _moreGain[k].IsEnabled = on; }
+                _moreOn[i].IsCheckedChanged += (o, e) => Enable();
+                Enable();
+                sdr.Add("SDR " + (i + 2), row, 38);
+            }
+            var moreNote = LTheme.Label("Each SDR has its own receivers (RX A onwards are SDR 1's, then SDR 2's ...) and its own base port " +
+                "(base + 100, + 200, + 300). Which one: the 1st, 2nd ... of that make found, e.g. two RTL-SDRs.", 11);
+            moreNote.TextWrapping = TextWrapping.Wrap;
+            moreNote.MaxWidth = 370;
+            sdr.Add("", moreNote, 50);
             var sdrNote = LTheme.Label("CONNECT starts the SDR kit's virtual Winter Hill (sdr-winterhill.py) and tunes it here; " +
                 "DISCONNECT stops it. One SDR captures 2.4 MHz (RTL-SDR), about 9 MHz (SDRplay) or 6 MHz (the others): receivers must be within that of " +
                 "each other. From an LNB put a 10 dB attenuator and a DC block in front of the SDR. Setup of each SDR: HELP, section 12. " +
@@ -685,7 +729,32 @@ namespace OpenTuner.Linux.UI
                     _s.SdrGain = gain;
                 else { _error.Text = "Enter the SDR gain in dB, e.g. 40 (or leave it empty)."; _sdrGain.Focus(); return false; }
                 _s.SdrDevice = _sdrDevice.SelectedIndex;
-                if (_type.SelectedIndex == 5) _s.SdrReceivers = _sdrReceivers.SelectedIndex + 1;
+                if (_type.SelectedIndex == 5)
+                {
+                    int all = _sdrReceivers.SelectedIndex + 1;
+                    var gains = new double[LinuxSettings.MoreSdrs];
+                    for (int i = 0; i < LinuxSettings.MoreSdrs; i++)
+                    {
+                        gains[i] = -1;
+                        if (_moreOn[i].IsChecked != true) continue;
+                        all += _moreRx[i].SelectedIndex + 1;
+                        string mg = (_moreGain[i].Text ?? "").Trim();
+                        if (mg.Length > 0 && (!double.TryParse(mg, NumberStyles.Float, CultureInfo.InvariantCulture, out gains[i]) || gains[i] < 0 || gains[i] > 120))
+                        { _error.Text = "SDR " + (i + 2) + " gain: dB (SDRplay: the LNA state 0-9), or empty for the default."; _moreGain[i].Focus(); return false; }
+                    }
+                    if (all > LinuxSettings.MaxReceivers)
+                    { _error.Text = "The SDRs have " + all + " receivers between them: 8 at most."; return false; }
+                    for (int i = 0; i < LinuxSettings.MoreSdrs; i++)
+                    {
+                        _s.SdrMoreEnabled[i] = _moreOn[i].IsChecked == true;
+                        _s.SdrMoreDevice[i] = Math.Max(0, _moreDevice[i].SelectedIndex);
+                        _s.SdrMoreIndex[i] = Math.Max(0, _moreWhich[i].SelectedIndex);
+                        _s.SdrMoreReceivers[i] = _moreRx[i].SelectedIndex + 1;
+                        if (_moreOn[i].IsChecked == true) _s.SdrMoreGain[i] = gains[i];
+                    }
+                    _s.SdrDeviceIndex = Math.Max(0, _sdrWhich.SelectedIndex);
+                    _s.SdrReceivers = _sdrReceivers.SelectedIndex + 1;
+                }
                 _s.SdrRollOff = _sdrRollOff.SelectedIndex;
                 _s.SdrFolder = (_sdrFolder.Text ?? "").Trim();
             }

@@ -110,12 +110,12 @@ namespace OpenTuner.Linux.Core
         public TsPipe[] Pipes { get; } = Enumerable.Range(0, MaxReceivers).Select(i => new TsPipe()).ToArray();
         public TsStats[] Stats { get; } = Enumerable.Range(0, MaxReceivers).Select(i => new TsStats()).ToArray();
         private readonly ReceiverStatus[] _status = Enumerable.Range(0, MaxReceivers).Select(i => new ReceiverStatus()).ToArray();
-        private const int MaxUnits = 3;
+        private const int MaxUnits = 4;
         private readonly long[] _pendingKHz = new long[MaxReceivers];
 
         // Unit 0 = first PicoTuner / WinterHill (RX A, B), unit 1 = second PicoTuner (RX C, D).
         private LinuxSettings _s;
-        private readonly string[] _host = { "", "", "" };
+        private readonly string[] _host = { "", "", "", "" };
         private readonly UdpClient[] _statusSock = new UdpClient[MaxUnits];
         private UdpClient _discoverSock;
         private readonly UdpClient[] _tsSock = new UdpClient[MaxReceivers];
@@ -132,10 +132,10 @@ namespace OpenTuner.Linux.Core
         public bool Dual => _s != null && _s.DualPico;
 
         /// <summary>A PicoTuner broadcast was heard recently (it is powered and on the network).</summary>
-        public bool Seen => Ago(_lastBroadcastTicks) < 10 || UnitLive(0, 10) || UnitLive(1, 10) || UnitLive(2, 10);
+        public bool Seen => Ago(_lastBroadcastTicks) < 10 || UnitLive(0, 10) || UnitLive(1, 10) || UnitLive(2, 10) || UnitLive(3, 10);
 
         /// <summary>Status packets are arriving: the receiver(s) are talking to this PC.</summary>
-        public bool Live => UnitLive(0, 4) || UnitLive(1, 4) || UnitLive(2, 4);
+        public bool Live => UnitLive(0, 4) || UnitLive(1, 4) || UnitLive(2, 4) || UnitLive(3, 4);
 
         /// <summary>Status arriving from this unit within the last <paramref name="seconds"/>.</summary>
         public bool UnitLive(int unit, double seconds = 4) { return Ago(_lastStatusTicks[unit]) < seconds; }
@@ -144,11 +144,17 @@ namespace OpenTuner.Linux.Core
         // A BATC WinterHill is one unit with receivers 1-4 (local = rx); two PicoTuners are two
         // units with receivers 1-2 each; a third unit (a BATC Winter Hill or the SDR on this PC)
         // follows them: up to 8 receivers, numbered one after another.
-        public static int UnitCount(LinuxSettings s) { return 1 + (s.DualPico ? 1 : 0) + (s.ThirdUnit ? 1 : 0); }
-        public static bool IsThird(LinuxSettings s, int unit) { return s.ThirdUnit && unit == UnitCount(s) - 1; }
-        public static int FirstOf(LinuxSettings s, int unit) { return unit == 0 ? 0 : unit == 1 && s.DualPico ? 2 : s.DualPico ? 4 : 2; }
+        // The SDR receiver type with more SDRs (up to 4): one unit per SDR, its receivers one after another.
+        public static int UnitCount(LinuxSettings s) { return s.SdrMode ? 1 + s.MoreSdrsInUse.Length : 1 + (s.DualPico ? 1 : 0) + (s.ThirdUnit ? 1 : 0); }
+        public static bool IsThird(LinuxSettings s, int unit) { return !s.SdrMode && s.ThirdUnit && unit == UnitCount(s) - 1; }
+        public static int FirstOf(LinuxSettings s, int unit)
+        {
+            if (s.SdrMode) { int f = 0; for (int u = 0; u < unit; u++) f += s.SdrUnitReceivers(u); return f; }
+            return unit == 0 ? 0 : unit == 1 && s.DualPico ? 2 : s.DualPico ? 4 : 2;
+        }
         public static int CountOf(LinuxSettings s, int unit)
         {
+            if (s.SdrMode) return s.SdrUnitReceivers(unit);
             if (IsThird(s, unit)) return s.ThirdUnitReceivers;
             return s.DualPico || s.ThirdUnit ? 2 : s.ActiveReceivers;
         }
@@ -160,6 +166,7 @@ namespace OpenTuner.Linux.Core
         public static int LocalOf(LinuxSettings s, int rx) { return UnitCount(s) > 1 ? rx - FirstOf(s, UnitOf(s, rx)) : rx; }
         public static int BasePortOf(LinuxSettings s, int unit)
         {
+            if (s.SdrMode) return s.SdrUnitBase(unit);
             if (IsThird(s, unit)) return s.ThirdUnitBasePort;
             return unit == 1 ? s.SecondBasePort : s.IpBasePort;
         }
@@ -432,7 +439,13 @@ namespace OpenTuner.Linux.Core
             if (Dual && !LinuxSettings.BasePortsCompatible(_s.BasePort, _s.SecondBasePort))
                 throw new InvalidOperationException("the second PicoTuner's base port must be at least 100 away from " + _s.BasePort);
             int units = UnitCount(_s);
-            if (_s.ThirdUnit)
+            if (_s.SdrMode)
+                for (int u = 0; u < units; u++)
+                {
+                    _host[u] = "127.0.0.1";
+                    Log.Information("Receivers: RX {From}-{To} from SDR {N} on this PC, base port {Port}", FirstOf(_s, u) + 1, FirstOf(_s, u) + CountOf(_s, u), u + 1, BasePortOf(_s, u));
+                }
+            else if (_s.ThirdUnit)
             {
                 int third = units - 1;
                 _host[third] = _s.ThirdUnitKind == 2 ? "127.0.0.1" : (_s.ThirdUnitHost ?? "").Trim();
