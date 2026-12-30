@@ -638,7 +638,8 @@ class Receiver:
             t.tries += 1
             t.sr = None
             strong = t.width >= 80 and t.level > 4             # clearly a station: do not leave it for long
-            t.retry_at = now + min(600, (10 if strong else 60) * 2 ** (t.tries - 1))
+            t.failed = t.level
+            t.retry_at = now + min(120 if strong else 600, (10 if strong else 60) * 2 ** (t.tries - 1))
             return self.release("nothing decodes there, trying again in %d s" % (t.retry_at - now))
         if ts_age is not None and ts_age > 12 and now - t.last < 2:
             # Still on the air: it changed mode, or a long fade the receiver did not get over. It goes
@@ -723,6 +724,9 @@ class Receiver:
 
 
 # -------------------------------------------------------------------- the monitor
+
+WEAK_DB = 5.5                                              # over the noise on the spectrum: an MER of about 4.5 dB
+
 
 class BandNoise:
     """The shape of the empty band, learned slowly, so that the page can draw it as a flat line. The
@@ -1070,6 +1074,9 @@ class Monitor:
         for t in self.tracks:
             if t.rx is None and t.sr is None and t.tries == 0:
                 t.sr = self._recall(t)
+            # Clearly stronger than when nothing decoded: worth another go at once.
+            if t.rx is None and t.failed is not None and t.level > t.failed + 1:
+                t.failed, t.retry_at = t.level, min(t.retry_at, now + 3)
         # A weak and very narrow one may be interference: it has to stay a while first.
         wait = lambda t: 2 if t.sr else 3 if t.width >= 80 else 4 if t.level > 5 else 15
         waiting = [t for t in self.tracks if t.rx is None and now - t.first >= wait(t)
@@ -1115,8 +1122,9 @@ class Monitor:
         # Seen but not decoded yet: marked too, or it looks as if nobody noticed. Not what may be interference.
         busy = {r.track.id for r in self.rx if r.track and r.had_picture}
         tuning = [] if full else [
-            {"mhz": round(t.mhz, 3), "sr": finder.rate_order(t.width)[0]} for t in self.tracks
-            if t.id not in busy and (t.width >= 80 or t.level > 5) and now - t.first >= 2 and now - t.last < 4 and t.tries < 4]
+            {"mhz": round(t.mhz, 3), "sr": finder.rate_order(t.width)[0], "weak": t.tries > 0 and t.level < WEAK_DB} for t in self.tracks
+            if t.id not in busy and (t.width >= 80 or t.level > 5) and now - t.first >= 2 and now - t.last < 4
+            and (t.tries < 4 or (t.width >= 80 and t.level > 3))]
         self.state_msg = json.dumps({
             "equipment": self.equipment(), "stations": shown, "waiting": marks, "tuning": tuning, "viewers": self.viewers, "problem": self.cap.problem,
             "eco": self.viewers > self.conf["eco_above_viewers"], "receivers": len(self.rx)})

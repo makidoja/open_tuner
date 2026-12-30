@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The monitor as one picture, sent to a video streamer such as the BATC's: the spectrum above, up to eight
-stations 4 across and 2 down. No browser and no screen: it reads the monitor on this PC as a page would,
+stations below it, as large as their number allows. No browser and no screen: it reads the monitor on this PC as a page would,
 draws the picture itself and sends it as H.264 over RTMP.
 
   feed.py --setup            asks for the stream name and key, and starts the feed at every start of the PC
@@ -46,8 +46,18 @@ BANDS = [(10492.5, 10497, "WIDE & NARROW DATV", (28, 139, 253)), (10497, 10499.5
 # Everything on even numbers: the colour of a video has half the lines and columns.
 HEAD = (8, 8, 1912, 46)
 SPEC = (8, 54, 1912, 226)
-TW, TH, TOP, HEADH, PW, PH = 470, 378, 234, 36, 470, 264
-SPOTS = [(8 + 478 * (i % 4), TOP + 386 * (i // 4)) for i in range(8)]
+AREA = (8, 234, 1912, 998)
+
+
+class Layout:
+    """Where each station goes. The text is under the picture, or beside it where that leaves more height for the picture."""
+    def __init__(self, most, cols, w, h, pw, ph, head, scale, beside, source):
+        self.most, self.w, self.h, self.pw, self.ph, self.head, self.k, self.beside, self.source = most, w, h, pw, ph, head, scale, beside, source
+        self.spots = [(8 + (w + 8) * (i % cols), 234 + (h + 8) * (i // cols)) for i in range(most)]
+
+
+LAYOUTS = [Layout(1, 1, 1904, 764, 1358, 764, 0, 1.9, True, "hd"), Layout(2, 2, 948, 764, 948, 534, 60, 1.9, False, "hd"),
+           Layout(4, 2, 948, 378, 672, 378, 0, 1.0, True, "hd"), Layout(8, 4, 470, 378, 470, 264, 36, 1.0, False, "eco")]
 SEEN = (8, 1006, 1912, 1072)
 
 
@@ -186,28 +196,29 @@ class Seen(threading.Thread):
 
 class Picture:
     """One station's picture, small, as raw frames. They come in lumps of a second: some are kept in hand."""
-    SIZE = PW * PH * 3 // 2
     START, MOST = 3 * FPS, 5 * FPS
 
-    def __init__(self, port, sid):
+    def __init__(self, port, sid, w=470, h=264, source="eco"):
+        self.w, self.h, self.size = w, h, w * h * 3 // 2
         self.sid, self.q, self.closing, self.run = sid, collections.deque(), False, False
         self.last = None
         self.p = None
-        self.url = "http://127.0.0.1:%d/live/%s/eco.m3u8" % (port, sid)
+        self.url = "http://127.0.0.1:%d/live/%s/%s.m3u8" % (port, sid, source)
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
-        size = "%d:%d" % (PW, PH)
+        w, h = self.w, self.h
+        size = "%d:%d" % (w, h)
         while not self.closing:
             self.p = subprocess.Popen(
                 ["ffmpeg", "-v", "fatal", "-nostdin", "-threads", "1", "-live_start_index", "-8", "-i", self.url, "-an", "-vf",
                  "fps=%d,scale=w='if(lt(abs(dar-16/9),0.03),%d,trunc(min(%d,%d*dar)/2)*2)':h='if(lt(abs(dar-16/9),0.03),%d,trunc(min(%d,%d/dar)/2)*2)':flags=bilinear,"
-                 "pad=%s:(ow-iw)/2:(oh-ih)/2,format=yuv420p" % (FPS, PW, PW, PH, PH, PH, PW, size),
+                 "pad=%s:(ow-iw)/2:(oh-ih)/2,format=yuv420p" % (FPS, w, w, h, h, h, w, size),
                  "-f", "rawvideo", "pipe:1"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
-            f = os.fdopen(os.dup(self.p.stdout.fileno()), "rb", self.SIZE)
+            f = os.fdopen(os.dup(self.p.stdout.fileno()), "rb", self.size)
             while not self.closing:
-                b = f.read(self.SIZE)
-                if len(b) < self.SIZE:
+                b = f.read(self.size)
+                if len(b) < self.size:
                     break
                 while len(self.q) >= self.MOST and not self.closing:
                     time.sleep(0.02)                       # far enough ahead: ffmpeg waits
@@ -236,6 +247,9 @@ class Picture:
             except IndexError:
                 self.run = False
         return self.last
+
+    def primed(self):
+        return self.last is not None or len(self.q) >= self.START
 
     def close(self):
         self.closing = True
@@ -266,11 +280,11 @@ class Canvas:
         self.u[y0 // 2:y1 // 2, x0 // 2:x1 // 2] = 128.5 - 0.1006 * r - 0.3386 * g + 0.4392 * b
         self.v[y0 // 2:y1 // 2, x0 // 2:x1 // 2] = 128.5 + 0.4392 * r - 0.3989 * g - 0.0403 * b
 
-    def paste(self, x, y, f):
-        n = PW * PH
-        self.y[y:y + PH, x:x + PW] = f[:n].reshape(PH, PW)
-        self.u[y // 2:(y + PH) // 2, x // 2:(x + PW) // 2] = f[n:n * 5 // 4].reshape(PH // 2, PW // 2)
-        self.v[y // 2:(y + PH) // 2, x // 2:(x + PW) // 2] = f[n * 5 // 4:].reshape(PH // 2, PW // 2)
+    def paste(self, x, y, w, h, f):
+        n = w * h
+        self.y[y:y + h, x:x + w] = f[:n].reshape(h, w)
+        self.u[y // 2:(y + h) // 2, x // 2:(x + w) // 2] = f[n:n * 5 // 4].reshape(h // 2, w // 2)
+        self.v[y // 2:(y + h) // 2, x // 2:(x + w) // 2] = f[n * 5 // 4:].reshape(h // 2, w // 2)
 
     # ---------------------------------------------- the line above
 
@@ -306,7 +320,7 @@ class Canvas:
         for m in range(int(lo) + 1, int(hi) + 1):
             d.line((X(m), 0, X(m), base), (142, 165, 190, 40), k)
         marks = [(s["mhz"], s["sr"], s["call"] or "RX " + "ABCDEFGH"[s["rx"]], COL[s["rx"]]) for s in st.get("stations", [])]
-        marks += [(s["mhz"], s["sr"], t, MUTED) for key, t in (("waiting", "waiting"), ("tuning", "tuning…")) for s in st.get(key) or []]
+        marks += [(s["mhz"], s["sr"], "weak signal" if s.get("weak") else t, MUTED) for key, t in (("waiting", "waiting"), ("tuning", "tuning…")) for s in st.get(key) or []]
         marks.sort()
         half = lambda sr: max(6 * k, sr * 1.3 / 1000 / (hi - lo) * w / 2)
         for m, sr, _, c in marks:
@@ -354,47 +368,70 @@ class Canvas:
 
     # ---------------------------------------------- the stations
 
-    def tile(self, i, s, note):
+    def tile(self, lay, i, s, note):
         """Everything but the picture. s None: an empty place."""
-        x, y = SPOTS[i]
-        d = self.d
-        d.rectangle((x, y, x + TW - 1, y + TH - 1), BG)
+        x, y = lay.spots[i]
+        d, w, h, k = self.d, lay.w, lay.h, lay.k
+        d.rectangle((x, y, x + w - 1, y + h - 1), BG)
         if s:
-            d.rounded_rectangle((x, y, x + TW - 1, y + TH - 1), 4, SURFACE)
-            m = y + HEADH // 2
-            a = x + 12 + text(d, (x + 12, m), "RX " + "ABCDEFGH"[s["rx"]], 21, COL[s["rx"]], True) + 10
-            fading = s.get("fading")
-            label = "FADING" if fading else "LOCKED"
-            w = d.textlength(label, font=F(15, True)) + 20
-            d.rounded_rectangle((a, m - 12, a + w, m + 12), 3, SURFACE2 if fading else GREENFILL)
-            text(d, (a + w / 2, m), label, 15, AMBER if fading else GREEN, True, "mm")
-            text(d, (a + w + 12, m), s["call"] or "", 22, TEXT, True, width=x + TW - 12 - (a + w + 12))
-            d.rectangle((x, y + HEADH, x + TW - 1, y + HEADH + PH - 1), "#000000")
+            d.rounded_rectangle((x, y, x + w - 1, y + h - 1), 4, SURFACE)
+            z = y + lay.head
+            d.rectangle((x, z, x + lay.pw - 1, z + lay.ph - 1), "#000000")
             if note:
-                text(d, (x + TW / 2, y + HEADH + PH / 2), note, 18, MUTED, anchor="mm", width=TW - 20)
-            z = y + HEADH + PH
-            d.rounded_rectangle((x, z, x + TW - 1, y + TH - 1), 4, PANEL, corners=(False, False, True, True))
-            d.line((x, z, x + TW - 1, z), BORDER)
-            text(d, (x + 12, z + 26), "%.3f" % s["mhz"], 25, TEXT, True, width=128)
-            for n, (name, v, top, c) in enumerate((("MER", s.get("mer"), 20, ACCENT), ("Margin", s.get("margin"), 15, GREEN))):
-                a = x + 154 + n * 158
-                text(d, (a, z + 15), "%s %s" % (name, "–" if v is None else "%.1f dB" % v), 18, TEXT, True, width=146)
-                d.rounded_rectangle((a, z + 30, a + 146, z + 38), 2, SURFACE2)
-                if v and v > 0:
-                    d.rounded_rectangle((a, z + 30, a + max(4, 146 * min(1, v / top)), z + 38), 2, c)
-            line = "  ·  ".join(t for t in ("%s kS" % s["sr"], s.get("modcod"), s.get("video"), s.get("audio")) if t)
+                text(d, (x + lay.pw / 2, z + lay.ph / 2), note, round(18 * min(k, 1.5)), MUTED, anchor="mm", width=lay.pw - 20)
+            n = lambda v: round(v * k)
+            meters = (("MER", s.get("mer"), 20, ACCENT), ("Margin", s.get("margin"), 15, GREEN))
             over = (s.get("beacon") or 0) >= 2
-            text(d, (x + 12, z + 59), line + ("  ·  %d dB over the beacon" % round(s["beacon"]) if over else ""), 17, AMBER if over else MUTED, width=TW - 24)
-        self.push((x, y, x + TW, y + TH))
+            strong = "%d dB over the beacon" % round(s["beacon"]) if over else ""
+            facts = [t for t in ("%s kS" % s["sr"], s.get("modcod"), s.get("video"), s.get("audio")) if t]
+            if lay.beside:
+                a, right = x + lay.pw + n(14), x + w - n(14)
+                b = a + text(d, (a, y + n(30)), "RX " + "ABCDEFGH"[s["rx"]], n(21), COL[s["rx"]], True) + n(10)
+                self.badge(b, y + n(30), s, k)
+                text(d, (a, y + n(78)), s["call"] or "", n(30), TEXT, True, width=right - a)
+                text(d, (a, y + n(122)), "%.3f MHz" % s["mhz"], n(24), TEXT, True, width=right - a)
+                for m, one in enumerate(meters):
+                    self.meter(a, y + n(168 + 52 * m), right - a, one, k)
+                text(d, (a, y + n(282)), "  ·  ".join(facts[:2]), n(18), MUTED, width=right - a)
+                text(d, (a, y + n(310)), "  ·  ".join(facts[2:]), n(18), MUTED, width=right - a)
+                text(d, (a, y + n(344)), strong, n(17), AMBER, True, width=right - a)
+            else:
+                m = y + lay.head // 2
+                a = x + n(12) + text(d, (x + n(12), m), "RX " + "ABCDEFGH"[s["rx"]], n(21), COL[s["rx"]], True) + n(10)
+                a = self.badge(a, m, s, min(k, 1.6)) + n(12)
+                text(d, (a, m), s["call"] or "", n(22), TEXT, True, width=x + w - n(12) - a)
+                z += lay.ph
+                d.rounded_rectangle((x, z, x + w - 1, y + h - 1), 4, PANEL, corners=(False, False, True, True))
+                d.line((x, z, x + w - 1, z), BORDER)
+                text(d, (x + n(12), z + n(26)), "%.3f" % s["mhz"], n(25), TEXT, True, width=n(128))
+                for m, one in enumerate(meters):
+                    self.meter(x + n(154 + 158 * m), z + n(15), n(146), one, k)
+                text(d, (x + n(12), z + n(59)), "  ·  ".join(facts + [strong] * over), n(17), AMBER if over else MUTED, width=w - n(24))
+        self.push((x, y, x + w, y + h))
+
+    def badge(self, a, m, s, k):
+        fading = s.get("fading")
+        label, d = "FADING" if fading else "LOCKED", self.d
+        w = d.textlength(label, font=F(round(15 * k), True)) + 20 * k
+        d.rounded_rectangle((a, m - 12 * k, a + w, m + 12 * k), 3, SURFACE2 if fading else GREENFILL)
+        text(d, (a + w / 2, m), label, round(15 * k), AMBER if fading else GREEN, True, "mm")
+        return a + w
+
+    def meter(self, a, y, w, one, k):
+        name, v, top, c = one
+        text(self.d, (a, y), "%s %s" % (name, "–" if v is None else "%.1f dB" % v), round(18 * k), TEXT, True, width=w)
+        self.d.rounded_rectangle((a, y + 15 * k, a + w, y + 23 * k), 2, SURFACE2)
+        if v and v > 0:
+            self.d.rounded_rectangle((a, y + 15 * k, a + max(4, w * min(1, v / top)), y + 23 * k), 2, c)
 
     def nobody(self, a, b):
         d = self.d
-        d.rectangle((8, TOP, 1911, 997), BG)
+        d.rectangle((AREA[0], AREA[1], AREA[2] - 1, AREA[3] - 1), BG)
         if a:
-            d.rounded_rectangle((8, TOP, 1911, 997), 4, SURFACE)
+            d.rounded_rectangle((AREA[0], AREA[1], AREA[2] - 1, AREA[3] - 1), 4, SURFACE)
             text(d, (W / 2, 590), a, 40, TEXT, True, "mm")
             text(d, (W / 2, 644), b, 24, MUTED, anchor="mm")
-        self.push((8, TOP, 1912, 998))
+        self.push(AREA)
 
     # ---------------------------------------------- who was on
 
@@ -489,6 +526,42 @@ class Sender:
                 self.p.kill()
 
 
+class View:
+    """The stations in one layout, with their pictures at its size."""
+    def __init__(self, port, lay):
+        self.port, self.lay, self.pics, self.was, self.began = port, lay, {}, [None] * lay.most, time.monotonic()
+
+    def follow(self, on):
+        live = {s["live"] for s in on[:self.lay.most] if s.get("live")}
+        for sid in [k for k in self.pics if k not in live]:
+            self.pics.pop(sid).close()
+        for sid in live - set(self.pics):
+            self.pics[sid] = Picture(self.port, sid, self.lay.pw, self.lay.ph, self.lay.source)
+
+    def ready(self):
+        """All its pictures are there, or those missing are not worth waiting for."""
+        return all(p.primed() for p in self.pics.values()) or time.monotonic() - self.began > 12
+
+    def draw(self, can, on):
+        for i, (x, y) in enumerate(self.lay.spots):
+            s = on[i] if i < len(on) else None
+            pic = self.pics.get(s["live"]) if s else None
+            frame = pic.frame() if pic else None
+            note = "" if frame is not None else (s["note"] or "Starting the picture…") if s else ""
+            key = s and (s["rx"], s["call"], s["mhz"], s["sr"], s["modcod"], s["mer"], s["margin"], s["video"], s["audio"], s["fading"],
+                         (s.get("beacon") or 0) >= 2, note)
+            if key != self.was[i]:
+                self.was[i] = key
+                can.tile(self.lay, i, s, note)
+            if frame is not None:
+                can.paste(x, y + self.lay.head, self.lay.pw, self.lay.ph, frame)
+
+    def close(self):
+        for p in self.pics.values():
+            p.close()
+        self.pics = {}
+
+
 def about(port):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
@@ -508,7 +581,8 @@ def run(conf, port, out=None):
     news.start()
     seen.start()
     seen_no = 0
-    pics, was, second, spec_no, spec_at, empty = {}, [None] * 8, 0, -1, 0.0, None
+    second, spec_no, spec_at, empty = 0, -1, 0.0, None
+    view, after, fewer = View(port, LAYOUTS[-1]), None, 0.0
     tick = time.monotonic()
     try:
         while True:
@@ -526,31 +600,35 @@ def run(conf, port, out=None):
                 seen_no = seen.no
                 can.seen(seen.book)
             on = sorted(st.get("stations", []), key=lambda s: s["rx"])[:8]
-            live = {s["live"] for s in on if s.get("live")}
-            for sid in [k for k in pics if k not in live]:
-                pics.pop(sid).close()
-            for sid in live - set(pics):
-                pics[sid] = Picture(port, sid)
             msg = None
             if not on:
                 msg = (("The receiver is off line", st["problem"] + ". It comes back by itself.") if st.get("problem") else
                        ("No stations on the air", "Each one appears here by itself when it starts transmitting.") if st else
                        ("Starting", "One moment, please."))
             if msg != empty:
-                empty, was = msg, [None] * 8
+                empty, view.was = msg, [None] * view.lay.most
                 can.nobody(*(msg or (None, None)))
-            for i in range(8 if on else 0):
-                s = on[i] if i < len(on) else None
-                pic = pics.get(s["live"]) if s else None
-                frame = pic.frame() if pic else None
-                note = "" if frame is not None else (s["note"] or "Starting the picture…") if s else ""
-                key = s and (s["rx"], s["call"], s["mhz"], s["sr"], s["modcod"], s["mer"], s["margin"], s["video"], s["audio"], s["fading"],
-                             (s.get("beacon") or 0) >= 2, note)
-                if key != was[i]:
-                    was[i] = key
-                    can.tile(i, s, note)
-                if frame is not None:
-                    can.paste(SPOTS[i][0], SPOTS[i][1] + HEADH, frame)
+            # As large as their number allows. More of them get their room at once, fewer after a while: many come
+            # back. The other layout starts in the background, and takes over when its pictures are there.
+            lay = next(v for v in LAYOUTS if v.most >= len(on))
+            if not on or lay.most >= view.lay.most:
+                fewer = now
+            if on and lay is not view.lay and (lay.most > view.lay.most or now - fewer > 20 or not view.pics):
+                if after is None or after.lay is not lay:
+                    if after:
+                        after.close()
+                    after = View(port, lay)
+                after.follow(on)
+                if after.ready() or not view.pics:
+                    view.close()
+                    view, after = after, None
+                    can.nobody(None, None)
+            elif after:
+                after.close()
+                after = None
+            view.follow(on)
+            if on:
+                view.draw(can, on)
             if not send.send(can.buf):
                 return
             tick += 1 / FPS
@@ -560,8 +638,9 @@ def run(conf, port, out=None):
             elif late > 1:
                 tick = time.monotonic()                    # held up: go on from here, not in a rush
     finally:
-        for p in pics.values():
-            p.close()
+        view.close()
+        if after:
+            after.close()
         send.close()
 
 

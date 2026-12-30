@@ -178,6 +178,7 @@ class Track:
         self.first = self.last = now
         self.tries = 0
         self.retry_at = 0.0
+        self.failed = None                                 # its level when nothing decoded
         self.sr = None                                     # the symbol rate that decoded, once known
         self.rx = None
 

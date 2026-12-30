@@ -81,7 +81,7 @@ Add these to the address, in any mix: `?layout=4x2&quality=hd`
 
 ## One picture for a video streamer
 
-`feed.py` sends the spectrum and up to eight stations, 4 across and 2 down, with those recently seen below, as one 1080p H.264 stream to the
+`feed.py` sends the spectrum and up to eight stations, as large as their number allows, with those recently seen below, as one 1080p H.264 stream to the
 [BATC streamer](https://batc.org.uk/live/): no browser, no screen, no sound.
 
     sudo apt install python3-pil fonts-open-sans

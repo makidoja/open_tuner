@@ -561,7 +561,7 @@ function draw(){
   for(let m=Math.ceil(lo);m<=hi;m++){const x=Math.round(X(m))+.5;g.strokeStyle='rgba(142,165,190,.16)';g.beginPath();g.moveTo(x,0);g.lineTo(x,base);g.stroke();
     g.fillStyle='#8ea5be';g.font='11px '+F;g.textAlign='center';g.fillText(m,Math.max(18,Math.min(w-18,x)),bot+4)}
   const marks=[...state.stations.map(s=>({m:s.mhz,sr:s.sr,t:s.call||'RX '+'ABCDEFGH'[s.rx],c:COL[s.rx]})),
-    ...(state.waiting||[]).map(s=>({m:s.mhz,sr:s.sr,t:'waiting',c:'#8ea5be'})),...(state.tuning||[]).map(s=>({m:s.mhz,sr:s.sr,t:'tuning…',c:'#8ea5be'}))].sort((a,b)=>a.m-b.m);
+    ...(state.waiting||[]).map(s=>({m:s.mhz,sr:s.sr,t:'waiting',c:'#8ea5be'})),...(state.tuning||[]).map(s=>({m:s.mhz,sr:s.sr,t:s.weak?'weak signal':'tuning…',c:'#8ea5be'}))].sort((a,b)=>a.m-b.m);
   const half=k=>Math.max(5,(X(lo+k.sr*1.3/1000)-X(lo))/2);     // the station with its roll-off
   for(const k of marks){const x=X(k.m),r=half(k);g.fillStyle=k.c;g.globalAlpha=.15;g.fillRect(x-r,0,2*r,base);g.globalAlpha=.9;g.fillRect(x-r,0,2*r,2);g.globalAlpha=1}
   const head=small?34:36;
