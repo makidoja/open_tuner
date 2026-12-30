@@ -157,6 +157,7 @@ namespace opentuner
         {
             if (display == null || display.IsDisposed) return;
             int port = 9950;
+            var ports = new List<int>();
             int[] rows = MoreSdrRows();
             if (unit > 0 && Array.IndexOf(rows, unit - 1) < 0) unit = 0;     // that SDR is no longer set up
             try
@@ -166,12 +167,15 @@ namespace opentuner
                 // The SDR on this PC is the receiver, or receivers 5-8 with the PicoTuners (its own base port);
                 // SDR 2-4 each send theirs on base + 100 x (row + 1) + 50.
                 port = (wh.DefaultInterface == 2 && wh.ThirdUnitKind == 2 ? wh.ThirdUnitBasePort : wh.SdrBasePort) + 50;
+                ports.Add(port);
+                foreach (int row in rows) ports.Add(wh.SdrBasePort + 100 * (row + 1) + 50);
                 if (unit > 0) port = wh.SdrBasePort + 100 * unit + 50;
             }
             catch { }
+            if (ports.Count == 0) ports.Add(port);
             spectrumSdr = sdr;
             spectrumUnit = unit;
-            display.SetSdrSource(sdr, port);
+            display.SetSdrSource(sdr, port, ports.ToArray());
             PaintSourceButtons();
             if (spectrumTitle != null && !spectrumTitle.IsDisposed)
             {

@@ -57,8 +57,11 @@ namespace opentuner
         private const double QoStartMHz = 10490.5, QoSpanMHz = 9.0;
 
         private volatile bool sdrMode;
-        private System.Net.Sockets.UdpClient sdrUdp;
-        private System.Threading.Thread sdrThread;
+        // Every SDR's spectrum port stays open (SDR 1 base + 50, SDR 2-4 base + 100 x n + 50) and only the
+        // chosen one is drawn: switching SDRs never closes a port an SDR is sending to.
+        private readonly Dictionary<int, System.Net.Sockets.UdpClient> sdrUdps = new Dictionary<int, System.Net.Sockets.UdpClient>();
+        private volatile int sdrPort;
+        private volatile bool sdrFirstFrameLogged;
 
         public bool SdrMode { get { return sdrMode; } }
 
@@ -147,10 +150,14 @@ namespace opentuner
         }
 
         // SDR: frames from sdrwh on 127.0.0.1, base port + 50 ("SDRS", centre and span MHz, levels).
-        public void SetSdrSource(bool on, int port)
+        public void SetSdrSource(bool on, int port) { SetSdrSource(on, port, new[] { port }); }
+
+        /// <summary>QO-100 or an SDR: draw the SDR on <paramref name="port"/>, listening on all <paramref name="ports"/>.</summary>
+        public void SetSdrSource(bool on, int port, int[] ports)
         {
-            StopSdrListener();
             sdrMode = on;
+            sdrPort = port;
+            sdrFirstFrameLogged = false;
             lock (sync)
             {
                 fft = null;
@@ -164,21 +171,29 @@ namespace opentuner
             if (on)
             {
                 try { fftSocket.stop(); } catch { }
-                try
+                lock (sdrUdps)
                 {
-                    sdrUdp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port));
-                    System.Net.Sockets.UdpClient u = sdrUdp;
-                    sdrThread = new System.Threading.Thread(delegate () { SdrListen(u); }) { IsBackground = true, Name = "SDR spectrum" };
-                    sdrThread.Start();
-                    Log.Information("SDR spectrum: listening on 127.0.0.1:{Port}", port);
+                    foreach (int old in new List<int>(sdrUdps.Keys))
+                        if (Array.IndexOf(ports, old) < 0) { try { sdrUdps[old].Close(); } catch { } sdrUdps.Remove(old); }
+                    foreach (int p in ports)
+                    {
+                        if (sdrUdps.ContainsKey(p)) continue;
+                        try
+                        {
+                            var u = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, p));
+                            sdrUdps[p] = u;
+                            int listenPort = p;
+                            new System.Threading.Thread(delegate () { SdrListen(u, listenPort); }) { IsBackground = true, Name = "SDR spectrum " + p }.Start();
+                            Log.Information("SDR spectrum: listening on 127.0.0.1:{Port}", p);
+                        }
+                        catch (Exception ex) { Log.Warning(ex, "SDR spectrum: cannot listen on {Port}", p); }
+                    }
                 }
-                catch (Exception ex)
-                {
-                    Log.Warning(ex, "SDR spectrum: cannot listen on {Port}", port);
-                }
+                Log.Information("SDR spectrum: showing 127.0.0.1:{Port}", port);
             }
             else
             {
+                StopSdrListener();
                 try { fftSocket.start(); } catch { }
             }
             SafeInvalidate();
@@ -186,19 +201,24 @@ namespace opentuner
 
         private void StopSdrListener()
         {
-            try { sdrUdp?.Close(); } catch { }
-            sdrUdp = null;
-            sdrThread = null;
+            lock (sdrUdps)
+            {
+                foreach (var u in sdrUdps.Values) { try { u.Close(); } catch { } }
+                sdrUdps.Clear();
+            }
         }
 
-        private void SdrListen(System.Net.Sockets.UdpClient u)
+        private void SdrListen(System.Net.Sockets.UdpClient u, int port)
         {
             System.Net.IPEndPoint from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
             while (true)
             {
                 byte[] p;
                 try { p = u.Receive(ref from); }
+                catch (System.Net.Sockets.SocketException ex) when (ex.SocketErrorCode == System.Net.Sockets.SocketError.ConnectionReset) { continue; }
                 catch { return; }   // closed
+                if (port != sdrPort) continue;          // another SDR's: not the one shown
+                if (!sdrFirstFrameLogged && sdrMode) { sdrFirstFrameLogged = true; Log.Information("SDR spectrum: frames arriving on {Port}", port); }
                 if (!sdrMode || p == null || p.Length < 22 || p[0] != 'S' || p[1] != 'D' || p[2] != 'R' || p[3] != 'S') continue;
                 double centre = BitConverter.ToDouble(p, 4), span = BitConverter.ToDouble(p, 12);
                 int n = BitConverter.ToUInt16(p, 20);
