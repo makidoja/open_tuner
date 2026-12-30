@@ -159,6 +159,7 @@ static const double DECODER_LOSS = 1.0;
 
 struct Args {
     std::string radio;             // part of the radio's name or board ("sdrplay", "rtl", ...); empty = the first
+    int radioIndex = 0;            // the Nth SDR that matches --radio (0 = the first): two of the same make
     double rate = 0;               // capture rate; 0 = the radio's choice (10 MS/s SDRplay, 2.4 RTL-SDR, else 6)
     double gainDb = NAN;           // NAN: automatic (aims the radio's input at about -35 dBFS)
     int receivers = 4;
@@ -623,15 +624,21 @@ static bool openRadio(double centreIf) {
     }
 #endif
     if (devs.empty()) { logf("no SDR found%s%s", err.empty() ? "" : ": ", err.c_str()); return false; }
+    // --radio: the first SDR whose make, name, serial or open string has this in it; --radio-index N:
+    // the Nth of those (0 = the first), so two of the same make (two RTL-SDRs) can each have their own sdrwh.
     const DeviceInfo* pick = nullptr;
+    int seen = 0;
     for (auto& d : devs) {
-        std::string hay = d.board + " " + d.name;
+        std::string hay = d.board + " " + d.name + " " + d.serial + " " + d.nativeArgs;
         for (auto& c : hay) c = (char)tolower(c);
         std::string want = g_args.radio;
         for (auto& c : want) c = (char)tolower(c);
-        if (want.empty() || hay.find(want) != std::string::npos) { pick = &d; break; }
+        if (want.empty() || hay.find(want) != std::string::npos) {
+            if (seen++ < g_args.radioIndex) continue;
+            pick = &d; break;
+        }
     }
-    if (!pick) { logf("no SDR matching \"%s\" (found: %s ...)", g_args.radio.c_str(), devs[0].name.c_str()); return false; }
+    if (!pick) { logf("no SDR matching \"%s\" number %d (found %d matching; first SDR: %s)", g_args.radio.c_str(), g_args.radioIndex + 1, seen, devs[0].name.c_str()); return false; }
     g_dev = *pick;
     double rate = g_args.rate;
     if (rate <= 0) rate = g_dev.board == "sdrplay" || g_dev.kind == DeviceInfo::HackRF ? 10e6 : g_dev.board == "rtlsdr" ? 2.4e6 : 6e6;
@@ -1051,11 +1058,12 @@ int main(int argc, char** argv) {
         std::string a = argv[i];
         auto next = [&](const char* what) -> const char* { if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", what); exit(1); } return argv[++i]; };
         if (a == "--version" || a == "--help") {
-            printf("%s\n  sdrwh [--radio sdrplay|rtl|airspy|pluto|lime|hackrf|<name>] [--rate Hz] [--gain dB (default: automatic)] [--receivers 1-4]\n"
+            printf("%s\n  sdrwh [--radio sdrplay|rtl|airspy|pluto|lime|hackrf|<name or serial>] [--radio-index N] [--rate Hz] [--gain dB (default: automatic)] [--receivers 1-4]\n"
                    "        [--base 9900] [--lnb-error-khz k] [--list]\n", VERSION_TEXT);
             return 0;
         }
         else if (a == "--radio") g_args.radio = next("--radio");
+        else if (a == "--radio-index") g_args.radioIndex = std::max(0, atoi(next("--radio-index")));
         else if (a == "--rate") g_args.rate = atof(next("--rate"));
         else if (a == "--gain") g_args.gainDb = atof(next("--gain"));
         else if (a == "--receivers") g_args.receivers = std::max(1, std::min(4, atoi(next("--receivers"))));
@@ -1079,7 +1087,8 @@ int main(int argc, char** argv) {
         std::string err;
         auto devs = listNativeDevices(err);
         printf("%zu SDR(s)%s%s\n", devs.size(), err.empty() ? "" : ": ", err.c_str());
-        for (auto& d : devs) printf("  %s  [%s]  up to %.2f MS/s\n", d.name.c_str(), d.board.c_str(), d.maxRateHz / 1e6);
+        for (auto& d : devs) printf("  %s  [%s]%s%s  up to %.2f MS/s\n", d.name.c_str(), d.board.c_str(),
+                                    d.serial.empty() ? "" : "  serial ", d.serial.c_str(), d.maxRateHz / 1e6);
         return 0;
     }
     logf("Decoder: OnAir. Based on OnAir by Kristijonas Adomaitis - https://on-air.dev");
