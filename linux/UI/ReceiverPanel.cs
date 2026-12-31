@@ -240,7 +240,20 @@ namespace OpenTuner.Linux.UI
                 Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
                 Child = new TextBlock { Text = "TXT", FontSize = 10.5, FontWeight = FontWeight.Bold, Foreground = Brushes.Black }
             };
-            ToolTip.SetTip(_txt, "This station sends a programme guide (EIT): it scrolls under the picture and is in the PIDs tab");
+            ToolTip.SetTip(_txt, "This station sends a programme guide (EIT): it scrolls under the picture. Click to hide it (it stays in the PIDs tab)");
+            _txt.Cursor = new Cursor(StandardCursorType.Hand);
+            _txt.PointerPressed += (o, e) =>
+            {
+                // TXT clicked off: the guide line stays hidden for this receiver until TXT is clicked again.
+                _guideHidden = !_guideHidden;
+                Serilog.Log.Information("RX {Rx}: programme guide line {State} (TXT)", (char)('A' + Rx), _guideHidden ? "off" : "on");
+                _txt.Background = LTheme.B(_guideHidden ? Color.FromRgb(70, 80, 92) : Color.FromRgb(200, 150, 20));
+                ToolTip.SetTip(_txt, _guideHidden
+                    ? "This station sends a programme guide (EIT). Click to show it under the picture again (it is also in the PIDs tab)"
+                    : "This station sends a programme guide (EIT): it scrolls under the picture. Click to hide it (it stays in the PIDs tab)");
+                ShowGuide(_lastPsi);
+                e.Handled = true;
+            };
             var serviceDock = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(_service, Dock.Left); DockPanel.SetDock(_txt, Dock.Left);
             serviceDock.Children.Add(_service); serviceDock.Children.Add(_txt);
@@ -631,6 +644,8 @@ namespace OpenTuner.Linux.UI
 
         // ---- programme guide (EIT): TXT in the header and a scrolling line under the picture (as Windows)
         private Border _txt, _guideBar, _videoSlot;
+        private bool _guideHidden;
+        private TsPsi _lastPsi;
         private Canvas _guideCanvas;
         private TextBlock _guideText;
         private DispatcherTimer _guideTimer;
@@ -647,11 +662,13 @@ namespace OpenTuner.Linux.UI
 
         private void ShowGuide(TsPsi p)
         {
+            _lastPsi = p;
             string line = GuideLine(p);
-            bool on = line.Length > 0;
-            if (_txt.IsVisible != on || _guideBar.IsVisible != on)
-                Serilog.Log.Information("RX {Rx}: programme guide {State}{Line}", (char)('A' + Rx), on ? "shown: " : "gone", on ? line : "");
-            _txt.IsVisible = on;
+            bool sent = line.Length > 0;               // the station sends a guide: TXT shows
+            bool on = sent && !_guideHidden;           // and the line under the picture, unless TXT is off
+            if (_txt.IsVisible != sent || _guideBar.IsVisible != on)
+                Serilog.Log.Information("RX {Rx}: programme guide {State}{Line}", (char)('A' + Rx), on ? "shown: " : sent ? "line off (TXT)" : "gone", on ? line : "");
+            _txt.IsVisible = sent;
             _guideBar.IsVisible = on;
             if (!on) { _guideTimer.Stop(); _guideText.Text = ""; return; }
             if (_guideText.Text != line)
