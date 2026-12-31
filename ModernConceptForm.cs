@@ -1651,6 +1651,9 @@ namespace opentuner
         private Timer guideTimer;
         private readonly GuideTicker[] guideTickers = new GuideTicker[MaxRx];
         private readonly Label[] txtBadges = new Label[MaxRx];
+        // TXT clicked off: the guide line stays hidden for that receiver until TXT is clicked again.
+        private readonly bool[] guideHidden = new bool[MaxRx];
+        private static readonly Color TxtOn = Color.FromArgb(200, 150, 20), TxtOff = Color.FromArgb(70, 80, 92);
         private readonly string[] guideShown = new string[MaxRx];
 
         /// <summary>The station's programme guide, if it sends one (EIT now: title and text).</summary>
@@ -1674,7 +1677,8 @@ namespace opentuner
                 Panel host = videoHosts[rx];
                 if (host == null || host.IsDisposed) continue;
                 string line = backend.BackendSourceInitialised && rx < visibleTuners ? GuideLine(rx) : "";
-                bool on = line.Length > 0;
+                bool sent = line.Length > 0;                 // the station sends a guide: TXT shows
+                bool on = sent && !guideHidden[rx];          // and the line under the picture, unless TXT is off
 
                 if (on && guideTickers[rx] == null)
                 {
@@ -1698,26 +1702,44 @@ namespace opentuner
                 // TXT after the callsign in the header (as other receivers show it).
                 Label service = serviceLabels[rx];
                 if (service == null || service.Parent == null) continue;
-                if (on && txtBadges[rx] == null)
+                if (sent && txtBadges[rx] == null)
                 {
+                    int r = rx;
                     txtBadges[rx] = new Label
                     {
                         Text = "TXT", AutoSize = false, Size = new Size(34, 18), TextAlign = ContentAlignment.MiddleCenter,
-                        BackColor = Color.FromArgb(200, 150, 20), ForeColor = Color.Black, Font = new Font("Segoe UI Semibold", 7.5f)
+                        BackColor = TxtOn, ForeColor = Color.Black, Font = new Font("Segoe UI Semibold", 7.5f), Cursor = Cursors.Hand
                     };
-                    streamTips.SetToolTip(txtBadges[rx], "This station sends a programme guide (EIT): it scrolls under the picture and is in the PIDs tab");
+                    txtBadges[rx].Click += delegate
+                    {
+                        guideHidden[r] = !guideHidden[r];
+                        Serilog.Log.Information("RX {Rx}: programme guide line {State} (TXT)", (char)('A' + r), guideHidden[r] ? "off" : "on");
+                        UpdateGuides();
+                    };
                 }
                 var badge = txtBadges[rx];
                 if (badge == null) continue;
                 if (badge.Parent != service.Parent) service.Parent.Controls.Add(badge);
-                if (on)
+                if (sent)
                 {
+                    Color back = guideHidden[rx] ? TxtOff : TxtOn;
+                    if (badge.BackColor != back) badge.BackColor = back;
+                    string tip = guideHidden[rx]
+                        ? "This station sends a programme guide (EIT). Click to show it under the picture again (it is also in the PIDs tab)"
+                        : "This station sends a programme guide (EIT): it scrolls under the picture. Click to hide it (it stays in the PIDs tab)";
+                    if (streamTips.GetToolTip(badge) != tip) streamTips.SetToolTip(badge, tip);
                     int textW = TextRenderer.MeasureText(service.Text ?? "", service.Font).Width;
                     int x = service.Left + Math.Min(service.Width, textW) + 6;
-                    badge.Location = new Point(x, service.Top + Math.Max(0, (service.Height - badge.Height) / 2));
-                    badge.BringToFront();
+                    // Clear of the stream state ("OK" / "TS err n") at the right of the same header.
+                    Control[] state = service.Parent.Controls.Find("ModernStreamState" + rx, false);
+                    if (state.Length > 0 && state[0].Visible && state[0].Top < service.Bottom && state[0].Bottom > service.Top)
+                        x = Math.Min(x, state[0].Left - badge.Width - 6);
+                    x = Math.Max(service.Left, x);
+                    var at = new Point(x, service.Top + Math.Max(0, (service.Height - badge.Height) / 2));
+                    if (badge.Location != at) badge.Location = at;
+                    if (service.Parent.Controls.GetChildIndex(badge) != 0) badge.BringToFront();
                 }
-                badge.Visible = on && service.Visible;
+                badge.Visible = sent && service.Visible;
             }
         }
 
