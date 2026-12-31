@@ -241,7 +241,7 @@ namespace OpenTuner.Linux.UI
                 Child = new TextBlock { Text = "TXT", FontSize = 10.5, FontWeight = FontWeight.Bold, Foreground = Brushes.Black }
             };
             ToolTip.SetTip(_txt, "This station sends a programme guide (EIT): it scrolls under the picture. Click to hide it (it stays in the PIDs tab)");
-            _txt.Cursor = new Cursor(StandardCursorType.Hand);
+            _txt.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
             _txt.PointerPressed += (o, e) =>
             {
                 // TXT clicked off: the guide line stays hidden for this receiver until TXT is clicked again.
