@@ -376,6 +376,9 @@ namespace opentuner.MediaPlayers.MPV
             mpv_request_log_messages(_mpvHandle, "warn");
             // A stream must end (END_FILE) so it can be reconnected; the TS buffer stays open.
             mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("keep-open"), LibMpv.GetUtf8Bytes(url == null ? "always" : "no"));
+            // FFmpeg 9 drops every H.265 picture that refers to a lost one, until the next clean keyframe:
+            // on a weak signal the picture froze for longer. Show them, as FFmpeg 7 did.
+            mpv_set_option_string(_mpvHandle, LibMpv.GetUtf8Bytes("vd-lavc-show-all"), LibMpv.GetUtf8Bytes("yes"));
             if (url == null)
             {
                 // A live receiver arrives in real time: starting with nothing in hand, the audio ran dry
