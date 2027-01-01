@@ -150,7 +150,7 @@ namespace OpenTuner.Linux.Core
                 opentuner.ModernTunerDiagnostics.Get(2).Carrier == 77 && opentuner.ModernTunerDiagnostics.Get(0).Carrier != 77);
             opentuner.ModernTunerDiagnostics.Reset(1);
 
-            // ---- The bundled libmpv (FFmpeg 7.1) loads and decodes H.266
+            // ---- The bundled libmpv (FFmpeg 9.1) loads and decodes H.266
             if (System.IO.File.Exists(OpenTuner.Linux.Player.Mpv.BundledPath))
             {
                 string detail; bool vvc;

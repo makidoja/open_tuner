@@ -75,6 +75,9 @@ namespace OpenTuner.Linux.Player
             Opt("cache-pause-wait", "0.5");
             Opt("demuxer-lavf-probe-info", "nostreams");
             Opt("audio-buffer", "0.2");
+            // FFmpeg 9 drops every H.265 picture that refers to a lost one, until the next clean keyframe:
+            // on a weak signal the picture froze for longer. Show them, as FFmpeg 7 did.
+            Opt("vd-lavc-show-all", "yes");
             int err = Mpv.mpv_initialize(_mpv);
             if (err < 0) { Log.Error("RX{Rx} MPV: initialise failed ({Err})", _rx + 1, err); return; }
             Mpv.mpv_stream_cb_add_ro(_mpv, "otts", IntPtr.Zero, _openFn);
@@ -366,7 +369,7 @@ namespace OpenTuner.Linux.Player
         private const string Lib = "libmpv.so.2";
         public const int FormatInt64 = 4;
 
-        // OpenTuner ships its own libmpv (FFmpeg 7.1, H.266) in the app's mpv/ folder. It is used
+        // OpenTuner ships its own libmpv (FFmpeg 9.1, H.266) in the app's mpv/ folder. It is used
         // first; if it can't load (a system library it needs is missing), the system libmpv is used.
         // OPENTUNER_SYSTEM_MPV=1 forces the system one.
         static Mpv() { OpenTuner.Linux.Core.Usb.LibUsb.RegisterResolver(); }

@@ -49,7 +49,7 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 <p>Install a video player library first. VLC is used by default. MPV (needed for H.266) is built in; choose it in SETTINGS → Player:</p>
 <pre>sudo apt install vlc            # Debian, Ubuntu, Mint
 sudo dnf install vlc mpv-libs   # Fedora</pre>
-<div class="note"><b>H.266:</b> DATV-OT comes with its own MPV library (FFmpeg 7.1 with the H.266 decoder), so MPV plays H.264, H.265 and H.266 without installing <code>libmpv2</code>. If that library can't load on your system, DATV-OT uses the system MPV instead and the log says why; H.266 then needs FFmpeg 7.1 or newer on the system, and DATV-OT says so next to <i>Video: H.266</i> when it's missing. To use the system MPV on purpose, start DATV-OT with <code>OPENTUNER_SYSTEM_MPV=1</code>.</div>
+<div class="note"><b>H.266:</b> DATV-OT comes with its own MPV library (FFmpeg 9.1 with the H.266 decoder), so MPV plays H.264, H.265 and H.266 without installing <code>libmpv2</code>. If that library can't load on your system, DATV-OT uses the system MPV instead and the log says why; H.266 then needs FFmpeg 7.1 or newer on the system, and DATV-OT says so next to <i>Video: H.266</i> when it's missing. To use the system MPV on purpose, start DATV-OT with <code>OPENTUNER_SYSTEM_MPV=1</code>.</div>
 <p>Download <code>DATV-OT-<i>version</i>-Linux-Install.run</code> from the
 <a href="https://github.com/makidoja/open_tuner/releases/tag/linux-beta">Linux release page</a> and run it — no <code>sudo</code>:</p>
 <pre>sh ~/Downloads/DATV-OT-*-Linux-Install.run</pre>

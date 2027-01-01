@@ -57,7 +57,7 @@ jobs:
           test -f out-linux/Help/OpenTuner-Linux-Manual.html   # HELP button
           ls -la out-linux | head -50
 
-      - name: Bundled libmpv (FFmpeg 7.1 with H.266, from the linux-libmpv release)
+      - name: Bundled libmpv (FFmpeg 9.1 with H.266, from the linux-libmpv release)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
