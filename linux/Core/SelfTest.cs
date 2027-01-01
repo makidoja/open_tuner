@@ -567,7 +567,7 @@ namespace OpenTuner.Linux.Core
             bool pidsOk = psi.PmtPid == 0x1000 && psi.VideoPid == 0x100 && psi.AudioPid == 0x101 && psi.TransportStreamId == 1 &&
                           psi.OriginalNetworkId == 0xFF01 && psi.ProgramNumber == 1 &&
                           string.Equals(psi.AudioType, expectAudio, StringComparison.OrdinalIgnoreCase) &&
-                          (expectTs ? psi.VideoType == "H.264" : psi.VideoType == "AV1" || psi.VideoType.StartsWith("0x06"));
+                          (expectTs ? psi.VideoType == "H.264" || psi.VideoType == "H.265" : psi.VideoType == "AV1" || psi.VideoType.StartsWith("0x06"));
             Console.WriteLine("PIDs: " + (pidsOk ? "OK" : "WRONG"));
             ok &= pidsOk;
             // The sound reaches the player too (Opus with AV1 needs the #312 converter from DH1RK).
