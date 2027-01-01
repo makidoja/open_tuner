@@ -155,7 +155,15 @@ namespace OpenTuner.Linux.Core
                 var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
                 p.OutputDataReceived += (o, e) => { if (e.Data != null) OnLine(e.Data); };
                 p.ErrorDataReceived += (o, e) => { if (e.Data != null) OnLine(e.Data); };
-                p.Exited += (o, e) => OnLine("SDR program ended" + SafeExit(p));
+                p.Exited += (o, e) =>
+                {
+                    // Give the reader a moment for the last lines, then say why it stopped
+                    // (e.g. "rtl_sdr not found: sudo apt install rtl-sdr"), not only the exit code.
+                    try { p.WaitForExit(500); } catch { }
+                    string why = "";
+                    try { if (p.ExitCode != 0 && !string.IsNullOrWhiteSpace(_lastLine)) why = ": " + _lastLine.Trim(); } catch { }
+                    OnLine("SDR program ended" + SafeExit(p) + why);
+                };
                 p.Start();
                 p.BeginOutputReadLine();
                 p.BeginErrorReadLine();
@@ -176,8 +184,11 @@ namespace OpenTuner.Linux.Core
             try { return " (exit " + p.ExitCode + ")"; } catch { return ""; }
         }
 
+        private volatile string _lastLine = "";
+
         private void OnLine(string text)
         {
+            if (!string.IsNullOrWhiteSpace(text) && !text.StartsWith("SDR program ended", StringComparison.Ordinal)) _lastLine = text;
             lock (_lock)
             {
                 _recent.AddLast(text);
