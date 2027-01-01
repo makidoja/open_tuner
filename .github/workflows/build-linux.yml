@@ -61,7 +61,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download linux-libmpv -R "$GITHUB_REPOSITORY" -p libmpv-linux-x64.tar.gz
+          # When libmpv-linux.yml changed in the same push, its bundle is still being built: wait for
+          # the versions it names, so a release never goes out with the previous bundle.
+          tagof() { grep -oP "(?<=^  $1: )\S+" .github/workflows/libmpv-linux.yml; }
+          want="ffmpeg=$(tagof FFMPEG_TAG) mpv=$(tagof MPV_TAG) "
+          ok=""
+          for i in $(seq 1 90); do
+            if gh release download linux-libmpv -R "$GITHUB_REPOSITORY" -p libmpv-linux-x64.tar.gz --clobber \
+               && tar -xzOf libmpv-linux-x64.tar.gz mpv/VERSION | grep -qF "$want"; then ok=1; break; fi
+            echo "waiting for the bundle with $want"; sleep 30
+          done
+          [ -n "$ok" ] || { echo "The linux-libmpv release has no bundle with $want"; exit 1; }
           tar -xzf libmpv-linux-x64.tar.gz -C out-linux
           rm libmpv-linux-x64.tar.gz      # not a user download: keep it out of the *.tar.gz release uploads
           cat out-linux/mpv/VERSION
